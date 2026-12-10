@@ -56,10 +56,16 @@ test('full player journey', async () => {
   assert.strictEqual((await c('/api/me')).data.balance, 10000);
 
   // Bonus max-bet rule
-  assert.strictEqual((await c('/api/games/roulette', { method: 'POST', body: { color: 'red', amount: 50 } })).status, 400);
+  assert.strictEqual((await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 50 } })).status, 400);
   // Games
-  const r = await c('/api/games/roulette', { method: 'POST', body: { color: 'red', amount: 1 } });
-  assert.ok(['red', 'black', 'green'].includes(r.data.color));
+  const r = await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 1 } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+  assert.deepStrictEqual(r.data.bets.red.find((b) => b.mine), { name: 'Ann T.', amount: 100, mine: true });
+  // Red + black hedging is blocked while the bonus is active
+  assert.strictEqual((await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'black', amount: 1 } })).status, 400);
+  const pub = await fetch(base + '/api/games/roulette/state').then((x) => x.json());
+  assert.strictEqual(pub.bets.red[0].mine, false);
+  assert.strictEqual(pub.round.serverSeed, undefined);
   // Crash: live round, cash out by hand
   const cr = await c('/api/games/crash', { method: 'POST', body: { amount: 1 } });
   assert.strictEqual(cr.status, 200, JSON.stringify(cr.data));
