@@ -9,7 +9,7 @@ const NEG = '#eb6263';
 const statsState = { hiddenSeries: {} };
 const pct = (x, d = 1) => (x === null || x === undefined ? '–' : `${(x * 100).toFixed(d)}%`);
 const int = (n) => Number(n || 0).toLocaleString();
-const signed = (c) => `<span class="${c >= 0 ? 'pos' : 'neg'}">${coins(c)}</span>`;
+const statSigned = (c) => `<span class="${c >= 0 ? 'pos' : 'neg'}">${coins(c)}</span>`;
 const shortCoins = (c) => {
   const v = c / 100;
   const a = Math.abs(v);
@@ -158,7 +158,7 @@ function grid(rows, cols) {
 const winsTable = (rows) => grid(rows, [
   { head: 'When', cell: (r) => when(r.created_at) }, { head: 'Game', cell: (r) => gameLink(r.game) }, { head: 'Player', cell: (r) => userLink(r.user_id, r.email) },
   { head: 'Bet', num: 1, cell: (r) => coins(r.amount) }, { head: 'Payout', num: 1, cell: (r) => coins(r.payout) },
-  { head: 'Multiplier', num: 1, cell: (r) => `${(r.multiplier || 0).toFixed(2)}×` }, { head: 'Profit', num: 1, cell: (r) => signed(r.profit) },
+  { head: 'Multiplier', num: 1, cell: (r) => `${(r.multiplier || 0).toFixed(2)}×` }, { head: 'Profit', num: 1, cell: (r) => statSigned(r.profit) },
 ]);
 const statusPill = (s) => `<span class="pill pill-${esc(s)}">${esc(s)}</span>`;
 
@@ -205,11 +205,11 @@ async function renderOverview(body, rq) {
   body.innerHTML = `
     <div class="kpis">
       ${tile('Wagered', coins(k.wagered), `${int(k.rounds)} rounds · ${int(k.players)} players`)}
-      ${tile('GGR (house win)', signed(k.ggr), `RTP ${pct(k.rtp, 2)}`)}
-      ${tile('NGR (after bonuses)', signed(k.ngr), `Bonus cost ${coins(k.bonus_cost)}`)}
+      ${tile('GGR (house win)', statSigned(k.ggr), `RTP ${pct(k.rtp, 2)}`)}
+      ${tile('NGR (after bonuses)', statSigned(k.ngr), `Bonus cost ${coins(k.bonus_cost)}`)}
       ${tile('Deposits', coins(k.deposits), `${int(k.deposit_count)} from ${int(k.depositors)} players · ${int(k.first_time_depositors)} first-time`)}
       ${tile('Withdrawals', coins(k.withdrawals), `${int(k.withdrawal_count)} · ${coins(k.withdrawals_pending)} still pending`)}
-      ${tile('Net deposits', signed(k.net_deposits))}
+      ${tile('Net deposits', statSigned(k.net_deposits))}
       ${tile('New signups', int(k.signups))}
       ${tile('Biggest single win', coins(k.biggest_win), `Avg bet ${coins(k.avg_bet)}`)}
     </div>
@@ -227,7 +227,7 @@ async function renderOverview(body, rq) {
       ${card('Active players', timeChart(o.series, [{ key: 'players', label: 'Players who bet', color: VIZ[0] }], { fmt: int, tipFmt: int, height: 220, width: 380 }))}
       ${card('Signups', timeChart(o.series, [{ key: 'signups', label: 'Signups', color: VIZ[6] }], { kind: 'bar', fmt: int, tipFmt: int, height: 220, width: 380 }))}
     </div>
-    ${card('Ledger by type', grid(o.ledger_by_type, [{ head: 'Type', cell: (r) => esc(r.type) }, { head: 'Entries', num: 1, cell: (r) => int(r.count) }, { head: 'Coins', num: 1, cell: (r) => signed(r.amount) }]))}`;
+    ${card('Ledger by type', grid(o.ledger_by_type, [{ head: 'Type', cell: (r) => esc(r.type) }, { head: 'Entries', num: 1, cell: (r) => int(r.count) }, { head: 'Coins', num: 1, cell: (r) => statSigned(r.amount) }]))}`;
 }
 
 async function renderGames(body, rq) {
@@ -237,7 +237,7 @@ async function renderGames(body, rq) {
   body.innerHTML = `
     ${card('Games', grid(g.games, [
       { head: 'Game', cell: (r) => gameLink(r.game) }, { head: 'Rounds', num: 1, cell: (r) => int(r.rounds) }, { head: 'Players', num: 1, cell: (r) => int(r.players) },
-      { head: 'Wagered', num: 1, cell: (r) => coins(r.wagered) }, { head: 'Paid out', num: 1, cell: (r) => coins(r.paid) }, { head: 'GGR', num: 1, cell: (r) => signed(r.ggr) },
+      { head: 'Wagered', num: 1, cell: (r) => coins(r.wagered) }, { head: 'Paid out', num: 1, cell: (r) => coins(r.paid) }, { head: 'GGR', num: 1, cell: (r) => statSigned(r.ggr) },
       { head: 'RTP', num: 1, cell: (r) => pct(r.rtp, 2) }, { head: 'Avg bet', num: 1, cell: (r) => coins(r.avg_bet) }, { head: 'Max bet', num: 1, cell: (r) => coins(r.max_bet) },
       { head: 'Player win rate', num: 1, cell: (r) => pct(r.player_win_rate) }, { head: 'Biggest win', num: 1, cell: (r) => coins(r.biggest_win) },
     ]), '<span class="muted small">Click a game for details</span>')}
@@ -258,7 +258,7 @@ async function renderGame(body, game, rq) {
     <div class="kpis">
       ${tile('Wagered', coins(t.wagered), `${int(t.rounds)} rounds`)}
       ${tile('Paid out', coins(t.paid))}
-      ${tile('GGR', signed(t.ggr))}
+      ${tile('GGR', statSigned(t.ggr))}
       ${tile('RTP', pct(t.rtp, 2), `Players win ${pct(t.player_win_rate)} of rounds`)}
       ${tile('Players', int(t.players), `Avg bet ${coins(t.avg_bet)}`)}
       ${tile('Biggest win', coins(t.biggest_win), `Max bet ${coins(t.max_bet)}`)}
@@ -271,7 +271,7 @@ async function renderGame(body, game, rq) {
     </div>
     ${card('Top players', grid(g.top_players, [
       { head: 'Player', cell: (r) => userLink(r.user_id, r.email) }, { head: 'Rounds', num: 1, cell: (r) => int(r.rounds) },
-      { head: 'Wagered', num: 1, cell: (r) => coins(r.wagered) }, { head: 'Paid out', num: 1, cell: (r) => coins(r.paid) }, { head: 'GGR', num: 1, cell: (r) => signed(r.ggr) },
+      { head: 'Wagered', num: 1, cell: (r) => coins(r.wagered) }, { head: 'Paid out', num: 1, cell: (r) => coins(r.paid) }, { head: 'GGR', num: 1, cell: (r) => statSigned(r.ggr) },
     ]))}
     ${card('Biggest wins', winsTable(g.biggest_wins))}`;
 }
@@ -293,11 +293,11 @@ async function renderPlayers(body, p, rq) {
     ['KYC', null, (r) => statusPill(r.kyc_status)],
     ['Rounds', 'rounds', (r) => int(r.rounds)],
     ['Wagered', 'wagered', (r) => coins(r.wagered)],
-    ['GGR', 'ggr', (r) => signed(r.ggr)],
+    ['GGR', 'ggr', (r) => statSigned(r.ggr)],
     ['RTP', null, (r) => pct(r.rtp)],
     ['Deposits', 'deposits', (r) => coins(r.deposits)],
     ['Withdrawals', 'withdrawals', (r) => coins(r.withdrawals)],
-    ['Net dep.', 'net_deposits', (r) => signed(r.net_deposits)],
+    ['Net dep.', 'net_deposits', (r) => statSigned(r.net_deposits)],
     ['Balance', 'balance', (r) => coins(r.balance)],
     ['Last bet', 'last_bet', (r) => when(r.last_bet)],
   ];
@@ -326,8 +326,8 @@ async function renderUser(body, id, rq) {
   const sub = new URLSearchParams(location.hash.split('?')[1] || '').get('sub') || 'bets';
   const subTabs = [['bets', 'Bets'], ['transactions', 'Ledger'], ['deposits', 'Deposits'], ['withdrawals', 'Withdrawals'], ['bonuses', 'Bonuses']];
   const subTable = {
-    bets: () => grid(d.recent_bets, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Game', cell: (r) => gameLink(r.game) }, { head: 'Bet', num: 1, cell: (r) => coins(r.amount) }, { head: 'Payout', num: 1, cell: (r) => coins(r.payout) }, { head: 'Profit', num: 1, cell: (r) => (r.status === 'settled' ? signed(r.payout - r.amount) : statusPill('active')) }]),
-    transactions: () => grid(d.transactions, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Type', cell: (r) => esc(r.type) }, { head: 'Amount', num: 1, cell: (r) => signed(r.amount) }, { head: 'Balance after', num: 1, cell: (r) => coins(r.balance_after) }, { head: 'Ref', cell: (r) => `<span class="muted small">${esc(r.ref)}</span>` }]),
+    bets: () => grid(d.recent_bets, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Game', cell: (r) => gameLink(r.game) }, { head: 'Bet', num: 1, cell: (r) => coins(r.amount) }, { head: 'Payout', num: 1, cell: (r) => coins(r.payout) }, { head: 'Profit', num: 1, cell: (r) => (r.status === 'settled' ? statSigned(r.payout - r.amount) : statusPill('active')) }]),
+    transactions: () => grid(d.transactions, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Type', cell: (r) => esc(r.type) }, { head: 'Amount', num: 1, cell: (r) => statSigned(r.amount) }, { head: 'Balance after', num: 1, cell: (r) => coins(r.balance_after) }, { head: 'Ref', cell: (r) => `<span class="muted small">${esc(r.ref)}</span>` }]),
     deposits: () => grid(d.deposits, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Coin', cell: (r) => esc(r.currency) }, { head: 'Crypto', num: 1, cell: (r) => esc(r.crypto_amount) }, { head: 'Requested', num: 1, cell: (r) => coins(r.coins_requested) }, { head: 'Credited', num: 1, cell: (r) => coins(r.coins_credited) }, { head: 'Status', cell: (r) => statusPill(r.status) }]),
     withdrawals: () => grid(d.withdrawals, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Coin', cell: (r) => esc(r.currency) }, { head: 'Coins', num: 1, cell: (r) => coins(r.coins) }, { head: 'Address', cell: (r) => `<span class="mono">${esc(r.address)}</span>` }, { head: 'Status', cell: (r) => statusPill(r.status) }, { head: 'Note', cell: (r) => esc(r.note) }]),
     bonuses: () => grid(d.bonuses, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Kind', cell: (r) => esc(r.kind) }, { head: 'Amount', num: 1, cell: (r) => coins(r.amount) }, { head: 'Wagered', num: 1, cell: (r) => `${coins(r.wagered)} / ${coins(r.wager_required)}` }, { head: 'Status', cell: (r) => statusPill(r.status) }]),
@@ -341,16 +341,16 @@ async function renderUser(body, id, rq) {
       ${tile('Balance', coins(u.balance))}
       ${tile('Lifetime deposits', coins(L.deposits), `${int(L.deposit_count)} deposits`)}
       ${tile('Lifetime withdrawals', coins(L.withdrawals))}
-      ${tile('Net deposits', signed(L.net_deposits))}
+      ${tile('Net deposits', statSigned(L.net_deposits))}
       ${tile('Lifetime wagered', coins(L.wagered), `${int(L.rounds)} rounds · RTP ${pct(L.rtp)}`)}
-      ${tile('Lifetime GGR', signed(L.ggr), `Bonus net ${coins(L.bonus_net)}`)}
+      ${tile('Lifetime GGR', statSigned(L.ggr), `Bonus net ${coins(L.bonus_net)}`)}
       ${tile('Wagered in range', coins(R.wagered), `${int(R.rounds)} rounds`)}
-      ${tile('GGR in range', signed(R.ggr), `RTP ${pct(R.rtp)}`)}
+      ${tile('GGR in range', statSigned(R.ggr), `RTP ${pct(R.rtp)}`)}
     </div>
     ${card('Wagered and GGR', timeChart(d.series, [{ key: 'wagered', label: 'Wagered', color: VIZ[0] }, { key: 'ggr', label: 'GGR', color: VIZ[1] }]))}
     <div class="grid2">
-      ${card('By game (in range)', grid(d.by_game, [{ head: 'Game', cell: (r) => gameLink(r.game) }, { head: 'Rounds', num: 1, cell: (r) => int(r.rounds) }, { head: 'Wagered', num: 1, cell: (r) => coins(r.wagered) }, { head: 'GGR', num: 1, cell: (r) => signed(r.ggr) }, { head: 'RTP', num: 1, cell: (r) => pct(r.rtp) }]))}
-      ${card('Biggest wins (all time)', grid(d.biggest_wins, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Game', cell: (r) => esc(r.game) }, { head: 'Bet', num: 1, cell: (r) => coins(r.amount) }, { head: 'Profit', num: 1, cell: (r) => signed(r.profit) }]))}
+      ${card('By game (in range)', grid(d.by_game, [{ head: 'Game', cell: (r) => gameLink(r.game) }, { head: 'Rounds', num: 1, cell: (r) => int(r.rounds) }, { head: 'Wagered', num: 1, cell: (r) => coins(r.wagered) }, { head: 'GGR', num: 1, cell: (r) => statSigned(r.ggr) }, { head: 'RTP', num: 1, cell: (r) => pct(r.rtp) }]))}
+      ${card('Biggest wins (all time)', grid(d.biggest_wins, [{ head: 'When', cell: (r) => when(r.created_at) }, { head: 'Game', cell: (r) => esc(r.game) }, { head: 'Bet', num: 1, cell: (r) => coins(r.amount) }, { head: 'Profit', num: 1, cell: (r) => statSigned(r.profit) }]))}
     </div>
     <div class="card"><div class="tabs stats-tabs">${subTabs.map(([k, l]) => `<a href="${statsHref({ sub: k })}" class="${sub === k ? 'active' : ''}">${l}</a>`).join('')}</div>
       ${(subTable[sub] || subTable.bets)()}<p class="muted small">Latest entries, all time.</p></div>`;
@@ -366,7 +366,7 @@ async function renderPayments(body, rq) {
     <div class="kpis">
       ${tile('Deposited', coins(sum(p.deposits_by_coin, 'coins')), `${int(sum(p.deposits_by_coin, 'count'))} deposits`)}
       ${tile('Withdrawn', coins(sum(p.withdrawals_by_coin, 'coins')), `${int(sum(p.withdrawals_by_coin, 'count'))} withdrawals`)}
-      ${tile('Net', signed(sum(p.deposits_by_coin, 'coins') - sum(p.withdrawals_by_coin, 'coins')))}
+      ${tile('Net', statSigned(sum(p.deposits_by_coin, 'coins') - sum(p.withdrawals_by_coin, 'coins')))}
       ${tile('Deposit success rate', pct((p.deposits_by_status.find((r) => r.status === 'credited')?.count || 0) / (sum(p.deposits_by_status, 'count') || 1)), 'Credited ÷ all requests')}
     </div>
     ${card('Deposits and withdrawals', timeChart(p.series, [{ key: 'deposits', label: 'Deposits', color: VIZ[2] }, { key: 'withdrawals', label: 'Withdrawals', color: VIZ[1] }]))}
