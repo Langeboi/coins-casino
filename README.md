@@ -1,6 +1,6 @@
 # Coins Casino
 
-A crypto casino where every balance is shown in **Coins** (1 Coin ≈ 1 USD). Games: Roulette (red / black / green), Crash, Blackjack vs dealer, Baccarat. All results are provably fair.
+A crypto casino where every balance is shown in **Coins** (1 Coin ≈ 1 USD). Games: Roulette (red / black / green), Crash, Plinko, Dice, Blackjack vs dealer, Baccarat. All results are provably fair.
 
 ## Run it
 
@@ -36,6 +36,8 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
     The round loop runs inside the Node process, so run a single instance (no pm2 cluster mode).
   - Crash: 4% house edge, player sets an auto cash-out before the round.
   - Crash: 4% house edge. Live rounds timed by the server (multiplier = e^(0.00007 x ms), 2x at ~10 s): cash out live with the button, or set an auto cash-out. The crash point never leaves the server while the round runs; the client long-polls `/api/games/crash/:id/wait`, which answers the moment it crashes. Rounds left running are settled by a 1-second sweep. Autobet (count, on win / on loss reset or increase %, stop on profit / loss) runs in the browser.
+  - Plinko: 8, 12 or 16 rows with easy / normal / hard risk, plus an Extreme mode (16 rows, 10,000x on each edge, 1 in 65,536). Every table is ~96% RTP; tables live in `src/config.js`.
+  - Dice: roll 0.00-99.99, bet over or under a target. Multiplier = 96 / win chance (4% edge), win chance 0.01%-98%.
   - Blackjack: 3:2 blackjack, dealer stands on all 17s, hit / stand / double.
   - Baccarat: standard punto banco third-card rules; player 2x, banker 1.95x, tie 9x (player/banker push on tie).
 - **Deposits** (`src/wallet.js`, `src/providers/payments.js`): user picks coin and Coins amount, gets an address and exact crypto amount from NOWPayments, and is credited when the signed IPN webhook reports `finished`. Credited exactly once; underpayments credit proportionally.

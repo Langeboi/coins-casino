@@ -51,6 +51,20 @@ module.exports = {
   crash: { houseEdge: 0.04, maxMultiplier: 1000, growthPerMs: 0.00007 },
   blackjack: { blackjackPays: 2.5, dealerHitsSoft17: false },
   baccarat: { payout: { player: 2, banker: 1.95, tie: 9 } },
+  // Dice: roll 0.00-99.99. Multiplier = (1 - houseEdge) * 100 / winChance, so every bet returns 96%.
+  dice: { houseEdge: 0.04, minChance: 0.01, maxChance: 98 },
+  plinko: {
+    // Payout tables (stake included), listed edge -> center for one half of the board; the other half mirrors.
+    // Each table is tuned to ~96% RTP (same 4% edge as crash and dice). test/unit.test.js checks every one.
+    rows: [8, 12, 16],
+    tables: {
+      8: { easy: [5.6, 2, 1, 1, 0.5], normal: [13, 3, 1.3, 0.7, 0.3], hard: [28, 4, 1.4, 0.3, 0.2] },
+      12: { easy: [9, 3, 1.5, 1.2, 1.1, 1, 0.5], normal: [33, 10, 4, 2, 1, 0.6, 0.3], hard: [140, 22, 8, 2, 0.7, 0.2, 0.2] },
+      16: { easy: [15, 8, 2, 1.4, 1.3, 1.2, 1, 1, 0.5], normal: [100, 40, 10, 5, 2.8, 1.4, 1, 0.5, 0.3], hard: [1000, 130, 26, 9, 4, 1.8, 0.2, 0.2, 0.2] },
+    },
+    // Extreme mode: always 16 rows. 10,000x needs all 16 bounces the same way: 1 in 65,536 per edge.
+    extreme: { rows: 16, table: [10000, 400, 40, 6, 1.7, 0.5, 0.2, 0, 0] },
+  },
 
   welcomeBonus: {
     matchPercent: 100, // 100% match of first deposit
