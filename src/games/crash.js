@@ -1,9 +1,20 @@
+// Shared-table crash: one rocket for everybody, like the roulette wheel.
+// Every round: a betting window (config.crash.bettingSeconds), then the multiplier climbs until the
+// crash point, then the crashed screen stays up for config.crash.crashedSeconds and a new round opens.
+//
+// Provably fair: each round gets a fresh server seed whose SHA-256 hash is public from the moment
+// betting opens. The seed is revealed once the round has crashed.
+// Crash point = crashPoint(HMAC-SHA256(serverSeed, "crash:<roundId>:0")), the fair.js formula with
+// clientSeed "crash" and nonce = round id. The crash point is never sent to anyone before the crash.
+const crypto = require('node:crypto');
 const config = require('../config');
-const fair = require('../fair');
 const ledger = require('../ledger');
+const bonus = require('../bonus');
+const limits = require('../limits');
+const fair = require('../fair');
 const { tx } = require('../db');
 const { AppError } = require('../errors');
-const { parseAmount, placeBet, recordBet } = require('./common');
+const { parseAmount } = require('./common');
 
 // P(crash >= m) = (1 - houseEdge) / m. Floors to 2 decimals.
 function crashPoint(f) {
@@ -11,13 +22,16 @@ function crashPoint(f) {
   const m = Math.floor((100 * (1 - houseEdge)) / (1 - f)) / 100;
   return Math.min(Math.max(1, m), maxMultiplier);
 }
+const roundPoint = (serverSeed, roundId) => crashPoint(fair.take(serverSeed, 'crash', roundId, 1)[0]);
 
-// Live round timing, owned by the server: the multiplier is e^(growth * ms since start), floored to 2 decimals.
+// The multiplier is e^(growth * ms since the round started), floored to 2 decimals.
 // With growth 0.00007 the round hits 2x after ~9.9 s and 10x after ~33 s.
 const growth = () => config.crash.growthPerMs;
 const multiplierAt = (ms) => Math.floor(100 * Math.exp(growth() * Math.max(0, ms))) / 100;
 // First ms at which the floored multiplier shows m.
 const msToReach = (m) => (m <= 1 ? 0 : Math.ceil(Math.log(m) / growth()));
+// Integer maths: amount x (multiplier in hundredths) / 100, so 1.13x of 100 is 113, not 112.99.
+const payoutFor = (amount, m) => Math.floor((amount * Math.round(m * 100)) / 100);
 
 const parseTarget = (v) => {
   if (v === undefined || v === null || v === '' || v === 0 || v === '0') return null;
@@ -26,108 +40,238 @@ const parseTarget = (v) => {
   return t;
 };
 
-// The crash point is never stored while the round runs: it is recomputed from the bet's seed and nonce.
-function pointFor(db, bet) {
-  const seed = db.prepare('SELECT server_seed, client_seed FROM seeds WHERE id = ?').get(bet.seed_id);
-  return crashPoint(fair.take(seed.server_seed, seed.client_seed, bet.nonce, 1)[0]);
-}
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS crash_rounds (
+  id INTEGER PRIMARY KEY,
+  server_seed TEXT NOT NULL,
+  server_seed_hash TEXT NOT NULL,
+  betting_ends_at INTEGER NOT NULL,  -- epoch ms; the rocket launches at this moment
+  crash_point REAL,                  -- filled in when the round crashes
+  crashed_at INTEGER,                -- epoch ms
+  status TEXT NOT NULL DEFAULT 'betting' -- betting | running | crashed
+);
+CREATE TABLE IF NOT EXISTS crash_bets (
+  id INTEGER PRIMARY KEY,
+  round_id INTEGER NOT NULL REFERENCES crash_rounds(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  amount INTEGER NOT NULL,
+  auto_cashout REAL,
+  cashed_out_at REAL,
+  payout INTEGER NOT NULL DEFAULT 0,
+  settled INTEGER NOT NULL DEFAULT 0, -- 1 once cashed out or crashed (the win is credited right then)
+  bet_id INTEGER,                    -- row in bets, written when the round crashes
+  UNIQUE (round_id, user_id)
+);
+`;
 
-function view(bet, now = Date.now()) {
-  const r = JSON.parse(bet.result);
-  const base = { betId: bet.id, amount: bet.amount, autoCashout: r.autoCashout ?? null, nonce: bet.nonce, growthPerMs: growth() };
-  if (bet.status === 'active') return { ...base, status: 'active', elapsedMs: now - r.startedAt };
-  return { ...base, status: 'settled', crashPoint: r.crashPoint, cashedOutAt: r.cashedOutAt ?? null, payout: bet.payout, crashMs: msToReach(r.crashPoint) };
-}
+const displayName = (first, last) => `${first}${last ? ` ${last[0].toUpperCase()}.` : ''}`;
 
-function finish(db, bet, point, cashedOutAt) {
-  const r = JSON.parse(bet.result);
-  // Integer maths: amount x (multiplier in hundredths) / 100, so 1.13x of 100 is 113, not 112.99.
-  const payout = cashedOutAt ? Math.floor((bet.amount * Math.round(cashedOutAt * 100)) / 100) : 0;
-  const result = JSON.stringify({ ...r, crashPoint: point, cashedOutAt });
-  db.prepare("UPDATE bets SET status = 'settled', payout = ?, result = ? WHERE id = ?").run(payout, result, bet.id);
-  if (payout > 0) ledger.post(db, bet.user_id, 'win', payout, `crash:${bet.id}`);
-  return { ...bet, status: 'settled', payout, result };
-}
+function createCrash(db, { now = Date.now } = {}) {
+  const cfg = config.crash;
+  db.exec(SCHEMA);
+  settleLegacy(db);
 
-// Settles a running round if it has already crashed or hit its auto cash-out. Inside a transaction.
-function settleIfDone(db, bet, now = Date.now()) {
-  if (bet.status !== 'active') return bet;
-  const r = JSON.parse(bet.result);
-  const point = pointFor(db, bet);
-  const elapsed = now - r.startedAt;
-  if (r.autoCashout && r.autoCashout <= point && elapsed >= msToReach(r.autoCashout)) return finish(db, bet, point, r.autoCashout);
-  if (elapsed >= msToReach(point)) return finish(db, bet, point, null);
-  return bet;
-}
+  const current = () => db.prepare('SELECT * FROM crash_rounds ORDER BY id DESC LIMIT 1').get();
+  const pointOf = (r) => roundPoint(r.server_seed, r.id);
+  const crashAtOf = (r) => r.betting_ends_at + msToReach(pointOf(r));
+  const bettingMs = () => cfg.bettingSeconds * 1000;
+  const crashedMs = () => cfg.crashedSeconds * 1000;
 
-// Ms until a running round settles on its own (crash or auto cash-out). Used to answer long-polls on time.
-function msUntilDone(db, bet, now = Date.now()) {
-  const r = JSON.parse(bet.result);
-  const point = pointFor(db, bet);
-  const end = r.autoCashout && r.autoCashout <= point ? msToReach(r.autoCashout) : msToReach(point);
-  return Math.max(0, end - (now - r.startedAt));
-}
+  // Long-poll support: every change bumps the version and wakes the waiting requests.
+  let version = 1;
+  const waiters = new Set();
+  function changed() {
+    version++;
+    for (const w of waiters) w();
+    waiters.clear();
+  }
+  function waitForChange(since, maxMs) {
+    if (Number(since) !== version) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => { clearTimeout(t); waiters.delete(done); resolve(); };
+      const t = setTimeout(done, maxMs);
+      waiters.add(done);
+    });
+  }
 
-const activeBet = (db, userId) => db.prepare("SELECT * FROM bets WHERE user_id = ? AND game = 'crash' AND status = 'active'").get(userId);
-const getBet = (db, userId, betId) => {
-  const bet = db.prepare("SELECT * FROM bets WHERE id = ? AND user_id = ? AND game = 'crash'").get(Number(betId), userId);
-  if (!bet) throw new AppError('Round not found', 404);
-  return bet;
-};
+  function newRound(t) {
+    const seed = crypto.randomBytes(32).toString('hex');
+    db.prepare('INSERT INTO crash_rounds (server_seed, server_seed_hash, betting_ends_at) VALUES (?, ?, ?)')
+      .run(seed, fair.sha256(seed), t + bettingMs());
+    changed();
+  }
 
-function settleExpired(db, userId) {
-  return tx(db, () => {
-    const bet = activeBet(db, userId);
-    return bet ? settleIfDone(db, bet) : null;
-  });
-}
+  // Pays a bet at multiplier m (or settles it as lost when m is null). Inside a transaction.
+  // The win is credited at once; the bet history row is written when the round crashes, so it can carry
+  // the crash point and seed without ever showing them early (settled bets rows are final).
+  function settleBet(r, b, m) {
+    const payout = m ? payoutFor(b.amount, m) : 0;
+    if (payout > 0) ledger.post(db, b.user_id, 'win', payout, `crash:round:${r.id}`);
+    db.prepare('UPDATE crash_bets SET cashed_out_at = ?, payout = ?, settled = 1 WHERE id = ?').run(m, payout, b.id);
+  }
 
-// Background sweep so auto cash-outs and crashes settle even when the player closed the page.
-function sweep(db) {
-  if (!db.prepare("SELECT 1 FROM bets WHERE game = 'crash' AND status = 'active' LIMIT 1").get()) return 0;
-  return tx(db, () => {
-    let n = 0;
-    for (const bet of db.prepare("SELECT * FROM bets WHERE game = 'crash' AND status = 'active'").all()) {
-      if (settleIfDone(db, bet).status === 'settled') n++;
+  // Auto cash-outs whose target was reached by time t (and before the crash).
+  function settleAutos(r, t) {
+    const point = pointOf(r);
+    const elapsed = Math.min(t, crashAtOf(r)) - r.betting_ends_at;
+    const due = db.prepare('SELECT * FROM crash_bets WHERE round_id = ? AND settled = 0 AND auto_cashout IS NOT NULL AND auto_cashout <= ?').all(r.id, point)
+      .filter((b) => msToReach(b.auto_cashout) <= elapsed);
+    for (const b of due) settleBet(r, b, b.auto_cashout);
+    return due.length;
+  }
+
+  function crash(r) {
+    tx(db, () => {
+      const point = pointOf(r);
+      settleAutos(r, Infinity);
+      for (const b of db.prepare('SELECT * FROM crash_bets WHERE round_id = ? AND settled = 0').all(r.id)) settleBet(r, b, null);
+      // Now the crash point and seed can go public: one bet history row per player (the stake was taken
+      // when the bet was placed and any win credited at the cash-out, so no ledger entries here).
+      for (const b of db.prepare('SELECT * FROM crash_bets WHERE round_id = ?').all(r.id)) {
+        const seedId = fair.getActiveSeed(db, b.user_id).id;
+        const result = { round: r.id, autoCashout: b.auto_cashout, cashedOutAt: b.cashed_out_at, crashPoint: point, serverSeed: r.server_seed };
+        const betId = db.prepare("INSERT INTO bets (user_id, game, amount, payout, seed_id, nonce, result, status) VALUES (?, 'crash', ?, ?, ?, ?, ?, 'settled')")
+          .run(b.user_id, b.amount, b.payout, seedId, r.id, JSON.stringify(result)).lastInsertRowid;
+        db.prepare('UPDATE crash_bets SET bet_id = ? WHERE id = ?').run(Number(betId), b.id);
+      }
+      db.prepare("UPDATE crash_rounds SET status = 'crashed', crash_point = ?, crashed_at = ? WHERE id = ?").run(point, crashAtOf(r), r.id);
+    });
+    changed();
+  }
+
+  // Advances the round state machine. Safe to call as often as you like.
+  function tick() {
+    const t = now();
+    let r = current();
+    if (!r) return newRound(t);
+    if (r.status === 'betting' && t >= r.betting_ends_at) {
+      db.prepare("UPDATE crash_rounds SET status = 'running' WHERE id = ?").run(r.id);
+      r = current();
+      changed();
     }
-    return n;
+    if (r.status === 'running') {
+      if (t >= crashAtOf(r)) { crash(r); r = current(); } else if (tx(db, () => settleAutos(r, t))) changed();
+    }
+    // A round that crashed long ago (server was down) opens the next one now, not in the past.
+    if (r.status === 'crashed' && t >= r.crashed_at + crashedMs()) newRound(t);
+  }
+
+  // When the next thing happens (launch, an auto cash-out, the crash, the next round).
+  function nextEventAt() {
+    const r = current();
+    if (!r) return now();
+    if (r.status === 'betting') return r.betting_ends_at;
+    if (r.status === 'crashed') return r.crashed_at + crashedMs();
+    const point = pointOf(r);
+    const auto = db.prepare('SELECT MIN(auto_cashout) AS m FROM crash_bets WHERE round_id = ? AND settled = 0 AND auto_cashout <= ?').get(r.id, point).m;
+    return Math.min(crashAtOf(r), auto ? r.betting_ends_at + msToReach(auto) : Infinity);
+  }
+
+  function placeBet(userId, body) {
+    const amount = parseAmount(body.amount);
+    const autoCashout = parseTarget(body.autoCashout ?? body.cashout);
+    return tx(db, () => {
+      const r = current();
+      limits.assertNotExcluded(db, userId, 'place bets');
+      if (!r || r.status !== 'betting' || now() >= r.betting_ends_at) throw new AppError('Betting is closed, wait for the next round');
+      if (db.prepare('SELECT 1 FROM crash_bets WHERE round_id = ? AND user_id = ?').get(r.id, userId)) throw new AppError('You already have a bet in this round');
+      bonus.checkBet(db, userId, amount);
+      ledger.post(db, userId, 'bet', -amount, `crash:round:${r.id}`);
+      bonus.onWager(db, userId, amount, 'crash');
+      db.prepare('INSERT INTO crash_bets (round_id, user_id, amount, auto_cashout) VALUES (?, ?, ?, ?)').run(r.id, userId, amount, autoCashout);
+      changed();
+      return state(userId);
+    });
+  }
+
+  function cashout(userId) {
+    const out = tx(db, () => {
+      const t = now();
+      const r = current();
+      if (!r || r.status === 'betting') throw new AppError('The round has not started yet');
+      const b = db.prepare('SELECT * FROM crash_bets WHERE round_id = ? AND user_id = ?').get(r.id, userId);
+      if (!b) throw new AppError('You have no bet in this round');
+      if (b.settled) throw new AppError(b.cashed_out_at ? `Already cashed out at ${b.cashed_out_at.toFixed(2)}x` : 'The round crashed');
+      if (r.status !== 'running' || t >= crashAtOf(r)) return null; // too late: let tick() settle the crash
+      let m = multiplierAt(t - r.betting_ends_at);
+      // An auto cash-out that was due already happened at its own target.
+      if (b.auto_cashout && b.auto_cashout <= m) m = b.auto_cashout;
+      settleBet(r, b, m);
+      return m;
+    });
+    if (out === null) { tick(); throw new AppError('Too late, the round crashed'); }
+    changed();
+    return state(userId);
+  }
+
+  function state(userId = null) {
+    const t = now();
+    const r = current();
+    const out = {
+      version,
+      serverTime: t,
+      bettingSeconds: cfg.bettingSeconds,
+      crashedSeconds: cfg.crashedSeconds,
+      growthPerMs: growth(),
+      round: null,
+      bets: [],
+      me: null,
+      history: db.prepare("SELECT id, crash_point AS crashPoint FROM crash_rounds WHERE status = 'crashed' ORDER BY id DESC LIMIT 20").all(),
+    };
+    if (!r) return out;
+    const crashed = r.status === 'crashed';
+    out.round = {
+      id: r.id, phase: r.status, hash: r.server_seed_hash, bettingEndsAt: r.betting_ends_at, startedAt: r.betting_ends_at,
+      ...(crashed ? { crashPoint: r.crash_point, crashedAt: r.crashed_at, nextRoundAt: r.crashed_at + crashedMs(), serverSeed: r.server_seed } : {}),
+    };
+    if (crashed && out.history[0]?.id === r.id) out.history.shift(); // shown as the current round instead
+    const rows = db.prepare(`SELECT b.*, u.first_name, u.last_name FROM crash_bets b JOIN users u ON u.id = b.user_id
+      WHERE b.round_id = ? ORDER BY b.amount DESC, b.id`).all(r.id);
+    for (const b of rows) {
+      const mine = b.user_id === userId;
+      const settled = !!b.settled;
+      // Others' auto cash-out targets stay private; a cash-out shows once it has happened.
+      const view = { name: displayName(b.first_name, b.last_name), amount: b.amount, mine, cashedOutAt: b.cashed_out_at, payout: settled ? b.payout : null };
+      out.bets.push(view);
+      if (mine) out.me = { ...view, autoCashout: b.auto_cashout, settled };
+    }
+    return out;
+  }
+
+  let timer = null;
+  let running = false;
+  function loop() {
+    try { tick(); } catch (e) { console.error('crash tick failed:', e); }
+    if (!running) return;
+    // Wake exactly at the next event, but at least every 250 ms.
+    const wait = Math.max(5, Math.min(250, nextEventAt() - now()));
+    timer = setTimeout(loop, wait);
+    timer.unref?.();
+  }
+  return {
+    tick, placeBet, cashout, state, waitForChange,
+    get version() { return version; },
+    start() { if (!running) { running = true; loop(); } },
+    stop() { running = false; clearTimeout(timer); timer = null; },
+  };
+}
+
+// Single-player rounds from before shared rounds lived in `bets` with status 'active'. Settle any left
+// over from the old version the way it would have: auto cash-out paid if it was under the crash point.
+function settleLegacy(db) {
+  const rows = db.prepare("SELECT * FROM bets WHERE game = 'crash' AND status = 'active'").all();
+  if (!rows.length) return;
+  tx(db, () => {
+    for (const bet of rows) {
+      const r = JSON.parse(bet.result);
+      const seed = db.prepare('SELECT server_seed, client_seed FROM seeds WHERE id = ?').get(bet.seed_id);
+      const point = crashPoint(fair.take(seed.server_seed, seed.client_seed, bet.nonce, 1)[0]);
+      const cashedOutAt = r.autoCashout && r.autoCashout <= point ? r.autoCashout : null;
+      const payout = cashedOutAt ? payoutFor(bet.amount, cashedOutAt) : 0;
+      db.prepare("UPDATE bets SET status = 'settled', payout = ?, result = ? WHERE id = ?").run(payout, JSON.stringify({ ...r, crashPoint: point, cashedOutAt }), bet.id);
+      if (payout > 0) ledger.post(db, bet.user_id, 'win', payout, `crash:${bet.id}`);
+    }
   });
 }
 
-function start(db, userId, body) {
-  const amount = parseAmount(body.amount);
-  const autoCashout = parseTarget(body.autoCashout ?? body.cashout);
-  return tx(db, () => {
-    const running = activeBet(db, userId);
-    if (running && settleIfDone(db, running).status === 'active') throw new AppError('Your current round is still running');
-    const roll = placeBet(db, userId, 'crash', amount);
-    const betId = recordBet(db, userId, 'crash', amount, 0, roll, { autoCashout, startedAt: Date.now() }, 'active');
-    const bet = db.prepare('SELECT * FROM bets WHERE id = ?').get(betId);
-    // A 1.00x crash (or anything settled at t=0) is returned already settled.
-    return view(settleIfDone(db, bet));
-  });
-}
-
-function cashout(db, userId, body) {
-  return tx(db, () => {
-    const now = Date.now();
-    const bet = settleIfDone(db, getBet(db, userId, body.betId), now);
-    if (bet.status !== 'active') return view(bet, now); // already crashed or auto-cashed: report that
-    const r = JSON.parse(bet.result);
-    const m = multiplierAt(now - r.startedAt);
-    return view(finish(db, bet, pointFor(db, bet), m), now);
-  });
-}
-
-function round(db, userId, betId) {
-  return tx(db, () => view(settleIfDone(db, getBet(db, userId, betId))));
-}
-
-function status(db, userId) {
-  const active = settleExpired(db, userId);
-  const history = db.prepare("SELECT result FROM bets WHERE user_id = ? AND game = 'crash' AND status = 'settled' ORDER BY id DESC LIMIT 20").all(userId)
-    .map((b) => JSON.parse(b.result).crashPoint);
-  return { active: active && active.status === 'active' ? view(active) : null, history, growthPerMs: growth() };
-}
-
-module.exports = { start, cashout, round, status, sweep, settleExpired, msUntilDone, getBet, crashPoint, multiplierAt, msToReach };
+module.exports = { createCrash, crashPoint, roundPoint, multiplierAt, msToReach, payoutFor };

@@ -54,7 +54,9 @@ module.exports = {
       dripPerRound: 5, // 0.05 Coins added every round so the pool keeps counting up; 0 to turn off
     },
   },
-  crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007 },
+  // Shared rounds like roulette: everyone bets in the same window, the rocket flies, then the crash
+  // stays on screen for a few seconds before the next betting window opens.
+  crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007, bettingSeconds: 20, crashedSeconds: 5 },
   // Standard payouts: wins pay 1:1 (winPays 2), blackjack 3:2. House edge ~0.6% with perfect basic strategy.
   // Lowering winPays raises it (1.88 = 6.0%), but the strategy chart in public/blackjack.js must then be recomputed.
   // npm run house-edge shows the edge for the current rules.

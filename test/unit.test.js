@@ -38,6 +38,80 @@ test('crash timing: the multiplier reaches m exactly at msToReach(m)', () => {
   }
 });
 
+test('shared crash: betting window, cash-outs, auto cash-outs, crash, next round', () => {
+  const os = require('node:os'), path = require('node:path'), fs = require('node:fs');
+  const config = require('../src/config');
+  const { openDb } = require('../src/db');
+  const ledger = require('../src/ledger');
+  const { createCrash, roundPoint } = require('../src/games/crash');
+  const db = openDb(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crash-')), 'c.db'));
+  const mk = (email) => Number(db.prepare(`INSERT INTO users (email, password_hash, first_name, last_name, date_of_birth, address_line1, city, postal_code, country, balance)
+    VALUES (?, 'x', 'Bo', 'Lund', '1990-01-01', 'a', 'b', 'c', 'DK', 100000)`).run(email).lastInsertRowid);
+  const a = mk('a@x'), b = mk('b@x'), c = mk('c@x');
+  let t = 5_000_000;
+  const C = createCrash(db, { now: () => t });
+  const cfg = config.crash;
+  C.tick();
+  let st = C.state(a);
+  assert.strictEqual(st.round.phase, 'betting');
+  assert.strictEqual(st.round.crashPoint, undefined);
+  assert.strictEqual(st.round.serverSeed, undefined);
+  // Make this round crash at exactly 3.00x.
+  const id = st.round.id;
+  let seed = null;
+  for (let i = 0; !seed; i++) if (roundPoint(`s${i}`, id) === 3) seed = `s${i}`;
+  db.prepare('UPDATE crash_rounds SET server_seed = ?, server_seed_hash = ? WHERE id = ?').run(seed, require('../src/fair').sha256(seed), id);
+
+  C.placeBet(a, { amount: 1 });                     // cashes out by hand at ~2x
+  C.placeBet(b, { amount: 2, autoCashout: 2.5 });   // auto at 2.5x: wins
+  C.placeBet(c, { amount: 1, autoCashout: 3.01 });  // auto above the crash point: loses
+  assert.throws(() => C.placeBet(a, { amount: 1 }), /already/);
+  assert.throws(() => C.cashout(a), /not started/);
+  st = C.state(c);
+  assert.strictEqual(st.bets.length, 3);
+  assert.strictEqual(st.me.autoCashout, 3.01);
+  assert.ok(st.bets.filter((x) => !x.mine).every((x) => x.autoCashout === undefined), 'others\' targets stay private');
+
+  t += cfg.bettingSeconds * 1000; C.tick();
+  assert.strictEqual(C.state().round.phase, 'running');
+  assert.throws(() => C.placeBet(a, { amount: 1 }), /closed/);
+  t += msToReach(2); C.tick();
+  st = C.cashout(a);
+  assert.strictEqual(st.me.cashedOutAt, 2);
+  assert.strictEqual(st.me.payout, 200);
+  assert.strictEqual(st.round.crashPoint, undefined, 'crash point hidden while running');
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM bets WHERE game = 'crash'").get().n, 0, 'bet history is written at the crash, so it cannot leak the point');
+  assert.strictEqual(ledger.balance(db, a), 100000 - 100 + 200, 'the win is credited at the cash-out');
+  assert.throws(() => C.cashout(a), /Already/);
+
+  t = C.state().round.startedAt + msToReach(2.5); C.tick();
+  assert.strictEqual(C.state(b).me.payout, 500);
+
+  t = C.state().round.startedAt + msToReach(3) - 1; C.tick();
+  assert.strictEqual(C.state().round.phase, 'running');
+  t += 1; C.tick();
+  st = C.state(c);
+  assert.strictEqual(st.round.phase, 'crashed');
+  assert.strictEqual(st.round.crashPoint, 3);
+  assert.strictEqual(st.round.serverSeed, seed);
+  assert.strictEqual(st.me.payout, 0);
+  assert.throws(() => C.cashout(c), /crashed/);
+  assert.strictEqual(JSON.parse(db.prepare("SELECT result FROM bets WHERE user_id = ? AND game = 'crash'").get(a).result).crashPoint, 3);
+  assert.strictEqual(ledger.balance(db, a), 100000 - 100 + 200);
+  assert.strictEqual(ledger.balance(db, b), 100000 - 200 + 500);
+  assert.strictEqual(ledger.balance(db, c), 100000 - 100);
+  for (const u of [a, b, c]) assert.strictEqual(100000 + db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(u).s, ledger.balance(db, u));
+
+  // The crashed screen stays for crashedSeconds, then a new betting window opens.
+  t = st.round.crashedAt + cfg.crashedSeconds * 1000 - 1; C.tick();
+  assert.strictEqual(C.state().round.id, id);
+  t += 1; C.tick();
+  st = C.state();
+  assert.strictEqual(st.round.phase, 'betting');
+  assert.strictEqual(st.round.bettingEndsAt, t + cfg.bettingSeconds * 1000);
+  assert.strictEqual(st.history[0].crashPoint, 3);
+});
+
 test('baccarat naturals stop drawing', () => {
   // player 9 + K (natural 9), banker 2 + 3
   const f = (rank) => (rank - 1) / 52 + 0.001;

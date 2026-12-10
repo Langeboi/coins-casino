@@ -45,7 +45,8 @@ button:hover { filter: brightness(1.15); } button:disabled { opacity: .5; cursor
 .dot.red { background: var(--red); } .dot.black { background: var(--black); border: 1px solid var(--line); } .dot.green { background: var(--green); }
 /* Crash */
 .crash-layout { display: grid; grid-template-columns: 290px 1fr; gap: 18px; align-items: start; }
-.crash-layout > .card { margin-bottom: 0; }
+.crash-layout > .card, .crash-right > .card { margin-bottom: 0; }
+.crash-right { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .crash-panel { display: flex; flex-direction: column; gap: 12px; }
 .crash-panel input { width: 100%; }
 .crash-panel .amount-tools input { width: auto; flex: 1; }
@@ -61,6 +62,12 @@ button:hover { filter: brightness(1.15); } button:disabled { opacity: .5; cursor
 .crash-btn:active:not(:disabled) { transform: translateY(1px); }
 .crash-btn.cash { background: linear-gradient(180deg, #43d987, #23a35d); color: #fff; box-shadow: 0 4px 18px #2fbf7166, inset 0 -3px 0 #0002; animation: cashpulse 1s ease-in-out infinite; }
 .crash-btn.cash b { font-variant-numeric: tabular-nums; }
+.crash-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* Clicks always land on the button itself, never on the text inside it. */
+.crash-btn > * { pointer-events: none; }
+.crash-btn .sub { font-size: 13px; font-weight: 700; opacity: .85; }
+.crash-btn.placed:disabled { background: var(--panel2); color: var(--text); box-shadow: none; opacity: 1; }
+.crash-btn.queued { background: linear-gradient(180deg, #4a5168, #353a4d); color: #fff; box-shadow: none; }
 .crash-btn.stop { background: linear-gradient(180deg, #ff6a6f, #d63a40); color: #fff; }
 @keyframes cashpulse { 50% { box-shadow: 0 4px 28px #2fbf71aa, inset 0 -3px 0 #0002; } }
 .crash-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; font-size: 12px; color: var(--muted); }
@@ -75,6 +82,18 @@ button:hover { filter: brightness(1.15); } button:disabled { opacity: .5; cursor
 .crash-mult.warm { color: #ffc93a; } .crash-mult.hot { color: #ff7bd0; }
 .crash-mult.bust { color: var(--red); animation: bust .4s ease-out; } .crash-mult.cashed { color: var(--green); }
 @keyframes bust { from { transform: scale(1.3); } }
+.crash-mult.wait { color: #c8cde1; font-size: 48px; }
+.crash-timer { width: 220px; height: 6px; border-radius: 99px; background: #ffffff1a; margin-top: 14px; overflow: hidden; }
+.crash-timer > div { height: 100%; background: linear-gradient(90deg, #f5b301, #ffc93a); border-radius: 99px; }
+.crash-players .cp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.crash-players ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.crash-players li { display: grid; grid-template-columns: 1fr 110px 150px; gap: 8px; padding: 7px 10px; border-radius: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.crash-players li:nth-child(odd) { background: var(--panel2); }
+.crash-players li .a, .crash-players li .o { text-align: right; }
+.crash-players li.win .o { color: var(--green); font-weight: 700; }
+.crash-players li.lose .o { color: var(--red); }
+.crash-players li.mine .n { font-weight: 800; }
+.crash-players li.empty { display: block; text-align: center; background: none; }
 .crash-sub { color: #c8cde1aa; font-size: 14px; margin-top: 8px; text-shadow: 0 2px 8px #000; }
 .history { flex-wrap: wrap; }
 .crash-pill { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--panel2); }

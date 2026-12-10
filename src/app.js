@@ -31,6 +31,9 @@ function createApp({ db, payments }) {
   const rouletteTable = roulette.createRoulette(db);
   rouletteTable.start();
   app.locals.roulette = rouletteTable;
+  const crashTable = crash.createCrash(db);
+  crashTable.start();
+  app.locals.crash = crashTable;
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1, fields: 5, fieldSize: 1024, parts: 8 } });
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
@@ -98,6 +101,18 @@ function createApp({ db, payments }) {
 
   // Public: the shared roulette table (names shown as "Ann T."). Marks your own bets when logged in.
   app.get('/api/games/roulette/state', wrap((req) => rouletteTable.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
+  // Public: the shared crash round. Long-poll: pass ?v=<version> from the last answer and it replies the
+  // moment anything changes (a bet, a cash-out, launch, crash, new round), or after 15 s.
+  app.get('/api/games/crash/state', (req, res, next) => {
+    const userId = auth.userFromToken(db, req.cookies.sid)?.id ?? null;
+    let open = true;
+    res.on('close', () => { open = false; });
+    crashTable.waitForChange(req.query.v, 15_000).then(() => {
+      if (!open) return;
+      crashTable.tick();
+      res.json(crashTable.state(userId));
+    }).catch(next);
+  });
   app.use('/api', requireUser, limit('api-user', 300, MIN, byUser));
   app.get('/api/me', wrap((req) => ({
     ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active,
@@ -156,28 +171,14 @@ function createApp({ db, payments }) {
   app.post('/api/fair/rotate', wrap((req) => {
     const cs = req.body?.clientSeed;
     if (cs !== undefined && (typeof cs !== 'string' || !/^[\w-]{1,64}$/.test(cs))) throw new AppError('Client seed: 1-64 letters, digits, - or _');
-    crash.settleExpired(db, req.user.id);
     return tx(db, () => fair.rotate(db, req.user.id, cs));
   }));
 
   // Games
   app.use('/api/games', limit('games', 600, MIN, byUser)); // ~10 bets a second
   app.post('/api/games/roulette/bet', wrap((req) => rouletteTable.placeBet(req.user.id, req.body || {})));
-  app.get('/api/games/crash', wrap((req) => crash.status(db, req.user.id)));
-  app.post('/api/games/crash', wrap((req) => crash.start(db, req.user.id, req.body || {})));
-  app.post('/api/games/crash/cashout', wrap((req) => crash.cashout(db, req.user.id, req.body || {})));
-  app.get('/api/games/crash/:id', wrap((req) => crash.round(db, req.user.id, req.params.id)));
-  // Long-poll: answers the moment the round crashes or auto-cashes (or after 20 s, then the client asks again).
-  app.get('/api/games/crash/:id/wait', (req, res, next) => {
-    try {
-      const bet = crash.getBet(db, req.user.id, req.params.id);
-      const ms = bet.status === 'active' ? Math.min(crash.msUntilDone(db, bet), 20_000) : 0;
-      const t = setTimeout(() => {
-        try { res.json(crash.round(db, req.user.id, req.params.id)); } catch (e) { next(e); }
-      }, ms);
-      res.on('close', () => clearTimeout(t));
-    } catch (e) { next(e); }
-  });
+  app.post('/api/games/crash/bet', wrap((req) => { crashTable.tick(); return crashTable.placeBet(req.user.id, req.body || {}); }));
+  app.post('/api/games/crash/cashout', wrap((req) => { crashTable.tick(); return crashTable.cashout(req.user.id); }));
   app.post('/api/games/dice', wrap((req) => dice.play(db, req.user.id, req.body || {})));
   app.post('/api/games/plinko', wrap((req) => plinko.play(db, req.user.id, req.body || {})));
   app.post('/api/games/slots/:game', wrap((req) => slots.play(db, req.user.id, req.params.game, req.body || {})));
