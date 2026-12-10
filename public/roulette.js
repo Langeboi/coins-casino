@@ -6,23 +6,26 @@ const SPIN_MS = 6000;
 const R_COLORS = ['red', 'green', 'black'];
 
 // Autobet survives leaving and coming back to the page (not a reload).
-const autobet = { running: false, settings: null, base: null, current: null, played: 0, profit: 0, placedRound: null };
+const autobet = { running: false, settings: null, current: 0, played: 0, profit: 0, placedRound: null };
 
 function viewRoulette(v) {
+  const cap = (c) => c[0].toUpperCase() + c.slice(1);
   v.innerHTML = `
     <div class="card roulette">
       <div class="r-head">
         <h1>Roulette</h1>
-        <div class="jackpot" id="rjp" title="Green three times in a row pays the jackpot to everyone on green that round, split by stake">
-          <div class="jp-label">Green jackpot</div>
-          <div class="jp-amt"><span class="c">◎</span> <span id="rjpamt">0.00</span></div>
-          <div class="jp-streak" id="rjpstreak"></div>
+        <div class="jackpot" title="Green three rounds in a row pays the jackpot to everyone on green that round, split by stake">
+          <span class="jp-label">Green jackpot</span>
+          <span class="jp-amt"><span class="c">◎</span> <span id="rjpamt">–</span></span>
+          <span class="jp-streak" id="rjpstreak"></span>
         </div>
       </div>
       <div class="reel-wrap"><div class="pointer"></div><div class="reel" id="reel"></div></div>
-      <div class="r-timer"><div class="r-timer-bar" id="rbar"></div><span id="rtime">Connecting…</span></div>
-      <div class="history" id="rhist"></div>
-      <div class="result" id="rres"></div>
+      <div class="r-timer"><div class="r-timer-bar" id="rbar"></div></div>
+      <div class="r-status">
+        <span id="rtime">Connecting…</span>
+        <div class="history" id="rhist" title="Last results, newest first"></div>
+      </div>
     </div>
     <div class="card">
       <div class="row">${amountInput('ramt')}
@@ -30,27 +33,22 @@ function viewRoulette(v) {
       </div>
       <div class="bet-cols">
         ${R_COLORS.map((c) => `<div class="bet-col">
-          <button class="r-bet btn-${c}" data-c="${c}"><span>Place bet</span><b>${c[0].toUpperCase() + c.slice(1)} · ${state.cfg.roulette.payout[c]}x</b></button>
+          <button class="r-bet btn-${c}" data-c="${c}"><b>${cap(c)}</b><span class="r-x">${state.cfg.roulette.payout[c]}x</span></button>
           <div class="col-total" id="rt-${c}"></div>
           <ul class="col-bets" id="rb-${c}"></ul>
         </div>`).join('')}
       </div>
       <details class="autobet" id="rauto">
         <summary>Autobet <span id="rautostatus" class="muted"></span></summary>
-        <div class="auto-grid">
-          <label>Red (Coins)<input id="ab-red" type="number" step="0.01" min="0" value="0"></label>
-          <label>Green (Coins)<input id="ab-green" type="number" step="0.01" min="0" value="0"></label>
-          <label>Black (Coins)<input id="ab-black" type="number" step="0.01" min="0" value="0"></label>
-          <label>Rounds (0 = no limit)<input id="ab-rounds" type="number" step="1" min="0" value="10"></label>
-          <label>On win<select id="ab-win"><option value="reset">Reset to base</option><option value="same">Keep amounts</option><option value="multiply">Multiply by</option></select></label>
-          <label>On loss<select id="ab-loss"><option value="reset">Reset to base</option><option value="same">Keep amounts</option><option value="multiply">Multiply by</option></select></label>
-          <label>Win multiplier<input id="ab-winx" type="number" step="0.1" min="1" value="2"></label>
-          <label>Loss multiplier<input id="ab-lossx" type="number" step="0.1" min="1" value="2"></label>
-          <label>Stop at profit (0 = off)<input id="ab-sp" type="number" step="0.01" min="0" value="0"></label>
-          <label>Stop at loss (0 = off)<input id="ab-sl" type="number" step="0.01" min="0" value="0"></label>
+        <div class="auto-row">
+          <label>Amount per color<input id="ab-amt" type="number" step="0.01" min="0.1" value="1.00"></label>
+          <div class="ab-field"><span>Colors</span><div class="seg" id="ab-colors">${R_COLORS.map((c) => `<button type="button" class="chip chip-${c}" data-abc="${c}">${cap(c)}</button>`).join('')}</div></div>
+          <label>Rounds<input id="ab-rounds" type="number" step="1" min="0" value="10" title="0 = until you stop it"></label>
+          <div class="ab-field"><span>On loss</span><div class="seg" id="ab-loss"><button type="button" data-loss="same">Same bet</button><button type="button" data-loss="double">Double</button></div></div>
+          <label>Stop if down<input id="ab-sl" type="number" step="0.01" min="0" value="0" title="0 = off"></label>
+          <button class="btn-primary ab-go" id="ab-go">Start</button>
         </div>
-        <div class="row" style="margin-top:12px"><button class="btn-primary" id="ab-go">Start autobet</button><span class="muted" id="ab-info"></span></div>
-        <p class="muted">Autobet places these bets at the start of every round while this tab is open.</p>
+        <p class="muted ab-info" id="ab-info">Bets the same amount on each picked color every round while this tab is open. Wins go back to the base amount.</p>
       </details>
     </div>`;
   wireAmount('ramt');
@@ -69,7 +67,7 @@ function viewRoulette(v) {
     reel.style.transform = `translateX(${center() - TILE * (WHEEL.length + WHEEL.indexOf(slot)) + jitter}px)`;
   };
 
-  const local = { st: null, offset: 0, animatedRound: null, restSlot: 0, jpShown: null, jpTarget: 0, poll: null, raf: null, resultFor: null };
+  const local = { st: null, offset: 0, animatedRound: null, restSlot: 0, poll: null, raf: null, resultFor: null, resultHtml: '' };
   const alive = () => document.body.contains(v) && v.contains(reel);
   const serverNow = () => Date.now() + local.offset;
 
@@ -98,14 +96,21 @@ function viewRoulette(v) {
     }
     if (r?.phase === 'spinning' && local.animatedRound !== r.id) spin(r);
     if (r?.phase === 'betting' && prev?.round?.id !== r.id) {
-      $('#rres').innerHTML = '';
+      local.resultHtml = '';
       autobetRound(r);
     }
     if (r?.phase !== 'spinning' || local.animatedRound !== r.id || local.resultFor === r.id) drawHistory(st.history);
     drawBets(st);
-    local.jpTarget = st.jackpot.amount;
+    // Plain value, no count-up animation.
+    const jpText = coins(st.jackpot.amount);
+    if ($('#rjpamt').textContent !== jpText) $('#rjpamt').textContent = jpText;
     const dots = Array.from({ length: st.jackpot.needed }, (_, i) => `<span class="dot ${i < st.jackpot.streak ? 'green' : 'off'}"></span>`).join('');
-    $('#rjpstreak').innerHTML = `${dots}<span>${st.jackpot.streak}/${st.jackpot.needed} greens</span>`;
+    const streak = $('#rjpstreak');
+    if (streak.dataset.s !== String(st.jackpot.streak)) {
+      streak.dataset.s = st.jackpot.streak;
+      streak.innerHTML = dots;
+      streak.title = `${st.jackpot.streak}/${st.jackpot.needed} greens in a row`;
+    }
   }
 
   async function spin(r) {
@@ -136,19 +141,23 @@ function viewRoulette(v) {
     const staked = mine.reduce((s, b) => s + b.amount, 0);
     const won = mine.reduce((s, b) => s + (b.payout || 0) + (b.jackpot || 0), 0);
     const jp = mine.reduce((s, b) => s + (b.jackpot || 0), 0);
-    let html = `<span class="${r.color}-txt">${r.color.toUpperCase()} ${r.slot}</span>`;
-    if (r.jackpotPaid) html += ` <span class="jp-hit">JACKPOT ◎ ${coins(r.jackpotPaid)} paid out!</span>`;
-    if (staked) html += won ? ` · <span class="win">you won ${coins(won)}${jp ? ` (jackpot ${coins(jp)})` : ''}</span>` : ` · <span class="lose">you lost ${coins(staked)}</span>`;
-    $('#rres').innerHTML = html;
-    v.querySelectorAll('.col-bets li').forEach((li) => li.classList.toggle('lost', li.closest('.bet-col').querySelector('[data-c]').dataset.c !== r.color));
+    let html = `<b class="${r.color}-txt">${cap(r.color)} ${r.slot}</b>`;
+    if (r.jackpotPaid) html += ` · <span class="jp-hit">Jackpot ◎ ${coins(r.jackpotPaid)} paid out</span>`;
+    if (staked) html += won ? ` · <span class="win">You won ${coins(won)}${jp ? ` (jackpot ${coins(jp)})` : ''}</span>` : ` · <span class="lose">You lost ${coins(staked)}</span>`;
+    local.resultHtml = html;
+    drawBets(st);
     if (staked) refreshMe();
     autobetSettled(r.id, staked, won);
   }
 
   function drawHistory(hist) {
-    $('#rhist').innerHTML = hist.slice(0, 20).map((h) => `<span class="dot ${h.color}" title="#${h.id}: ${h.slot}"></span>`).join('');
+    const html = hist.slice(0, 12).map((h) => `<span class="dot ${h.color}" title="#${h.id}: ${h.slot}"></span>`).join('');
+    const el = $('#rhist');
+    if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
   }
 
+  // Bet lists are patched in place, keyed by bet id, so the 1s poll never rebuilds them.
+  // Only a bet that wasn't there before gets the slide-in animation.
   function drawBets(st) {
     const r = st.round;
     const betting = r?.phase === 'betting';
@@ -156,9 +165,35 @@ function viewRoulette(v) {
     for (const c of R_COLORS) {
       const list = st.bets[c];
       const total = list.reduce((s, b) => s + b.amount, 0);
-      $(`#rt-${c}`).innerHTML = `<span>${list.length} bet${list.length === 1 ? '' : 's'}</span><span><span class="c">◎</span> ${coins(total)}</span>`;
-      $(`#rb-${c}`).innerHTML = list.map((b) => `<li class="${b.mine ? 'mine' : ''}${revealed && r.color !== c ? ' lost' : ''}">
-        <span class="who">${b.mine ? 'You' : esc(b.name)}</span><span class="amt">${revealed && r.color === c ? `+${coins(b.payout + (b.jackpot || 0))}` : coins(b.amount)}</span></li>`).join('');
+      const totalHtml = `<span>${list.length} bet${list.length === 1 ? '' : 's'}</span><span><span class="c">◎</span> ${coins(total)}</span>`;
+      const tEl = $(`#rt-${c}`);
+      if (tEl.dataset.h !== totalHtml) { tEl.dataset.h = totalHtml; tEl.innerHTML = totalHtml; }
+      const ul = $(`#rb-${c}`);
+      const old = new Map([...ul.children].map((li) => [li.dataset.id, li]));
+      let prevEl = null;
+      for (const b of list) {
+        const key = String(b.id);
+        let li = old.get(key);
+        if (li) old.delete(key);
+        else {
+          li = document.createElement('li');
+          li.dataset.id = key;
+          li.className = 'new';
+          li.innerHTML = '<span class="who"></span><span class="amt"></span>';
+          li.addEventListener('animationend', () => li.classList.remove('new'), { once: true });
+          li.querySelector('.who').textContent = b.mine ? 'You' : b.name;
+        }
+        li.classList.toggle('mine', !!b.mine);
+        li.classList.toggle('lost', revealed && r.color !== c);
+        li.classList.toggle('won', revealed && r.color === c);
+        const amt = revealed && r.color === c ? `+${coins(b.payout + (b.jackpot || 0))}` : coins(b.amount);
+        const aEl = li.querySelector('.amt');
+        if (aEl.textContent !== amt) aEl.textContent = amt;
+        const want = prevEl ? prevEl.nextSibling : ul.firstChild;
+        if (want !== li) ul.insertBefore(li, want);
+        prevEl = li;
+      }
+      for (const li of old.values()) li.remove();
     }
     v.querySelectorAll('[data-c]').forEach((b) => (b.disabled = !betting));
   }
@@ -167,22 +202,20 @@ function viewRoulette(v) {
     if (!alive()) return stop();
     const st = local.st;
     const bar = $('#rbar'), label = $('#rtime');
+    const setLabel = (html) => { if (label.dataset.h !== html) { label.dataset.h = html; label.innerHTML = html; } };
     if (st?.round) {
       const r = st.round;
       if (r.phase === 'betting') {
         const left = Math.max(0, r.bettingEndsAt - serverNow());
         bar.style.width = `${(left / (st.bettingSeconds * 1000)) * 100}%`;
-        label.textContent = left > 0 ? `Rolling in ${(left / 1000).toFixed(1)}s` : 'Rolling…';
+        setLabel(left > 0 ? `Rolling in <b>${(left / 1000).toFixed(1)}s</b>` : 'Rolling…');
       } else {
         bar.style.width = '0%';
-        label.textContent = local.resultFor === r.id ? `${r.color.toUpperCase()} ${r.slot} · next round in ${Math.max(0, (r.nextRoundAt - serverNow()) / 1000).toFixed(1)}s` : 'Rolling…';
+        setLabel(local.resultFor === r.id
+          ? `${local.resultHtml} <span class="muted">· next round in ${Math.max(0, (r.nextRoundAt - serverNow()) / 1000).toFixed(1)}s</span>`
+          : 'Rolling…');
       }
     }
-    // Jackpot counts up smoothly towards the server value.
-    if (local.jpShown === null) local.jpShown = local.jpTarget;
-    const diff = local.jpTarget - local.jpShown;
-    local.jpShown = Math.abs(diff) < 1 ? local.jpTarget : local.jpShown + Math.max(1, Math.abs(diff) * 0.04) * Math.sign(diff);
-    $('#rjpamt').textContent = coins(Math.round(local.jpShown));
     local.raf = requestAnimationFrame(tickClock);
   }
 
@@ -198,22 +231,41 @@ function viewRoulette(v) {
   })));
 
   // ---------------------------------------------------------------- Autobet
+  // Same amount on each picked color every round. A win goes back to the base amount; a loss keeps it or doubles it.
+  const abSel = { colors: new Set(['red']), loss: 'same' };
   const num = (id) => Number($(id).value) || 0;
+  function drawPickers() {
+    v.querySelectorAll('[data-abc]').forEach((b) => b.classList.toggle('on', abSel.colors.has(b.dataset.abc)));
+    v.querySelectorAll('[data-loss]').forEach((b) => b.classList.toggle('on', abSel.loss === b.dataset.loss));
+  }
+  v.querySelectorAll('[data-abc]').forEach((b) => b.addEventListener('click', () => {
+    if (autobet.running) return;
+    const c = b.dataset.abc;
+    if (abSel.colors.has(c)) abSel.colors.delete(c); else abSel.colors.add(c);
+    drawPickers();
+  }));
+  v.querySelectorAll('[data-loss]').forEach((b) => b.addEventListener('click', () => {
+    if (autobet.running) return;
+    abSel.loss = b.dataset.loss;
+    drawPickers();
+  }));
   function readSettings() {
     return {
-      amounts: Object.fromEntries(R_COLORS.map((c) => [c, Math.round(num(`#ab-${c}`) * 100) / 100])),
-      rounds: Math.floor(num('#ab-rounds')), onWin: $('#ab-win').value, onLoss: $('#ab-loss').value,
-      winX: num('#ab-winx') || 1, lossX: num('#ab-lossx') || 1, stopProfit: num('#ab-sp'), stopLoss: num('#ab-sl'),
+      amount: Math.round(num('#ab-amt') * 100) / 100, colors: R_COLORS.filter((c) => abSel.colors.has(c)),
+      rounds: Math.floor(num('#ab-rounds')), onLoss: abSel.loss, stopLoss: num('#ab-sl'),
     };
   }
   function drawAutobet() {
-    $('#ab-go').textContent = autobet.running ? 'Stop autobet' : 'Start autobet';
-    $('#ab-go').className = autobet.running ? 'btn-red' : 'btn-primary';
+    const go = $('#ab-go');
+    go.textContent = autobet.running ? 'Stop' : 'Start';
+    go.className = `ab-go ${autobet.running ? 'btn-red' : 'btn-primary'}`;
     $('#rautostatus').textContent = autobet.running ? '· running' : '';
-    $('#ab-info').innerHTML = autobet.settings
-      ? `Rounds played ${autobet.played}${autobet.settings.rounds ? ` / ${autobet.settings.rounds}` : ''} · Profit <span class="${autobet.profit >= 0 ? 'pos' : 'neg'}">${autobet.profit >= 0 ? '+' : ''}${autobet.profit.toFixed(2)}</span>`
-      : '';
-    v.querySelectorAll('.auto-grid input, .auto-grid select').forEach((el) => (el.disabled = autobet.running));
+    if (autobet.settings) {
+      $('#ab-info').innerHTML = `Round ${autobet.played}${autobet.settings.rounds ? ` of ${autobet.settings.rounds}` : ''} · Next bet ${autobet.current.toFixed(2)} per color · Profit <span class="${autobet.profit >= 0 ? 'pos' : 'neg'}">${autobet.profit >= 0 ? '+' : ''}${autobet.profit.toFixed(2)}</span>`;
+    }
+    v.querySelectorAll('.auto-row input').forEach((el) => (el.disabled = autobet.running));
+    $('#ab-colors').classList.toggle('locked', autobet.running);
+    $('#ab-loss').classList.toggle('locked', autobet.running);
   }
   function stopAutobet(reason) {
     autobet.running = false;
@@ -221,19 +273,20 @@ function viewRoulette(v) {
     if (alive()) drawAutobet();
   }
   if (autobet.settings) {
-    for (const c of R_COLORS) $(`#ab-${c}`).value = autobet.base[c];
-    $('#ab-rounds').value = autobet.settings.rounds; $('#ab-win').value = autobet.settings.onWin; $('#ab-loss').value = autobet.settings.onLoss;
-    $('#ab-winx').value = autobet.settings.winX; $('#ab-lossx').value = autobet.settings.lossX;
-    $('#ab-sp').value = autobet.settings.stopProfit; $('#ab-sl').value = autobet.settings.stopLoss;
+    const s = autobet.settings;
+    $('#ab-amt').value = s.amount.toFixed(2); $('#ab-rounds').value = s.rounds; $('#ab-sl').value = s.stopLoss;
+    abSel.colors = new Set(s.colors); abSel.loss = s.onLoss;
     if (autobet.running) $('#rauto').open = true;
   }
+  drawPickers();
   drawAutobet();
   $('#ab-go').addEventListener('click', () => {
     if (autobet.running) return stopAutobet();
     if (needLogin()) return;
     const s = readSettings();
-    if (!R_COLORS.some((c) => s.amounts[c] > 0)) return toast('Set an amount on at least one color', true);
-    Object.assign(autobet, { running: true, settings: s, base: { ...s.amounts }, current: { ...s.amounts }, played: 0, profit: 0, placedRound: null });
+    if (!(s.amount > 0)) return toast('Set an amount', true);
+    if (!s.colors.length) return toast('Pick at least one color', true);
+    Object.assign(autobet, { running: true, settings: s, current: s.amount, played: 0, profit: 0, placedRound: null });
     drawAutobet();
     const r = local.st?.round;
     if (r?.phase === 'betting' && r.bettingEndsAt - serverNow() > 1500) autobetRound(r);
@@ -243,7 +296,7 @@ function viewRoulette(v) {
     if (!autobet.running || autobet.placedRound === r.id) return;
     autobet.placedRound = r.id;
     try {
-      for (const c of R_COLORS) if (autobet.current[c] > 0) await bet(c, autobet.current[c]);
+      for (const c of autobet.settings.colors) await bet(c, autobet.current);
     } catch (e) { stopAutobet(e.message); }
   }
 
@@ -253,13 +306,9 @@ function viewRoulette(v) {
     const net = (wonCents - stakedCents) / 100;
     autobet.played++;
     autobet.profit = Math.round((autobet.profit + net) * 100) / 100;
-    const rule = net >= 0 ? [s.onWin, s.winX] : [s.onLoss, s.lossX];
-    for (const c of R_COLORS) {
-      if (rule[0] === 'reset') autobet.current[c] = autobet.base[c];
-      else if (rule[0] === 'multiply') autobet.current[c] = Math.round(autobet.current[c] * rule[1] * 100) / 100;
-    }
+    if (net >= 0) autobet.current = s.amount;
+    else if (s.onLoss === 'double') autobet.current = Math.round(autobet.current * 2 * 100) / 100;
     if (s.rounds && autobet.played >= s.rounds) return stopAutobet(`${s.rounds} rounds done`);
-    if (s.stopProfit && autobet.profit >= s.stopProfit) return stopAutobet(`profit target reached (+${autobet.profit.toFixed(2)})`);
     if (s.stopLoss && -autobet.profit >= s.stopLoss) return stopAutobet(`loss limit reached (${autobet.profit.toFixed(2)})`);
     drawAutobet();
   }

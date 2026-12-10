@@ -63,7 +63,7 @@ test('full player journey', async () => {
   // Games
   const r = await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 1 } });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
-  assert.deepStrictEqual(r.data.bets.red.find((b) => b.mine), { name: 'Ann T.', amount: 100, mine: true });
+  assert.deepStrictEqual(r.data.bets.red.find((b) => b.mine), { id: r.data.bets.red.find((b) => b.mine).id, name: 'Ann T.', amount: 100, mine: true });
   // Red + black hedging is blocked while the bonus is active
   assert.strictEqual((await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'black', amount: 1 } })).status, 400);
   const pub = await fetch(base + '/api/games/roulette/state').then((x) => x.json());
