@@ -60,8 +60,23 @@ test('full player journey', async () => {
   // Games
   const r = await c('/api/games/roulette', { method: 'POST', body: { color: 'red', amount: 1 } });
   assert.ok(['red', 'black', 'green'].includes(r.data.color));
-  const cr = await c('/api/games/crash', { method: 'POST', body: { amount: 1, cashout: 1.5 } });
-  assert.ok(cr.data.crashPoint >= 1);
+  // Crash: live round, cash out by hand
+  const cr = await c('/api/games/crash', { method: 'POST', body: { amount: 1 } });
+  assert.strictEqual(cr.status, 200, JSON.stringify(cr.data));
+  if (cr.data.status === 'active') {
+    assert.strictEqual(cr.data.crashPoint, undefined, 'crash point must stay hidden while running');
+    assert.strictEqual((await c('/api/games/crash', { method: 'POST', body: { amount: 1 } })).status, 400);
+    const out = (await c('/api/games/crash/cashout', { method: 'POST', body: { betId: cr.data.betId } })).data;
+    assert.strictEqual(out.status, 'settled');
+    if (out.cashedOutAt) assert.strictEqual(out.payout, Math.round(100 * out.cashedOutAt));
+    assert.ok(out.crashPoint >= 1);
+  }
+  // Crash: auto cash-out at 1.01x, settled by the server and answered through the long-poll
+  const ca = await c('/api/games/crash', { method: 'POST', body: { amount: 1, autoCashout: 1.01 } });
+  const done = (await c(`/api/games/crash/${ca.data.betId}/wait`)).data;
+  assert.strictEqual(done.status, 'settled');
+  assert.strictEqual(done.payout, done.crashPoint >= 1.01 ? 101 : 0);
+  assert.ok((await c('/api/games/crash')).data.history.length >= 2);
   const ba = await c('/api/games/baccarat', { method: 'POST', body: { side: 'banker', amount: 1 } });
   assert.ok(['player', 'banker', 'tie'].includes(ba.data.winner));
   let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1 } })).data;
@@ -72,7 +87,7 @@ test('full player journey', async () => {
   const me = (await c('/api/me')).data;
   const sum = db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s;
   assert.strictEqual(sum, me.balance);
-  assert.strictEqual(me.bonus.wagered, 400);
+  assert.strictEqual(me.bonus.wagered, 500);
 
   // Withdrawal blocked until KYC
   const addr = 'bc1qexampleaddress0000000000000000000';

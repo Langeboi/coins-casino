@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
 const fair = require('../src/fair');
-const { crashPoint } = require('../src/games/crash');
+const { crashPoint, multiplierAt, msToReach } = require('../src/games/crash');
 const { colorOf } = require('../src/games/roulette');
 const { deal } = require('../src/games/baccarat');
 const { score } = require('../src/games/blackjack');
@@ -27,6 +27,13 @@ test('crash RTP is about 96%', () => {
   let ret = 0; const N = 200000;
   for (let i = 0; i < N; i++) if (crashPoint(Math.random()) >= 2) ret += 2;
   assert.ok(Math.abs(ret / N - 0.96) < 0.015, `rtp ${ret / N}`);
+});
+
+test('crash timing: the multiplier reaches m exactly at msToReach(m)', () => {
+  for (const m of [1.01, 1.5, 2, 9.99, 100, 1000]) {
+    assert.ok(multiplierAt(msToReach(m)) >= m, `at ${m}`);
+    assert.ok(multiplierAt(msToReach(m) - 1) < m, `before ${m}`);
+  }
 });
 
 test('baccarat naturals stop drawing', () => {
