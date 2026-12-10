@@ -256,6 +256,229 @@ function viewBaccarat(v) {
   })));
 }
 
+// ------------------------------------------------------------------ Dice
+// Mirrors src/games/dice.js odds() so the panel can show multiplier and chance before you bet.
+function diceOdds(direction, target) {
+  const t = Math.round(target * 100);
+  const chance = (direction === 'under' ? t : 9999 - t) / 100;
+  const multiplier = Math.floor(((1 - state.cfg.dice.houseEdge) * 100 / chance) * 10000 + 1e-9) / 10000;
+  return { chance, multiplier };
+}
+
+function viewDice(v) {
+  const { minChance, maxChance } = state.cfg.dice;
+  const d = state.dice ||= { direction: 'over', target: 50.49, history: [] };
+  v.innerHTML = `
+    <div class="card"><h1>Dice</h1>
+      <div class="dice-roll" id="droll">${d.last ? d.last.toFixed(2) : '–'}</div>
+      <div class="dice-track">
+        <div class="dice-bar" id="dbar"></div>
+        <input type="range" id="dslider" min="0" max="99.99" step="0.01">
+        <div class="dice-marker hidden" id="dmark"></div>
+      </div>
+      <div class="dice-scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+      <div class="history" id="dhist"></div>
+    </div>
+    <div class="card">
+      <div class="row">${amountInput('damt')}
+        <label>Multiplier<input id="dmul" type="number" step="0.01" style="width:120px"></label>
+        <label><span id="dtlabel">Roll over</span><input id="dtarget" type="number" step="0.01" style="width:120px"></label>
+        <label>Win chance %<input id="dchance" type="number" step="0.01" style="width:120px"></label>
+        <button id="dflip" title="Switch between roll over and roll under">⇄ Flip</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <span class="muted">Quick:</span>
+        ${[1.1, 1.5, 2, 3, 5, 10, 50, 100, 1000].map((m) => `<button class="btn-ghost chip" data-qm="${m}">${m}x</button>`).join('')}
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn-primary" id="dgo" style="padding:12px 28px">Roll</button>
+        <span class="muted" id="dprofit"></span>
+      </div>
+      <div class="result" id="dres"></div>
+      <p class="muted">Roll is 0.00–99.99. Drag the line to set your risk: the smaller your winning zone, the higher the payout. ${(100 * (1 - state.cfg.dice.houseEdge)).toFixed(0)}% RTP on every setting.</p>
+    </div>`;
+  wireAmount('damt');
+  const slider = $('#dslider');
+  // Clamp the target so the win chance stays within the allowed range for the current direction.
+  const bounds = () => (d.direction === 'under' ? [minChance, maxChance] : [99.99 - maxChance, 99.99 - minChance]);
+  const setTarget = (t) => {
+    const [lo, hi] = bounds();
+    d.target = Math.min(hi, Math.max(lo, Math.round(Number(t) * 100) / 100));
+    sync();
+  };
+  function sync(skip) {
+    const { chance, multiplier } = diceOdds(d.direction, d.target);
+    slider.value = d.target;
+    if (skip !== 'target') $('#dtarget').value = d.target.toFixed(2);
+    if (skip !== 'mul') $('#dmul').value = multiplier.toFixed(4).replace(/0{1,2}$/, '');
+    if (skip !== 'chance') $('#dchance').value = chance.toFixed(2);
+    $('#dtlabel').textContent = d.direction === 'over' ? 'Roll over' : 'Roll under';
+    const pct = d.target;
+    // Winning zone is green, losing zone red.
+    $('#dbar').style.background = d.direction === 'over'
+      ? `linear-gradient(90deg, var(--red) ${pct}%, var(--green) ${pct}%)`
+      : `linear-gradient(90deg, var(--green) ${pct}%, var(--red) ${pct}%)`;
+    const amt = Number($('#damt').value) || 0;
+    $('#dprofit').textContent = `Payout on win: ${coins(Math.floor(Math.round(amt * 100) * multiplier))} Coins`;
+  }
+  slider.addEventListener('input', () => setTarget(slider.value));
+  $('#dtarget').addEventListener('change', (e) => setTarget(e.target.value));
+  $('#dchance').addEventListener('change', (e) => {
+    const c = Number(e.target.value);
+    if (c > 0) setTarget(d.direction === 'under' ? c : 99.99 - c);
+  });
+  const fromMultiplier = (m) => {
+    m = Number(m);
+    if (!(m > 1)) return sync();
+    const c = (100 * (1 - state.cfg.dice.houseEdge)) / m;
+    setTarget(d.direction === 'under' ? c : 99.99 - c);
+  };
+  $('#dmul').addEventListener('change', (e) => fromMultiplier(e.target.value));
+  v.querySelectorAll('[data-qm]').forEach((b) => b.addEventListener('click', () => fromMultiplier(b.dataset.qm)));
+  $('#damt').addEventListener('input', () => sync('amt'));
+  $('#dflip').addEventListener('click', () => {
+    // Flip keeps the same win chance on the other side.
+    d.direction = d.direction === 'over' ? 'under' : 'over';
+    setTarget(99.99 - d.target);
+  });
+  const hist = () => { $('#dhist').innerHTML = d.history.slice(0, 15).map((h) => `<span class="balance" style="padding:3px 8px;font-size:13px;color:${h.win ? 'var(--green)' : 'var(--red)'}">${h.roll.toFixed(2)}</span>`).join(''); };
+  hist(); sync();
+
+  $('#dgo').addEventListener('click', guard(async () => {
+    if (needLogin()) return;
+    const btn = $('#dgo'); btn.disabled = true;
+    try {
+      const r = await api('/api/games/dice', { method: 'POST', body: { amount: $('#damt').value, direction: d.direction, target: d.target } });
+      const mark = $('#dmark');
+      mark.classList.remove('hidden');
+      mark.style.left = `${r.roll}%`;
+      mark.textContent = r.roll.toFixed(2);
+      mark.className = 'dice-marker ' + (r.win ? 'win-bg' : 'lose-bg');
+      $('#droll').textContent = r.roll.toFixed(2);
+      $('#droll').className = 'dice-roll ' + (r.win ? 'win' : 'lose');
+      d.last = r.roll;
+      $('#dres').innerHTML = r.win ? `<span class="win">${r.multiplier}x · won ${coins(r.payout)}</span>` : `<span class="lose">Rolled ${r.roll.toFixed(2)} · lost</span>`;
+      d.history.unshift(r); hist();
+      await refreshMe();
+    } finally { btn.disabled = false; }
+  }));
+}
+
+// ------------------------------------------------------------------ Plinko
+const fmtMul = (m) => (m >= 1000 ? `${m / 1000}k` : String(m));
+// Colour each slot by how far it is from the centre: gold in the middle, red at the edges.
+function slotColor(i, n) {
+  const t = Math.abs(i - n / 2) / (n / 2);
+  const hue = 45 - 45 * t;
+  return `hsl(${hue}, 90%, ${50 - 6 * t}%)`;
+}
+
+function viewPlinko(v) {
+  const p = state.plinko ||= { mode: 'normal', risk: 'normal', rows: 16, history: [] };
+  const boards = state.cfg.plinko;
+  v.innerHTML = `
+    <div class="card"><h1>Plinko</h1>
+      <div class="tabs">
+        <button data-mode="normal">Normal</button>
+        <button data-mode="extreme">Extreme · 10,000x</button>
+      </div>
+      <div class="plinko-wrap"><canvas id="pc"></canvas><div class="plinko-slots" id="pslots"></div></div>
+      <div class="history" id="phist"></div>
+    </div>
+    <div class="card"><div class="row">${amountInput('pamt')}
+      <label id="priskl">Risk<select id="prisk"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+      <label id="prowsl">Rows<select id="prows">${Object.keys(boards.normal).map((r) => `<option>${r}</option>`).join('')}</select></label>
+      <button class="btn-primary" id="pgo" style="padding:12px 28px">Drop ball</button></div>
+      <div class="result" id="pres"></div>
+      <p class="muted" id="pinfo"></p>
+    </div>`;
+  wireAmount('pamt');
+  const canvas = $('#pc');
+  const ctx = canvas.getContext('2d');
+  const balls = [];
+  const board = () => (p.mode === 'extreme' ? boards.extreme.multipliers : boards.normal[p.rows][p.risk]);
+  let geo;
+
+  function layout() {
+    canvas.width = canvas.clientWidth * devicePixelRatio;
+    canvas.height = canvas.clientHeight * devicePixelRatio;
+    const n = board().length - 1;
+    const W = canvas.width, H = canvas.height;
+    const s = Math.min(W / (n + 2), (H * 0.95) / (n + 0.5));
+    geo = { n, s, cx: W / 2, top: s * 0.6 };
+    const m = board();
+    $('#pslots').innerHTML = m.map((x, i) => `<div class="pslot" style="background:${slotColor(i, n)};width:${(s / devicePixelRatio) - 3}px">${fmtMul(x)}</div>`).join('');
+  }
+  // Position of the ball after `k` right bounces out of `r` rows (r = 0 is the drop point).
+  const pos = (r, k) => ({ x: geo.cx + (k - r / 2) * geo.s, y: geo.top + (r - 0.5) * geo.s });
+
+  function draw(now) {
+    const { n, s, cx, top } = geo;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#c9cfdd';
+    for (let r = 0; r < n; r++) for (let j = 0; j <= r + 2; j++) {
+      ctx.beginPath(); ctx.arc(cx + (j - (r + 2) / 2) * s, top + r * s, Math.max(2, s * 0.1), 0, Math.PI * 2); ctx.fill();
+    }
+    const STEP = 110;
+    let landed = false;
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const b = balls[i];
+      const t = (now - b.start) / STEP;
+      const r = Math.min(Math.floor(t), n);
+      const f = Math.min(t - r, 1);
+      const k0 = b.path.slice(0, r).reduce((a, c) => a + c, 0);
+      const a = pos(r, k0);
+      const z = r < n ? pos(r + 1, k0 + b.path[r]) : pos(n + 0.6, k0);
+      const x = a.x + (z.x - a.x) * f;
+      const y = a.y + (z.y - a.y) * f - Math.sin(Math.PI * f) * s * 0.35; // small hop off each peg
+      ctx.fillStyle = b.extreme ? '#ff4d6d' : '#f5b301';
+      ctx.beginPath(); ctx.arc(x, y, s * 0.22, 0, Math.PI * 2); ctx.fill();
+      if (t >= n + 1) { balls.splice(i, 1); b.done(); landed = true; }
+    }
+    if (balls.length || landed) requestAnimationFrame(draw); // one extra frame clears the last ball
+  }
+
+  function setMode(mode) {
+    if (balls.length) return;
+    p.mode = mode;
+    v.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('btn-primary', b.dataset.mode === mode));
+    $('#priskl').classList.toggle('hidden', mode === 'extreme');
+    $('#prowsl').classList.toggle('hidden', mode === 'extreme');
+    $('#pinfo').textContent = mode === 'extreme'
+      ? 'Extreme: 16 rows, 10,000x on either edge (1 in 65,536 each). Most drops land on 0x in the middle.'
+      : 'Harder risk moves the value to the edges: bigger multipliers further out, smaller ones in the middle.';
+    layout(); draw(performance.now());
+  }
+  $('#prisk').value = p.risk; $('#prows').value = p.rows;
+  $('#prisk').addEventListener('change', (e) => { p.risk = e.target.value; layout(); draw(performance.now()); });
+  $('#prows').addEventListener('change', (e) => { p.rows = Number(e.target.value); layout(); draw(performance.now()); });
+  v.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  const hist = () => { $('#phist').innerHTML = p.history.slice(0, 15).map((h) => `<span class="balance" style="padding:3px 8px;font-size:13px;color:${h >= 1 ? 'var(--green)' : 'var(--red)'}">${fmtMul(h)}x</span>`).join(''); };
+  hist(); setMode(p.mode);
+
+  $('#pgo').addEventListener('click', guard(async () => {
+    if (needLogin()) return;
+    const body = { amount: $('#pamt').value, mode: p.mode, risk: p.risk, rows: p.rows };
+    const r = await api('/api/games/plinko', { method: 'POST', body });
+    setBalance(state.me.balance - Math.round(body.amount * 100));
+    // Lock board settings while balls are in flight so the board matches the result.
+    $('#prisk').disabled = $('#prows').disabled = true;
+    await new Promise((done) => {
+      balls.push({ path: r.path, start: performance.now(), extreme: r.mode === 'extreme', done });
+      if (balls.length === 1) requestAnimationFrame(draw);
+    });
+    const slot = $('#pslots').children[r.slot];
+    if (slot) { slot.classList.remove('hit'); slot.offsetWidth; slot.classList.add('hit'); }
+    $('#pres').innerHTML = r.payout >= Math.round(body.amount * 100)
+      ? `<span class="win">${fmtMul(r.multiplier)}x · ${coins(r.payout)}</span>`
+      : `<span class="lose">${fmtMul(r.multiplier)}x · ${coins(r.payout)}</span>`;
+    p.history.unshift(r.multiplier); hist();
+    if (!balls.length) $('#prisk').disabled = $('#prows').disabled = false;
+    await refreshMe();
+  }));
+  addEventListener('resize', () => { if ($('#pc') === canvas) { layout(); draw(performance.now()); } });
+}
+
 // ------------------------------------------------------------------ Auth
 function viewLogin(v) {
   v.innerHTML = `<div class="card auth-box"><h1>Log in</h1>
@@ -437,7 +660,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { roulette: viewRoulette, crash: viewCrash, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, admin: viewAdmin };
+const routes = { roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, admin: viewAdmin };
 async function route() {
   const name = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'roulette';
   const fn = routes[name] || viewRoulette;

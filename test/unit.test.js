@@ -9,6 +9,8 @@ const { score } = require('../src/games/blackjack');
 const { totp } = require('../src/providers/totp');
 const { NowPaymentsProvider, sortDeep } = require('../src/providers/payments');
 const { sniff } = require('../src/kyc');
+const dice = require('../src/games/dice');
+const plinko = require('../src/games/plinko');
 
 test('provably fair floats are deterministic and in [0,1)', () => {
   const a = fair.take('s', 'c', 1, 20), b = fair.take('s', 'c', 1, 20);
@@ -64,4 +66,31 @@ test('KYC file sniffing ignores the claimed type', () => {
   assert.strictEqual(sniff(Buffer.from('%PDF-1.7 ...')), 'application/pdf');
   assert.strictEqual(sniff(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0])), 'image/jpeg');
   assert.strictEqual(sniff(Buffer.from('<html><script>')), null);
+});
+
+test('dice returns 96% on every target', () => {
+  for (const [dir, t] of [['under', 50], ['over', 49.99], ['under', 2], ['over', 97], ['under', 98], ['under', 0.01]]) {
+    const { multiplier, target } = dice.odds(dir, t);
+    let wins = 0; // enumerate all 10,000 rolls
+    for (let i = 0; i < 10000; i++) { const r = i / 100; if (dir === 'under' ? r < target : r > target) wins++; }
+    const rtp = (wins / 10000) * multiplier;
+    assert.ok(rtp <= 0.96 + 1e-9 && rtp > 0.959, `${dir} ${t}: rtp ${rtp}`);
+  }
+  assert.strictEqual(dice.rollFromFloat(0.99999999), 99.99);
+  assert.throws(() => dice.odds('under', 99));
+});
+
+test('plinko tables are symmetric and each returns ~96%', () => {
+  const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i; return r; };
+  const all = plinko.boards();
+  const boards = [all.extreme.multipliers];
+  for (const r of Object.values(all.normal)) boards.push(...Object.values(r));
+  for (const m of boards) {
+    const n = m.length - 1;
+    assert.deepStrictEqual(m, [...m].reverse());
+    const rtp = m.reduce((s, x, k) => s + (C(n, k) / 2 ** n) * x, 0);
+    assert.ok(rtp > 0.955 && rtp < 0.97, `rows ${n}: rtp ${rtp}`);
+  }
+  assert.strictEqual(all.extreme.multipliers[0], 10000);
+  assert.deepStrictEqual(plinko.drop([0.1, 0.9, 0.5, 0.49]), { path: [0, 1, 1, 0], slot: 2 });
 });

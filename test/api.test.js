@@ -115,3 +115,37 @@ test('full player journey', async () => {
   assert.strictEqual(rows.type, 'withdrawal_refund');
   assert.ok(after > 0);
 });
+
+test('dice and plinko', async () => {
+  const c = client();
+  await c('/api/signup', { method: 'POST', body: { ...person('dice@x.dk'), welcomeBonus: false } });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 100 } });
+  await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
+  const cfg = (await c('/api/config')).data;
+  assert.strictEqual(cfg.plinko.extreme.multipliers[0], 10000);
+  assert.strictEqual(cfg.plinko.normal[16].hard.length, 17);
+
+  // Dice: bad input rejected, valid bets settle with the right multiplier
+  assert.strictEqual((await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'sideways', target: 50 } })).status, 400);
+  assert.strictEqual((await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'under', target: 99 } })).status, 400); // 99% chance > max
+  const dr = (await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'over', target: 49.99 } })).data;
+  assert.strictEqual(dr.chance, 50); assert.strictEqual(dr.multiplier, 1.92);
+  assert.strictEqual(dr.win, dr.roll > 49.99);
+  assert.strictEqual(dr.payout, dr.win ? 192 : 0);
+
+  // Plinko: every mode settles on a slot from its board
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'insane', rows: 16 } })).status, 400);
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'easy', rows: 10 } })).status, 400);
+  for (const body of [{ risk: 'easy', rows: 8 }, { risk: 'hard', rows: 16 }, { mode: 'extreme' }]) {
+    const p = (await c('/api/games/plinko', { method: 'POST', body: { amount: 1, ...body } })).data;
+    const board = body.mode ? cfg.plinko.extreme.multipliers : cfg.plinko.normal[body.rows][body.risk];
+    assert.strictEqual(p.path.length, board.length - 1);
+    assert.strictEqual(p.multiplier, board[p.slot]);
+    assert.strictEqual(p.payout, Math.floor(100 * p.multiplier));
+  }
+
+  const me = (await c('/api/me')).data;
+  assert.strictEqual(db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s, me.balance);
+  const bets = (await c('/api/bets')).data;
+  assert.deepStrictEqual(bets.map((b) => b.game).sort(), ['dice', 'plinko', 'plinko', 'plinko']);
+});

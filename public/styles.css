@@ -48,6 +48,25 @@ button:hover { filter: brightness(1.15); } button:disabled { opacity: .5; cursor
 .crash-stage canvas { width: 100%; height: 100%; display: block; }
 .crash-mult { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 56px; font-weight: 800; pointer-events: none; }
 .crash-mult.bust { color: var(--red); } .crash-mult.cashed { color: var(--green); }
+/* Dice */
+.dice-roll { font-size: 56px; font-weight: 800; text-align: center; margin: 6px 0 18px; }
+.dice-track { position: relative; height: 40px; margin: 34px 10px 0; }
+.dice-bar { position: absolute; left: 0; right: 0; top: 14px; height: 12px; border-radius: 6px; }
+.dice-track input[type=range] { position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; padding: 0; border: 0; -webkit-appearance: none; appearance: none; }
+.dice-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 34px; border-radius: 6px; background: var(--accent); cursor: grab; }
+.dice-track input[type=range]::-moz-range-thumb { width: 26px; height: 34px; border-radius: 6px; background: var(--accent); border: 0; cursor: grab; }
+.dice-track input[type=range]::-webkit-slider-runnable-track, .dice-track input[type=range]::-moz-range-track { background: transparent; }
+.dice-marker { position: absolute; top: -32px; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px; font-weight: 800; font-size: 13px; transition: left .35s ease-out; pointer-events: none; color: #fff; }
+.win-bg { background: var(--green); } .lose-bg { background: var(--red); }
+.dice-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin: 4px 10px 0; }
+.chip { padding: 6px 10px; font-size: 13px; }
+/* Plinko */
+.plinko-wrap { background: var(--panel2); border-radius: var(--radius); padding: 10px 0 14px; }
+.plinko-wrap canvas { width: 100%; height: 440px; display: block; }
+.plinko-slots { display: flex; justify-content: center; gap: 3px; }
+.pslot { color: #111; font-weight: 800; font-size: 11px; text-align: center; padding: 6px 0; border-radius: 5px; overflow: hidden; white-space: nowrap; }
+.pslot.hit { animation: hit .5s ease-out; }
+@keyframes hit { 50% { transform: translateY(6px); filter: brightness(1.4); } }
 /* Cards */
 .table { background: radial-gradient(ellipse at center, #1d4d35, #12301f); border-radius: var(--radius); padding: 20px; min-height: 260px; }
 .hand-label { color: #cfe; font-size: 13px; margin-bottom: 6px; }

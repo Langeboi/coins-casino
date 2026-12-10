@@ -1,6 +1,6 @@
 # Coins Casino
 
-A crypto casino where every balance is shown in **Coins** (1 Coin ≈ 1 USD). Games: Roulette (red / black / green), Crash, Blackjack vs dealer, Baccarat. All results are provably fair.
+A crypto casino where every balance is shown in **Coins** (1 Coin ≈ 1 USD). Games: Roulette (red / black / green), Crash, Plinko, Dice, Blackjack vs dealer, Baccarat. All results are provably fair.
 
 ## Run it
 
@@ -31,6 +31,8 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 - **Games** (`src/games/`), all settings in `src/config.js`:
   - Roulette: 15 slots (7 red, 7 black, 1 green). Pays 2x / 2x / 14x (~93.3% RTP). Your spec said 12:1 for green: set `roulette.payout.green` to 12 for that (green RTP then drops to 80%).
   - Crash: 4% house edge, player sets an auto cash-out before the round.
+  - Plinko: 8, 12 or 16 rows with easy / normal / hard risk, plus an Extreme mode (16 rows, 10,000x on each edge, 1 in 65,536). Every table is ~96% RTP; tables live in `src/config.js`.
+  - Dice: roll 0.00-99.99, bet over or under a target. Multiplier = 96 / win chance (4% edge), win chance 0.01%-98%.
   - Blackjack: 3:2 blackjack, dealer stands on all 17s, hit / stand / double.
   - Baccarat: standard punto banco third-card rules; player 2x, banker 1.95x, tie 9x (player/banker push on tie).
 - **Deposits** (`src/wallet.js`, `src/providers/payments.js`): user picks coin and Coins amount, gets an address and exact crypto amount from NOWPayments, and is credited when the signed IPN webhook reports `finished`. Credited exactly once; underpayments credit proportionally.
