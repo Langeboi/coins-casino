@@ -83,11 +83,13 @@ module.exports = {
     },
   },
   // Dice: roll 0.00-99.99. Multiplier = (1 - houseEdge) * 100 / winChance, so every bet returns 94%.
-  dice: { houseEdge: 0.06, minChance: 0.01, maxChance: 98 },
+  // maxChance 93% keeps the lowest multiplier above 1x (0.94 / 0.93 = 1.0107x): every winning roll pays more than the stake.
+  dice: { houseEdge: 0.06, minChance: 0.01, maxChance: 93 },
   plinko: {
     // Payout tables (stake included), listed edge -> center for one half of the board; the other half mirrors.
     // Each table is tuned to ~94% RTP (same 6% edge as crash and dice). test/unit.test.js checks every one.
     rows: [8, 12, 16],
+    maxBalls: 100, // most balls one click can drop
     tables: {
       8: { easy: [5.6, 2, 1.1, 0.9, 0.5], normal: [13, 3, 1.2, 0.7, 0.3], hard: [28, 3.7, 1.4, 0.3, 0.2] },
       12: { easy: [9, 3, 1.5, 1.2, 1, 1, 0.5], normal: [33, 10, 4, 1.8, 1, 0.6, 0.3], hard: [140, 22, 8, 1.8, 0.7, 0.2, 0.2] },

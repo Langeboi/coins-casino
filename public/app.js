@@ -430,10 +430,12 @@ function diceOdds(direction, target) {
 
 function viewDice(v) {
   const { minChance, maxChance } = state.cfg.dice;
-  const d = state.dice ||= { direction: 'over', target: 50.49, history: [] };
+  const d = state.dice ||= { direction: 'over', target: 50.49, history: [], speed: 'normal' };
+  const SPEEDS = { normal: 800, fast: 250, instant: 0 };
+  const A = { mode: 'manual', on: false, stopping: false };
   v.innerHTML = `
     <div class="card"><h1>Dice</h1>
-      <div class="dice-roll" id="droll">${d.last ? d.last.toFixed(2) : '–'}</div>
+      <div class="dice-roll${d.last == null ? ' idle' : ''}" id="droll">${(d.last ?? 50).toFixed(2)}</div>
       <div class="dice-track">
         <div class="dice-bar" id="dbar"></div>
         <input type="range" id="dslider" min="0" max="99.99" step="0.01">
@@ -442,9 +444,13 @@ function viewDice(v) {
       <div class="dice-scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
       <div class="history" id="dhist"></div>
     </div>
-    <div class="card">
+    <div class="card dice-panel">
+      <div class="row dice-top">
+        <div class="dseg" id="dmode"><button data-mode="manual" class="on">Manual</button><button data-mode="auto">Auto</button></div>
+        <div class="dseg" id="dspeed">${Object.keys(SPEEDS).map((s) => `<button data-speed="${s}" class="${s === d.speed ? 'on' : ''}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
+      </div>
       <div class="row">${amountInput('damt')}
-        <label>Multiplier<input id="dmul" type="number" step="0.01" style="width:120px"></label>
+        <label>Multiplier<input id="dmul" type="number" step="0.01" min="1.01" style="width:120px"></label>
         <label><span id="dtlabel">Roll over</span><input id="dtarget" type="number" step="0.01" style="width:120px"></label>
         <label>Win chance %<input id="dchance" type="number" step="0.01" style="width:120px"></label>
         <button id="dflip" title="Switch between roll over and roll under">⇄ Flip</button>
@@ -453,15 +459,23 @@ function viewDice(v) {
         <span class="muted">Quick:</span>
         ${[1.1, 1.5, 2, 3, 5, 10, 50, 100, 1000].map((m) => `<button class="btn-ghost chip" data-qm="${m}">${m}x</button>`).join('')}
       </div>
+      <div class="dice-auto hidden" id="dauto">
+        <label>Number of bets<input id="dacount" type="number" min="0" step="1" value="0" placeholder="0 = until stopped"></label>
+        <label>On win<div class="split"><select id="dawin"><option value="reset">Reset bet</option><option value="inc">Increase by</option></select><input id="dawinp" type="number" min="0" step="1" value="0"><span>%</span></div></label>
+        <label>On loss<div class="split"><select id="daloss"><option value="reset">Reset bet</option><option value="inc">Increase by</option></select><input id="dalossp" type="number" min="0" step="1" value="0"><span>%</span></div></label>
+        <label>Stop on profit<input id="dastopw" type="number" min="0" step="0.01" placeholder="Off"></label>
+        <label>Stop on loss<input id="dastopl" type="number" min="0" step="0.01" placeholder="Off"></label>
+      </div>
       <div class="row" style="margin-top:14px">
         <button class="btn-primary" id="dgo" style="padding:12px 28px">Roll</button>
         <span class="muted" id="dprofit"></span>
       </div>
+      <div class="crash-stats hidden" id="dstats" style="margin-top:10px"></div>
       <div class="result" id="dres"></div>
-      <p class="muted">Roll is 0.00–99.99. Drag the line to set your risk: the smaller your winning zone, the higher the payout. ${(100 * (1 - state.cfg.dice.houseEdge)).toFixed(0)}% RTP on every setting.</p>
+      <p class="muted">Roll is 0.00–99.99. Drag the line to set your risk: the smaller your winning zone, the higher the payout. Every win pays at least ${diceOdds('under', maxChance).multiplier.toFixed(2)}x. ${(100 * (1 - state.cfg.dice.houseEdge)).toFixed(0)}% RTP on every setting.</p>
     </div>`;
   wireAmount('damt');
-  const slider = $('#dslider');
+  const slider = $('#dslider'), btn = $('#dgo'), rollEl = $('#droll'), mark = $('#dmark');
   // Clamp the target so the win chance stays within the allowed range for the current direction.
   const bounds = () => (d.direction === 'under' ? [minChance, maxChance] : [99.99 - maxChance, 99.99 - minChance]);
   const setTarget = (t) => {
@@ -492,7 +506,7 @@ function viewDice(v) {
   });
   const fromMultiplier = (m) => {
     m = Number(m);
-    if (!(m > 1)) return sync();
+    if (!(m > 0)) return sync(); // anything below the minimum snaps to the safest allowed bet
     const c = (100 * (1 - state.cfg.dice.houseEdge)) / m;
     setTarget(d.direction === 'under' ? c : 99.99 - c);
   };
@@ -507,23 +521,119 @@ function viewDice(v) {
   const hist = () => { $('#dhist').innerHTML = d.history.slice(0, 15).map((h) => `<span class="balance" style="padding:3px 8px;font-size:13px;color:${h.win ? 'var(--green)' : 'var(--red)'}">${h.roll.toFixed(2)}</span>`).join(''); };
   hist(); sync();
 
-  $('#dgo').addEventListener('click', guard(async () => {
-    if (needLogin()) return;
-    const btn = $('#dgo'); btn.disabled = true;
-    try {
-      const r = await api('/api/games/dice', { method: 'POST', body: { amount: $('#damt').value, direction: d.direction, target: d.target } });
-      const mark = $('#dmark');
-      mark.classList.remove('hidden');
-      mark.style.left = `${r.roll}%`;
-      mark.textContent = r.roll.toFixed(2);
+  // ---------------------------------------------------------------- mode + speed
+  const updateButton = () => {
+    if (A.on) { btn.textContent = A.stopping ? 'Stopping…' : 'Stop autobet'; btn.disabled = A.stopping; btn.classList.add('stop'); return; }
+    btn.classList.remove('stop');
+    btn.textContent = A.mode === 'auto' ? 'Start autobet' : 'Roll';
+  };
+  v.querySelectorAll('#dmode button').forEach((b) => b.addEventListener('click', () => {
+    if (A.on) return;
+    A.mode = b.dataset.mode;
+    v.querySelectorAll('#dmode button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#dauto').classList.toggle('hidden', A.mode !== 'auto');
+    updateButton();
+  }));
+  v.querySelectorAll('#dspeed button').forEach((b) => b.addEventListener('click', () => {
+    d.speed = b.dataset.speed;
+    v.querySelectorAll('#dspeed button').forEach((x) => x.classList.toggle('on', x === b));
+  }));
+
+  // ---------------------------------------------------------------- one roll
+  // Spins the big number through random values and slides the marker, then lands on the result.
+  function animate(r) {
+    const ms = SPEEDS[d.speed];
+    mark.classList.remove('hidden');
+    mark.style.transition = ms ? `left ${ms}ms cubic-bezier(.2,.8,.3,1)` : 'none';
+    mark.className = 'dice-marker rolling';
+    mark.style.left = `${r.roll}%`;
+    rollEl.className = 'dice-roll rolling';
+    const finish = () => {
+      rollEl.textContent = mark.textContent = r.roll.toFixed(2);
+      rollEl.className = 'dice-roll ' + (r.win ? 'win' : 'lose');
       mark.className = 'dice-marker ' + (r.win ? 'win-bg' : 'lose-bg');
-      $('#droll').textContent = r.roll.toFixed(2);
-      $('#droll').className = 'dice-roll ' + (r.win ? 'win' : 'lose');
-      d.last = r.roll;
-      $('#dres').innerHTML = r.win ? `<span class="win">${r.multiplier}x · won ${coins(r.payout)}</span>` : `<span class="lose">Rolled ${r.roll.toFixed(2)} · lost</span>`;
-      d.history.unshift(r); hist();
-      await refreshMe();
-    } finally { btn.disabled = false; }
+    };
+    if (!ms) { finish(); return Promise.resolve(); }
+    return new Promise((done) => {
+      const t0 = performance.now();
+      let lastTick = 0;
+      (function tick(now) {
+        if (!rollEl.isConnected) return done();
+        const t = (now - t0) / ms;
+        if (t >= 1) { finish(); return done(); }
+        // Ticks slow down as the roll settles.
+        if (now - lastTick > 30 + 90 * t * t) {
+          lastTick = now;
+          const val = (Math.random() * 100).toFixed(2);
+          rollEl.textContent = mark.textContent = val;
+        }
+        requestAnimationFrame(tick);
+      })(t0);
+    });
+  }
+
+  async function rollOnce(amount) {
+    const before = state.me.balance;
+    const r = await api('/api/games/dice', { method: 'POST', body: { amount: amount.toFixed(2), direction: d.direction, target: d.target } });
+    setBalance(before - Math.round(amount * 100));
+    await animate(r);
+    d.last = r.roll;
+    setBalance(r.balance);
+    $('#dres').innerHTML = r.win ? `<span class="win">${r.multiplier}x · won ${coins(r.payout)}</span>` : `<span class="lose">Rolled ${r.roll.toFixed(2)} · lost</span>`;
+    d.history.unshift(r); d.history.length = Math.min(d.history.length, 30); hist();
+    return r;
+  }
+
+  // ---------------------------------------------------------------- autobet
+  async function runAuto() {
+    const base = Number($('#damt').value);
+    const count = Math.max(0, Math.floor(Number($('#dacount').value) || 0));
+    const stopW = Number($('#dastopw').value) || 0, stopL = Number($('#dastopl').value) || 0;
+    const onWin = { mode: $('#dawin').value, pct: Number($('#dawinp').value) || 0 };
+    const onLoss = { mode: $('#daloss').value, pct: Number($('#dalossp').value) || 0 };
+    Object.assign(A, { on: true, stopping: false, played: 0, profit: 0, bet: base });
+    const inputs = v.querySelectorAll('.dice-panel input, .dice-panel select, .dice-panel .chip, #dflip, .amount-tools button, #dmode button, #dslider');
+    inputs.forEach((x) => (x.disabled = true));
+    const stats = $('#dstats'); stats.classList.remove('hidden');
+    const showStats = () => { stats.innerHTML = `<span>Bets <b>${A.played}${count ? ' / ' + count : ''}</b></span><span>Profit <b class="${A.profit >= 0 ? 'pos' : 'neg'}">${A.profit >= 0 ? '+' : '−'}${coins(Math.abs(A.profit))}</b></span><span>Next bet <b>${A.bet.toFixed(2)}</b></span>`; };
+    showStats(); updateButton();
+    let why = 'Autobet stopped';
+    try {
+      while (A.on && !A.stopping && rollEl.isConnected) {
+        const t0 = performance.now();
+        $('#damt').value = A.bet.toFixed(2); sync('amt');
+        const r = await rollOnce(A.bet);
+        A.played++;
+        A.profit += r.payout - Math.round(A.bet * 100); // cents
+        const rule = r.win ? onWin : onLoss;
+        A.bet = rule.mode === 'reset' ? base : Math.round(A.bet * (1 + rule.pct / 100) * 100) / 100;
+        A.bet = Math.min(Math.max(A.bet, state.cfg.minBet / 100), state.cfg.maxBet / 100);
+        showStats();
+        if (count && A.played >= count) { why = `Autobet finished ${count} bets`; break; }
+        if (stopW && A.profit >= stopW * 100) { why = 'Profit target reached'; break; }
+        if (stopL && -A.profit >= stopL * 100) { why = 'Loss limit reached'; break; }
+        // Short pause so each result can be read; never faster than ~4 bets a second.
+        await sleep(Math.max(d.speed === 'normal' ? 400 : 120, 260 - (performance.now() - t0)));
+      }
+    } catch (e) {
+      why = `Autobet stopped: ${e.message}`;
+    } finally {
+      A.on = false; A.stopping = false;
+      if (rollEl.isConnected) {
+        inputs.forEach((x) => (x.disabled = false));
+        $('#damt').value = base.toFixed(2); sync('amt');
+        updateButton();
+        toast(why);
+      }
+    }
+  }
+
+  btn.addEventListener('click', guard(async () => {
+    if (needLogin()) return;
+    if (A.on) { A.stopping = true; updateButton(); return; }
+    if (A.mode === 'auto') return runAuto();
+    btn.disabled = true;
+    try { await rollOnce(Number($('#damt').value)); } finally { btn.disabled = false; }
   }));
 }
 
@@ -537,7 +647,8 @@ function slotColor(i, n) {
 }
 
 function viewPlinko(v) {
-  const p = state.plinko ||= { mode: 'normal', risk: 'normal', rows: 16, history: [] };
+  const p = state.plinko ||= { mode: 'normal', risk: 'normal', rows: 16, history: [], balls: 1 };
+  const maxBalls = state.cfg.plinko.maxBalls || 100;
   const boards = state.cfg.plinko;
   v.innerHTML = `
     <div class="card"><h1>Plinko</h1>
@@ -551,7 +662,10 @@ function viewPlinko(v) {
     <div class="card"><div class="row">${amountInput('pamt')}
       <label id="priskl">Risk<select id="prisk"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
       <label id="prowsl">Rows<select id="prows">${Object.keys(boards.normal).map((r) => `<option>${r}</option>`).join('')}</select></label>
+      <label>Balls<div class="amount-tools"><input id="pballs" type="number" min="1" max="${maxBalls}" step="1" value="${p.balls}" style="width:80px">
+        ${[1, 5, 10, 25, 50, 100].filter((n) => n <= maxBalls).map((n) => `<button data-balls="${n}">${n}</button>`).join('')}</div></label>
       <button class="btn-primary" id="pgo" style="padding:12px 28px">Drop ball</button></div>
+      <div class="muted" id="ptotal" style="margin-top:8px"></div>
       <div class="result" id="pres"></div>
       <p class="muted" id="pinfo"></p>
     </div>`;
@@ -575,6 +689,8 @@ function viewPlinko(v) {
   // Position of the ball after `k` right bounces out of `r` rows (r = 0 is the drop point).
   const pos = (r, k) => ({ x: geo.cx + (k - r / 2) * geo.s, y: geo.top + (r - 0.5) * geo.s });
 
+  let raf = 0;
+  const kick = () => { if (!raf) raf = requestAnimationFrame((t) => { raf = 0; draw(t); }); };
   function draw(now) {
     const { n, s, cx, top } = geo;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -587,6 +703,7 @@ function viewPlinko(v) {
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i];
       const t = (now - b.start) / STEP;
+      if (t < 0) continue; // queued, not dropped yet
       const r = Math.min(Math.floor(t), n);
       const f = Math.min(t - r, 1);
       const k0 = b.path.slice(0, r).reduce((a, c) => a + c, 0);
@@ -598,7 +715,7 @@ function viewPlinko(v) {
       ctx.beginPath(); ctx.arc(x, y, s * 0.22, 0, Math.PI * 2); ctx.fill();
       if (t >= n + 1) { balls.splice(i, 1); b.done(); landed = true; }
     }
-    if (balls.length || landed) requestAnimationFrame(draw); // one extra frame clears the last ball
+    if (balls.length || landed) kick(); // one extra frame clears the last ball
   }
 
   function setMode(mode) {
@@ -619,25 +736,54 @@ function viewPlinko(v) {
   const hist = () => { $('#phist').innerHTML = p.history.slice(0, 15).map((h) => `<span class="balance" style="padding:3px 8px;font-size:13px;color:${h >= 1 ? 'var(--green)' : 'var(--red)'}">${fmtMul(h)}x</span>`).join(''); };
   hist(); setMode(p.mode);
 
+  // ---------------------------------------------------------------- ball count
+  const ballCount = () => Math.min(maxBalls, Math.max(1, Math.floor(Number($('#pballs').value) || 1)));
+  const syncBalls = () => {
+    const n = ballCount(); p.balls = n;
+    $('#pgo').textContent = n === 1 ? 'Drop ball' : `Drop ${n} balls`;
+    const amt = Math.round((Number($('#pamt').value) || 0) * 100);
+    $('#ptotal').textContent = n > 1 ? `Total bet: ${coins(amt * n)} Coins (${n} × ${coins(amt)})` : '';
+  };
+  $('#pballs').addEventListener('input', syncBalls);
+  $('#pballs').addEventListener('change', () => { $('#pballs').value = ballCount(); syncBalls(); });
+  $('#pamt').addEventListener('input', syncBalls);
+  $('#pamt').parentElement.querySelectorAll('button').forEach((b) => b.addEventListener('click', syncBalls));
+  v.querySelectorAll('[data-balls]').forEach((b) => b.addEventListener('click', () => { $('#pballs').value = b.dataset.balls; syncBalls(); }));
+  syncBalls();
+
+  let inFlight = 0;
+  const lock = (on) => { $('#prisk').disabled = $('#prows').disabled = on; };
   $('#pgo').addEventListener('click', guard(async () => {
     if (needLogin()) return;
-    const body = { amount: $('#pamt').value, mode: p.mode, risk: p.risk, rows: p.rows };
+    const count = ballCount();
+    const body = { amount: $('#pamt').value, mode: p.mode, risk: p.risk, rows: p.rows, count };
     const r = await api('/api/games/plinko', { method: 'POST', body });
-    setBalance(state.me.balance - Math.round(body.amount * 100));
+    setBalance(state.me.balance - r.totalBet);
     // Lock board settings while balls are in flight so the board matches the result.
-    $('#prisk').disabled = $('#prows').disabled = true;
-    await new Promise((done) => {
-      balls.push({ path: r.path, start: performance.now(), extreme: r.mode === 'extreme', done });
-      if (balls.length === 1) requestAnimationFrame(draw);
-    });
-    const slot = $('#pslots').children[r.slot];
-    if (slot) { slot.classList.remove('hit'); slot.offsetWidth; slot.classList.add('hit'); }
-    $('#pres').innerHTML = r.payout >= Math.round(body.amount * 100)
-      ? `<span class="win">${fmtMul(r.multiplier)}x · ${coins(r.payout)}</span>`
-      : `<span class="lose">${fmtMul(r.multiplier)}x · ${coins(r.payout)}</span>`;
-    p.history.unshift(r.multiplier); hist();
-    if (!balls.length) $('#prisk').disabled = $('#prows').disabled = false;
-    await refreshMe();
+    lock(true);
+    inFlight += r.drops.length;
+    // Stagger the drops: quick for big batches so 100 balls still finish in a few seconds.
+    const gap = Math.max(40, Math.min(160, 3000 / r.drops.length));
+    const now = performance.now();
+    let paid = 0, landedN = 0;
+    const landings = r.drops.map((dr, i) => new Promise((done) => {
+      balls.push({ path: dr.path, start: now + i * gap, extreme: dr.mode === 'extreme', done });
+    }).then(() => {
+      inFlight--; landedN++; paid += dr.payout;
+      setBalance(state.me.balance + dr.payout);
+      const slot = $('#pslots').children[dr.slot];
+      if (slot) { slot.classList.remove('hit'); slot.offsetWidth; slot.classList.add('hit'); }
+      p.history.unshift(dr.multiplier); p.history.length = Math.min(p.history.length, 30); hist();
+      if (r.drops.length === 1) {
+        $('#pres').innerHTML = `<span class="${dr.payout >= r.amount ? 'win' : 'lose'}">${fmtMul(dr.multiplier)}x · ${coins(dr.payout)}</span>`;
+      } else {
+        const net = paid - r.amount * landedN;
+        $('#pres').innerHTML = `<span class="${net >= 0 ? 'win' : 'lose'}">${landedN}/${r.drops.length} balls · paid ${coins(paid)} · ${net >= 0 ? '+' : '−'}${coins(Math.abs(net))}</span>`;
+      }
+    }));
+    kick();
+    await Promise.all(landings);
+    if (!inFlight) { lock(false); await refreshMe(); }
   }));
   addEventListener('resize', () => { if ($('#pc') === canvas) { layout(); draw(performance.now()); } });
 }

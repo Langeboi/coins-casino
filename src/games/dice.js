@@ -1,6 +1,7 @@
 const config = require('../config');
 const { tx } = require('../db');
 const { AppError } = require('../errors');
+const ledger = require('../ledger');
 const { parseAmount, placeBet, recordBet } = require('./common');
 
 // Roll is 0.00-99.99 (10,000 equally likely outcomes).
@@ -29,7 +30,7 @@ function play(db, userId, body) {
     const win = direction === 'under' ? value < target : value > target;
     const payout = win ? Math.floor(amount * multiplier) : 0;
     const betId = recordBet(db, userId, 'dice', amount, payout, roll, { roll: value, direction, target, chance, multiplier });
-    return { betId, roll: value, direction, target, chance, multiplier, win, payout, nonce: roll.nonce };
+    return { betId, roll: value, direction, target, chance, multiplier, win, payout, nonce: roll.nonce, balance: ledger.balance(db, userId) };
   });
 }
 
