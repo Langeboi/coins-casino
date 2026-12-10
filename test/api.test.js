@@ -178,6 +178,8 @@ test('dice and plinko', async () => {
   assert.strictEqual(dr.chance, 50); assert.strictEqual(dr.multiplier, 1.88);
   assert.strictEqual(dr.win, dr.roll > 49.99);
   assert.strictEqual(dr.payout, dr.win ? 188 : 0);
+  assert.strictEqual(dr.balance, (await c('/api/me')).data.balance);
+  assert.strictEqual((await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'under', target: 94 } })).status, 400); // would pay under 1x
 
   // Plinko: every mode settles on a slot from its board
   assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'insane', rows: 16 } })).status, 400);
@@ -190,10 +192,24 @@ test('dice and plinko', async () => {
     assert.strictEqual(p.payout, Math.floor(100 * p.multiplier));
   }
 
+  // Plinko: several balls in one click, each its own bet
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'easy', rows: 8, count: 0 } })).status, 400);
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'easy', rows: 8, count: 101 } })).status, 400);
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'easy', rows: 8, count: 2.5 } })).status, 400);
+  const before = (await c('/api/me')).data.balance;
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 10, risk: 'easy', rows: 8, count: 100 } })).status, 400); // 1,000 Coins > balance
+  assert.strictEqual((await c('/api/me')).data.balance, before); // nothing taken
+  const batch = (await c('/api/games/plinko', { method: 'POST', body: { amount: 0.5, risk: 'easy', rows: 8, count: 46 } })).data;
+  assert.strictEqual(batch.drops.length, 46);
+  assert.strictEqual(batch.totalBet, 46 * 50);
+  assert.strictEqual(batch.totalPayout, batch.drops.reduce((a, x) => a + x.payout, 0));
+  assert.strictEqual(batch.balance, before - batch.totalBet + batch.totalPayout);
+  assert.strictEqual(new Set(batch.drops.map((x) => x.nonce)).size, 46);
+
   const me = (await c('/api/me')).data;
   assert.strictEqual(db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s, me.balance);
-  const bets = (await c('/api/bets')).data;
-  assert.deepStrictEqual(bets.map((b) => b.game).sort(), ['dice', 'plinko', 'plinko', 'plinko']);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM bets WHERE user_id = ? AND game = 'plinko'").get(me.id).n, 49);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM bets WHERE user_id = ? AND game = 'dice'").get(me.id).n, 1);
 });
 
 test('blackjack splits and side bets keep the ledger straight', async () => {

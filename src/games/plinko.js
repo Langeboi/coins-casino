@@ -1,6 +1,7 @@
 const config = require('../config');
 const { tx } = require('../db');
 const { AppError } = require('../errors');
+const ledger = require('../ledger');
 const { parseAmount, placeBet, recordBet } = require('./common');
 
 const RISKS = ['easy', 'normal', 'hard'];
@@ -26,23 +27,34 @@ function drop(floats) {
   return { path, slot: path.reduce((a, b) => a + b, 0) };
 }
 
+function dropOne(db, userId, amount, b) {
+  const roll = placeBet(db, userId, 'plinko', amount);
+  const { path, slot } = drop(roll.floats(b.rows));
+  const multiplier = b.multipliers[slot];
+  const payout = Math.floor(amount * multiplier);
+  const result = { mode: b.mode, risk: b.risk, rows: b.rows, path, slot, multiplier };
+  const betId = recordBet(db, userId, 'plinko', amount, payout, roll, result);
+  return { betId, ...result, win: payout > amount, payout, nonce: roll.nonce };
+}
+
+// Drops one ball, or `count` balls (each its own bet) in one all-or-nothing transaction.
 function play(db, userId, body) {
   const amount = parseAmount(body.amount);
   const b = board(body.mode, body.risk, body.rows);
+  if (body.count === undefined) return tx(db, () => ({ ...dropOne(db, userId, amount, b), balance: ledger.balance(db, userId) }));
+  const count = Number(body.count);
+  const max = config.plinko.maxBalls;
+  if (!Number.isInteger(count) || count < 1 || count > max) throw new AppError(`Balls must be a whole number from 1 to ${max}`);
   return tx(db, () => {
-    const roll = placeBet(db, userId, 'plinko', amount);
-    const { path, slot } = drop(roll.floats(b.rows));
-    const multiplier = b.multipliers[slot];
-    const payout = Math.floor(amount * multiplier);
-    const result = { mode: b.mode, risk: b.risk, rows: b.rows, path, slot, multiplier };
-    const betId = recordBet(db, userId, 'plinko', amount, payout, roll, result);
-    return { betId, ...result, win: payout > amount, payout, nonce: roll.nonce };
+    if (ledger.balance(db, userId) < amount * count) throw new AppError(`Not enough balance for ${count} balls`);
+    const drops = Array.from({ length: count }, () => dropOne(db, userId, amount, b));
+    return { drops, amount, totalBet: amount * count, totalPayout: drops.reduce((a, d) => a + d.payout, 0), balance: ledger.balance(db, userId) };
   });
 }
 
 // All boards, for the front end.
 function boards() {
-  const out = { normal: {}, extreme: board('extreme') };
+  const out = { normal: {}, extreme: board('extreme'), maxBalls: config.plinko.maxBalls };
   for (const r of config.plinko.rows) for (const risk of RISKS) (out.normal[r] ||= {})[risk] = board('normal', risk, r).multipliers;
   return out;
 }

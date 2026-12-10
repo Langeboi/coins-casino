@@ -109,6 +109,15 @@ button:hover { filter: brightness(1.15); } button:disabled { opacity: .5; cursor
 .dice-track input[type=range]::-webkit-slider-runnable-track, .dice-track input[type=range]::-moz-range-track { background: transparent; }
 .dice-marker { position: absolute; top: -32px; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px; font-weight: 800; font-size: 13px; transition: left .35s ease-out; pointer-events: none; color: #fff; }
 .win-bg { background: var(--green); } .lose-bg { background: var(--red); }
+.dice-roll.idle { color: var(--muted); }
+.dice-roll.rolling { color: var(--text); opacity: .85; }
+.dice-marker.rolling { background: var(--accent); }
+.dice-top { justify-content: space-between; margin-bottom: 14px; }
+.dseg { display: inline-flex; background: var(--panel2); border-radius: 10px; padding: 4px; gap: 4px; }
+.dseg button { background: transparent; color: var(--muted); padding: 7px 14px; }
+.dseg button.on { background: var(--line); color: var(--text); box-shadow: 0 2px 6px #0006; }
+.dice-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+#dgo.stop { background: linear-gradient(180deg, #ff6a6f, #d63a40); color: #fff; }
 .dice-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin: 4px 10px 0; }
 .chip { padding: 6px 10px; font-size: 13px; }
 /* Plinko */

@@ -199,7 +199,7 @@ test('shared roulette: rounds, payouts, jackpot on green streak', () => {
 });
 
 test('dice returns 94% on every target', () => {
-  for (const [dir, t] of [['under', 50], ['over', 49.99], ['under', 2], ['over', 97], ['under', 98], ['under', 0.01]]) {
+  for (const [dir, t] of [['under', 50], ['over', 49.99], ['under', 2], ['over', 97], ['under', 93], ['over', 6.99], ['under', 0.01]]) {
     const { multiplier, target } = dice.odds(dir, t);
     let wins = 0; // enumerate all 10,000 rolls
     for (let i = 0; i < 10000; i++) { const r = i / 100; if (dir === 'under' ? r < target : r > target) wins++; }
@@ -207,6 +207,10 @@ test('dice returns 94% on every target', () => {
     assert.ok(rtp <= 0.94 + 1e-9 && rtp > 0.939, `${dir} ${t}: rtp ${rtp}`);
   }
   assert.strictEqual(dice.rollFromFloat(0.99999999), 99.99);
+  // Lowest multiplier allowed is still above 1x, and anything safer is rejected.
+  assert.ok(dice.odds('under', 93).multiplier > 1);
+  assert.throws(() => dice.odds('under', 93.01));
+  assert.throws(() => dice.odds('over', 6.98));
   assert.throws(() => dice.odds('under', 99));
 });
 
