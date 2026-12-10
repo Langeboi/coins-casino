@@ -3,7 +3,6 @@ const fs = require('node:fs');
 const config = require('./config');
 const { openDb } = require('./db');
 const { createApp } = require('./app');
-const crash = require('./games/crash');
 const ledger = require('./ledger');
 const audit = require('./audit');
 const { MockPaymentProvider, NowPaymentsProvider } = require('./providers/payments');
@@ -34,8 +33,6 @@ if (!led.ok) console.error('INTEGRITY ALERT: balances that do not match the ledg
 if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', chain.brokenAt);
 
 const app = createApp({ db, payments });
-// Settle crash rounds whose player left mid-round (auto cash-outs pay, the rest lose at the crash point).
-setInterval(() => { try { crash.sweep(db); } catch (e) { console.error('crash sweep:', e); } }, 1000).unref();
 const server = app.listen(config.PORT, config.HOST, () => console.log(`Coins casino [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;

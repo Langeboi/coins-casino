@@ -13,6 +13,8 @@ const { totp } = require('../src/providers/totp');
 
 let server, base, db;
 test.before(async () => {
+  // Short crash rounds so the shared-round test runs in a couple of seconds.
+  Object.assign(require('../src/config').crash, { bettingSeconds: 1, crashedSeconds: 0.5 });
   db = openDb(path.join(tmp, 't.db'));
   server = createApp({ db, payments: new MockPaymentProvider() }).listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -67,23 +69,22 @@ test('full player journey', async () => {
   const pub = await fetch(base + '/api/games/roulette/state').then((x) => x.json());
   assert.strictEqual(pub.bets.red[0].mine, false);
   assert.strictEqual(pub.round.serverSeed, undefined);
-  // Crash: live round, cash out by hand
-  const cr = await c('/api/games/crash', { method: 'POST', body: { amount: 1 } });
-  assert.strictEqual(cr.status, 200, JSON.stringify(cr.data));
-  if (cr.data.status === 'active') {
-    assert.strictEqual(cr.data.crashPoint, undefined, 'crash point must stay hidden while running');
-    assert.strictEqual((await c('/api/games/crash', { method: 'POST', body: { amount: 1 } })).status, 400);
-    const out = (await c('/api/games/crash/cashout', { method: 'POST', body: { betId: cr.data.betId } })).data;
-    assert.strictEqual(out.status, 'settled');
-    if (out.cashedOutAt) assert.strictEqual(out.payout, Math.round(100 * out.cashedOutAt));
-    assert.ok(out.crashPoint >= 1);
-  }
-  // Crash: auto cash-out at 1.01x, settled by the server and answered through the long-poll
-  const ca = await c('/api/games/crash', { method: 'POST', body: { amount: 1, autoCashout: 1.01 } });
-  const done = (await c(`/api/games/crash/${ca.data.betId}/wait`)).data;
-  assert.strictEqual(done.status, 'settled');
-  assert.strictEqual(done.payout, done.crashPoint >= 1.01 ? 101 : 0);
-  assert.ok((await c('/api/games/crash')).data.history.length >= 2);
+  // Crash: shared round. Bet in the window, then cash out by hand once it flies.
+  const crashState = async (v) => (await c(`/api/games/crash/state${v ? `?v=${v}` : ''}`)).data;
+  let cs = await crashState();
+  while (cs.round.phase !== 'betting' || cs.round.bettingEndsAt - cs.serverTime < 300) cs = await crashState(cs.version);
+  const cb = await c('/api/games/crash/bet', { method: 'POST', body: { amount: 1 } });
+  assert.strictEqual(cb.status, 200, JSON.stringify(cb.data));
+  assert.strictEqual(cb.data.me.amount, 100);
+  assert.strictEqual((await c('/api/games/crash/bet', { method: 'POST', body: { amount: 1 } })).status, 400);
+  cs = cb.data;
+  while (cs.round.phase === 'betting') cs = await crashState(cs.version);
+  assert.strictEqual(cs.round.crashPoint, undefined, 'crash point must stay hidden while running');
+  const co = await c('/api/games/crash/cashout', { method: 'POST' });
+  if (co.status === 200) assert.strictEqual(co.data.me.payout, Math.round(100 * co.data.me.cashedOutAt));
+  else assert.match(co.data.error, /crashed/);
+  while (cs.round.phase !== 'crashed') cs = await crashState(cs.version);
+  assert.ok(cs.round.crashPoint >= 1 && cs.round.serverSeed);
   const ba = await c('/api/games/baccarat', { method: 'POST', body: { side: 'banker', amount: 1 } });
   assert.ok(['player', 'banker', 'tie'].includes(ba.data.winner));
   let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1 } })).data;
@@ -95,7 +96,7 @@ test('full player journey', async () => {
   const sum = db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s;
   assert.strictEqual(sum, me.balance);
   // blackjack counts 10% towards wagering, everything else 100%
-  assert.strictEqual(me.bonus.wagered, 400 + 10);
+  assert.strictEqual(me.bonus.wagered, 300 + 10);
 
   // Baccarat with side bets
   const bs = await c('/api/games/baccarat', { method: 'POST', body: { bets: { player: 1, playerPair: 0.5, perfectPair: 0.5 } } });
