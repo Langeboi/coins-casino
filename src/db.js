@@ -140,6 +140,17 @@ CREATE TABLE IF NOT EXISTS exclusions (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS exclusions_user ON exclusions(user_id, until);
+-- Indexes for the admin stats queries
+CREATE INDEX IF NOT EXISTS bets_created ON bets(created_at);
+CREATE INDEX IF NOT EXISTS bets_game_created ON bets(game, created_at);
+CREATE INDEX IF NOT EXISTS bets_user ON bets(user_id, created_at);
+CREATE INDEX IF NOT EXISTS tx_created ON transactions(created_at, type);
+CREATE INDEX IF NOT EXISTS deposits_user ON deposits(user_id, status);
+CREATE INDEX IF NOT EXISTS deposits_created ON deposits(created_at);
+CREATE INDEX IF NOT EXISTS withdrawals_user ON withdrawals(user_id);
+CREATE INDEX IF NOT EXISTS withdrawals_created ON withdrawals(created_at);
+CREATE INDEX IF NOT EXISTS users_created ON users(created_at);
+CREATE INDEX IF NOT EXISTS bonuses_created ON bonuses(created_at);
 `;
 
 function openDb(path) {

@@ -49,6 +49,19 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 - **Bonuses page** (`#/bonuses`): active bonus progress and forfeit, the welcome offer with a calculator, how wagering works, the full rules, opt in/out before the first deposit, and bonus history.
 - **Welcome bonus** (`src/bonus.js`): opt-in at signup (can be changed on the Bonuses page until the first deposit). 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited.
 
+## Admin stats
+
+Admins get a **Stats** button (`#/stats`) with tabs for Overview, Games, Players, Deposits & withdrawals and Bonuses.
+Pick a date range (presets or from/to, UTC) and grouping (hour/day/week/month, or auto). Everything is in Coins.
+
+- **Overview**: wagered, GGR (house win), NGR (GGR minus bonus cost), RTP, deposits, withdrawals, net deposits, signups, first-time depositors, plus live figures (player balances owed, pending reviews, open hands) and charts over time.
+- **Games**: per-game rounds, players, wagered, paid out, GGR, RTP, average and max bet, player win rate, biggest wins. Click a game for its own charts, bet-size spread and top players. Grouped by the game id stored on each bet, so new games show up on their own.
+- **Players**: sortable, searchable leaderboard with CSV download; click a player for lifetime and in-range totals, per-game split, and their bets, ledger, deposits, withdrawals and bonuses.
+- **Deposits & withdrawals**: totals and charts by coin and status, success rate, top depositors, latest activity.
+- **Bonuses**: granted, forfeited, net cost, wagering completion, active bonuses with progress.
+
+Only settled bets count (an open blackjack hand is left out until it ends). The JSON behind it lives under `/api/admin/stats/*` and takes `from`, `to` and `bucket`.
+
 ## Accounts you need before going live
 
 1. **Gambling licence** that covers every country you accept players from (see below).

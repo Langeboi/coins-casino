@@ -42,7 +42,7 @@ function renderAccount() {
     <a href="#/wallet"><button class="btn-primary">Wallet</button></a>
     <a href="#/bonuses" class="nav-bonus" title="Bonuses">🎁<span> Bonuses</span></a>
     <a href="#/profile" class="profile-btn">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span></a>
-    ${state.me.isAdmin ? '<a href="#/admin"><button class="btn-ghost">Admin</button></a>' : ''}`;
+    ${state.me.isAdmin ? '<a href="#/stats"><button class="btn-ghost">Stats</button></a><a href="#/admin"><button class="btn-ghost">Admin</button></a>' : ''}`;
 }
 
 function amountInput(id, value = '1.00') {
@@ -785,7 +785,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin };
+const routes = { roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
 async function route() {
   // #/name or #/name/sub (e.g. #/profile/limits)
   const [name = 'roulette', sub] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'roulette').split('/');
