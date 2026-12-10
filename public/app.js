@@ -809,7 +809,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
+const routes = { roulette: viewRoulette, slots: viewSlots, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
 async function route() {
   // #/name or #/name/sub (e.g. #/profile/limits)
   const [name = 'roulette', sub] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'roulette').split('/');

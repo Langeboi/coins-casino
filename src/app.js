@@ -22,6 +22,7 @@ const baccarat = require('./games/baccarat');
 const blackjack = require('./games/blackjack');
 const dice = require('./games/dice');
 const plinko = require('./games/plinko');
+const slots = require('./games/slots');
 
 function createApp({ db, payments }) {
   const app = express();
@@ -69,7 +70,7 @@ function createApp({ db, payments }) {
   };
 
   app.get('/api/config', (req, res) => res.json({
-    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
+    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), slots: slots.info(),
     minBet: config.MIN_BET, maxBet: config.MAX_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
   }));
@@ -179,6 +180,7 @@ function createApp({ db, payments }) {
   });
   app.post('/api/games/dice', wrap((req) => dice.play(db, req.user.id, req.body || {})));
   app.post('/api/games/plinko', wrap((req) => plinko.play(db, req.user.id, req.body || {})));
+  app.post('/api/games/slots/:game', wrap((req) => slots.play(db, req.user.id, req.params.game, req.body || {})));
   app.post('/api/games/baccarat', wrap((req) => baccarat.play(db, req.user.id, req.body || {})));
   app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));
   app.post('/api/games/blackjack/start', wrap((req) => blackjack.start(db, req.user.id, req.body || {})));

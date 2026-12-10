@@ -39,7 +39,7 @@ function statsHref(changes) {
 }
 const rangeQuery = (p) => new URLSearchParams([...['from', 'to', 'bucket'].filter((k) => p.get(k)).map((k) => [k, p.get(k)])]).toString();
 // Game ids are user-visible names; a stable colour per game so a filter never repaints survivors.
-const GAME_ORDER = ['roulette', 'crash', 'blackjack', 'baccarat', 'plinko', 'dice'];
+const GAME_ORDER = ['roulette', 'crash', 'blackjack', 'baccarat', 'plinko', 'dice', 'jamboree', 'cascade', 'carnival'];
 function colorFor(name, all) {
   const known = GAME_ORDER.indexOf(name);
   if (known >= 0 && known < VIZ.length) return VIZ[known];
