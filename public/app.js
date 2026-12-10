@@ -12,7 +12,7 @@ async function api(path, { method = 'GET', body, form } = {}) {
   else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['content-type'] = 'application/json'; }
   const res = await fetch(path, opts);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { data, status: res.status });
   return data;
 }
 
@@ -648,11 +648,19 @@ function viewLogin(v) {
     <form id="f"><div style="display:grid;gap:12px">
       <label>Email<input name="email" type="email" required autocomplete="email"></label>
       <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+      <label id="codewrap" class="hidden">2FA code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
       <button class="btn-primary">Log in</button>
       <span class="muted">No account? <a href="#/signup" style="color:var(--accent)">Sign up</a></span></div></form></div>`;
   $('#f').addEventListener('submit', guard(async (e) => {
     e.preventDefault();
-    await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+    const body = Object.fromEntries(new FormData(e.target));
+    if (!body.code) delete body.code;
+    try {
+      await api('/api/login', { method: 'POST', body });
+    } catch (err) {
+      if (err.data?.mfaRequired) { $('#codewrap').classList.remove('hidden'); $('[name=code]').focus(); }
+      throw err;
+    }
     await refreshMe(); location.hash = '#/roulette';
   }));
 }
@@ -663,7 +671,7 @@ function viewSignup(v) {
     <form id="f"><div style="display:grid;gap:12px">
       <div class="grid2"><label>First name<input name="firstName" required autocomplete="given-name"></label><label>Last name<input name="lastName" required autocomplete="family-name"></label></div>
       <label>Email<input name="email" type="email" required autocomplete="email"></label>
-      <label>Password (8+ characters)<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+      <label>Password (10+ characters)<input name="password" type="password" minlength="10" maxlength="128" required autocomplete="new-password"></label>
       <div class="grid2"><label>Date of birth<input name="dateOfBirth" type="date" required></label><label>Phone (optional)<input name="phone" autocomplete="tel"></label></div>
       <label>Address<input name="addressLine1" required autocomplete="address-line1"></label>
       <div class="grid2"><label>City<input name="city" required autocomplete="address-level2"></label><label>Postal code<input name="postalCode" required autocomplete="postal-code"></label></div>
@@ -746,7 +754,15 @@ function table(rows, cols, heads) {
 // ------------------------------------------------------------------ Admin
 async function viewAdmin(v) {
   if (needLogin()) return;
-  const [queue, wds] = await Promise.all([api('/api/admin/kyc'), api('/api/admin/withdrawals')]);
+  let queue, wds, integrity, log;
+  try {
+    [queue, wds, integrity, log] = await Promise.all([api('/api/admin/kyc'), api('/api/admin/withdrawals'), api('/api/admin/integrity'), api('/api/admin/audit')]);
+  } catch (e) {
+    if (e.data?.mfaSetupRequired) { v.innerHTML = `<div class="card"><h1>Admin</h1><p>${esc(e.message)}.</p><a href="#/profile/account"><button class="btn-primary">Go to profile</button></a></div>`; return; }
+    if (e.data?.mfaRequired) { v.innerHTML = `<div class="card"><h1>Admin</h1><p>${esc(e.message)}.</p><button class="btn-primary" id="relog">Log in again</button></div>`; $('#relog').addEventListener('click', guard(async () => { await api('/api/logout', { method: 'POST' }); state.me = null; renderAccount(); location.hash = '#/login'; })); return; }
+    throw e;
+  }
+  const intOk = integrity.ledger.ok && integrity.auditLog.ok;
   v.innerHTML = `<div class="card"><h1>Players</h1>
       <div class="row"><input id="usearch" placeholder="Search by email or name" style="flex:1"><button id="ugo">Search</button></div>
       <div id="ulist" style="margin-top:12px"></div></div>
@@ -761,7 +777,14 @@ async function viewAdmin(v) {
         <button class="btn-red" data-kyc="${u.id}" data-d="rejected">Reject</button></div></div>`).join('')}</div>
     <div class="card"><h1>Withdrawals waiting (${wds.length})</h1>${wds.length ? `<table class="list"><tr><th>ID</th><th>User</th><th>Coins</th><th>Coin</th><th>Address</th><th>Status</th><th></th></tr>
       ${wds.map((w) => `<tr><td>${w.id}</td><td>${esc(w.email)}</td><td>${coins(w.coins)}</td><td>${esc(w.currency)}</td><td class="mono">${esc(w.address)}</td><td>${esc(w.status)}</td>
-      <td>${w.status === 'pending_review' ? `<button class="btn-green" data-wa="${w.id}">Send</button> <button class="btn-red" data-wr="${w.id}">Reject</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Nothing waiting.</p>'}</div>`;
+      <td>${w.status === 'pending_review' ? `<button class="btn-green" data-wa="${w.id}">Send</button> <button class="btn-red" data-wr="${w.id}">Reject</button>` : ''}
+        ${w.status === 'review' ? `<div class="muted">${esc(w.note)}</div><button class="btn-green" data-ws="${w.id}">It was sent</button> <button class="btn-red" data-wr="${w.id}">It was not sent: refund</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Nothing waiting.</p>'}</div>
+    <div class="card"><h1>Integrity: ${intOk ? '<span class="win">OK</span>' : '<span class="lose">PROBLEM FOUND</span>'}</h1>
+      <p class="muted">Checks that every balance matches its ledger and that the audit log hasn't been edited.</p>
+      ${integrity.ledger.ok ? '' : `<p class="lose">Balances that don't match the ledger: ${integrity.ledger.mismatches.map((m) => `${esc(m.email)} (${coins(m.balance)} vs ${coins(m.ledger)})`).join(', ')}</p>`}
+      ${integrity.auditLog.ok ? '' : `<p class="lose">Audit log broken at entry ${integrity.auditLog.brokenAt}</p>`}</div>
+    <div class="card"><h1>Audit log</h1><table class="list"><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>Target</th><th>IP</th></tr>
+      ${log.slice(0, 100).map((a) => `<tr><td>${esc(a.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(a.actor_email || '')}</td><td>${esc(a.action)}</td><td>${esc(a.target || '')}</td><td class="mono">${esc(a.ip || '')}</td></tr>`).join('')}</table></div>`;
   const loadUsers = guard(async () => {
     const users = await api('/api/admin/users?q=' + encodeURIComponent($('#usearch').value));
     $('#ulist').innerHTML = users.length ? `<table class="list"><tr><th>Player</th><th>Balance</th><th>KYC</th><th>Give / take Coins</th></tr>
@@ -781,6 +804,7 @@ async function viewAdmin(v) {
     toast('Saved'); viewAdmin(v);
   })));
   v.querySelectorAll('[data-wa]').forEach((b) => b.addEventListener('click', guard(async () => { const r = await api(`/api/admin/withdrawals/${b.dataset.wa}/approve`, { method: 'POST' }); toast(`Withdrawal ${r.status}`); viewAdmin(v); })));
+  v.querySelectorAll('[data-ws]').forEach((b) => b.addEventListener('click', guard(async () => { await api(`/api/admin/withdrawals/${b.dataset.ws}/mark-sent`, { method: 'POST' }); toast('Marked as sent'); viewAdmin(v); })));
   v.querySelectorAll('[data-wr]').forEach((b) => b.addEventListener('click', guard(async () => { await api(`/api/admin/withdrawals/${b.dataset.wr}/reject`, { method: 'POST', body: { note: 'Rejected by review' } }); toast('Rejected and refunded'); viewAdmin(v); })));
 }
 

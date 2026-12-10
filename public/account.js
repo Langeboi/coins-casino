@@ -100,6 +100,11 @@ async function profileAccount(el) {
         <p class="muted" style="margin-top:16px">You're signed in on ${sec.activeSessions} ${sec.activeSessions === 1 ? 'device' : 'devices'}.</p>
         <div class="row"><button class="btn-ghost" id="logoutOthers" ${sec.activeSessions > 1 ? '' : 'disabled'}>Log out other devices</button><button class="btn-ghost" id="logout">Log out</button></div>
       </div>
+    </div>
+    <div class="card"><h2>Two-factor authentication: ${m.twoFactor ? 'On ✓' : 'Off'}</h2>
+      ${m.twoFactor
+    ? `<p class="muted">Logging in asks for a code from your authenticator app.</p>${m.isAdmin ? '' : `<div class="row"><label>Password<input id="tfpw" type="password" autocomplete="current-password"></label><label>Code<input id="tfoff" inputmode="numeric" maxlength="6"></label><button id="tfdisable">Turn off</button></div>`}`
+    : `<p class="muted">Protect your account with an authenticator app (Google Authenticator, Authy, 1Password...).${m.isAdmin ? ' <b>Required for the admin area.</b>' : ''}</p><button id="tfsetup">Set up 2FA</button><div id="tfbox"></div>`}
     </div>`;
   el.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', guard(async () => {
     await api('/api/profile/avatar/preset', { method: 'POST', body: { preset: b.dataset.preset } });
@@ -120,6 +125,23 @@ async function profileAccount(el) {
   }));
   $('#logoutOthers').addEventListener('click', guard(async () => { await api('/api/profile/logout-others', { method: 'POST' }); toast('Other devices logged out'); await reloadProfile('account')(); }));
   $('#logout').addEventListener('click', guard(async () => { await api('/api/logout', { method: 'POST' }); state.me = null; renderAccount(); location.hash = '#/roulette'; }));
+  const tfs = $('#tfsetup');
+  if (tfs) tfs.addEventListener('click', guard(async () => {
+    const r = await api('/api/account/2fa/setup', { method: 'POST' });
+    $('#tfbox').innerHTML = `<p>Add this key to your authenticator app (choose "enter a setup key", time-based):</p>
+      <p class="mono" style="font-size:18px;letter-spacing:2px">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</p>
+      <p class="muted">On a phone you can also tap: <a style="color:var(--accent)" href="${esc(r.otpauthUrl)}">open in authenticator</a></p>
+      <div class="row"><label>Code from the app<input id="tfcode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label><button class="btn-primary" id="tfenable">Turn on</button></div>`;
+    $('#tfenable').addEventListener('click', guard(async () => {
+      await api('/api/account/2fa/enable', { method: 'POST', body: { code: $('#tfcode').value.trim() } });
+      toast('2FA is on. Other devices were logged out.'); await reloadProfile('account')();
+    }));
+  }));
+  const tfd = $('#tfdisable');
+  if (tfd) tfd.addEventListener('click', guard(async () => {
+    await api('/api/account/2fa/disable', { method: 'POST', body: { password: $('#tfpw').value, code: $('#tfoff').value.trim() } });
+    toast('2FA is off'); await reloadProfile('account')();
+  }));
 }
 
 async function profileVerification(el) {

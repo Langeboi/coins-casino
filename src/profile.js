@@ -74,7 +74,7 @@ function changePassword(db, auth, userId, currentToken, body) {
   if (next.length > 200) throw new AppError('New password is too long');
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(auth.hashPassword(next), userId);
   // Sign out every other device.
-  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(userId, currentToken);
+  auth.destroyOtherSessions(db, userId, currentToken);
 }
 
 function updateDetails(db, userId, body) {
@@ -85,9 +85,9 @@ function updateDetails(db, userId, body) {
   }
 }
 
-const sessionCount = (db, userId) => db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND expires_at > ?').get(userId, Date.now()).n;
-function logoutOthers(db, userId, currentToken) {
-  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(userId, currentToken);
+const sessionCount = (db, userId) => db.prepare('SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ? AND expires_at > ?').get(userId, Date.now()).n;
+function logoutOthers(db, auth, userId, currentToken) {
+  auth.destroyOtherSessions(db, userId, currentToken);
 }
 
 module.exports = { AVATAR_PRESETS, avatarInfo, setAvatarPreset, uploadAvatar, readAvatar, stats, changePassword, updateDetails, sessionCount, logoutOthers };

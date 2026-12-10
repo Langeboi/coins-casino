@@ -25,9 +25,11 @@ function checkBet(db, userId, amount) {
     throw new AppError(`Max bet is ${config.welcomeBonus.maxBetWhileActive / 100} Coins while a bonus is active`);
   }
 }
-function onWager(db, userId, amount) {
+function onWager(db, userId, amount, game) {
   const b = active(db, userId);
   if (!b) return;
+  const weight = config.welcomeBonus.wagerContribution?.[game] ?? 1;
+  amount = Math.floor(amount * weight);
   const wagered = Math.min(b.wagered + amount, b.wager_required);
   db.prepare('UPDATE bonuses SET wagered = ?, status = ? WHERE id = ?').run(wagered, wagered >= b.wager_required ? 'completed' : 'active', b.id);
 }

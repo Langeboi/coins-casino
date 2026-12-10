@@ -9,6 +9,7 @@ process.env.KYC_STORAGE_DIR = path.join(tmp, 'kyc');
 const { openDb } = require('../src/db');
 const { createApp } = require('../src/app');
 const { MockPaymentProvider } = require('../src/providers/payments');
+const { totp } = require('../src/providers/totp');
 
 let server, base, db;
 test.before(async () => {
@@ -93,7 +94,8 @@ test('full player journey', async () => {
   const me = (await c('/api/me')).data;
   const sum = db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s;
   assert.strictEqual(sum, me.balance);
-  assert.strictEqual(me.bonus.wagered, 500);
+  // roulette + crash count 100%, baccarat + blackjack 10%
+  assert.strictEqual(me.bonus.wagered, 100 + 100 + 100 + 10 + 10);
 
   // Baccarat with side bets
   const bs = await c('/api/games/baccarat', { method: 'POST', body: { bets: { player: 1, playerPair: 0.5, perfectPair: 0.5 } } });
@@ -120,6 +122,13 @@ test('full player journey', async () => {
   const admin = client();
   await admin('/api/signup', { method: 'POST', body: person('boss@x.dk') });
   db.prepare("UPDATE users SET is_admin = 1 WHERE email = 'boss@x.dk'").run();
+  // Admin area is closed until 2FA is on
+  const no2fa = await admin('/api/admin/kyc');
+  assert.strictEqual(no2fa.status, 403);
+  assert.ok(no2fa.data.mfaSetupRequired);
+  const setup = (await admin('/api/account/2fa/setup', { method: 'POST' })).data;
+  assert.strictEqual((await admin('/api/account/2fa/enable', { method: 'POST', body: { code: '000000' } })).status, 400);
+  assert.strictEqual((await admin('/api/account/2fa/enable', { method: 'POST', body: { code: totp(setup.secret) } })).status, 200);
   // Admin balance adjustment
   assert.strictEqual((await c(`/api/admin/users/1/adjust`, { method: 'POST', body: { coins: 5, reason: 'x' } })).status, 403);
   const found = (await admin('/api/admin/users?q=ann@')).data;

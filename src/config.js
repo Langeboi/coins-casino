@@ -27,6 +27,11 @@ module.exports = {
     required: ['id_document', 'proof_of_address', 'selfie'],
   },
   PORT: Number(process.env.PORT || 3000),
+  // Set HOST=127.0.0.1 once nginx/Caddy is in front, so the app can't be reached around the proxy.
+  HOST: process.env.HOST || '0.0.0.0',
+  // Number of reverse proxies in front of the app (1 with nginx/Caddy). Leave 0 when clients connect directly,
+  // otherwise anyone can fake their IP with an X-Forwarded-For header and dodge rate limits.
+  TRUST_PROXY: Number(process.env.TRUST_PROXY || 0),
   DB_PATH: process.env.DB_PATH || 'casino.db',
   MIN_AGE: 18,
   MIN_BET: 10, // 0.10 Coins
@@ -86,6 +91,9 @@ module.exports = {
     minDeposit: 10_00, // 10 Coins
     wagerMultiplier: 30, // bonus amount x30 must be wagered
     maxBetWhileActive: 10_00, // 10 Coins
+    // Share of each bet that counts towards wagering. Low-edge games (blackjack ~0.5%, baccarat ~1%) would let
+    // players clear the bonus almost for free, so they count 10%. Any game not listed counts 100%.
+    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 0.1 },
   },
 
   responsibleGambling: {
@@ -103,5 +111,10 @@ module.exports = {
     requireKyc: true,
     // Withdrawals at or under this go out automatically; larger ones wait for an admin (AML review).
     autoApproveMaxCoins: Number(process.env.WITHDRAWAL_AUTO_APPROVE_MAX || 500_00),
+    // Caps on automatic payouts, so a stolen account or a bug can't drain the hot wallet. Over a cap, the
+    // withdrawal waits for an admin instead.
+    autoApproveDailyPerUser: Number(process.env.WITHDRAWAL_AUTO_DAILY_PER_USER || 1_000_00),
+    autoApproveHourlyTotal: Number(process.env.WITHDRAWAL_AUTO_HOURLY_TOTAL || 5_000_00),
+    maxCoins: Number(process.env.WITHDRAWAL_MAX || 100_000_00),
   },
 };

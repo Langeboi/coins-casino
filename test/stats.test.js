@@ -156,11 +156,12 @@ test('stats endpoints are admin-only', async () => {
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const login = async (id) => {
-      const token = require('../src/auth').createSession(db, id);
+      const token = require('../src/auth').createSession(db, id, { mfa: true });
       return (p) => fetch(base + p, { headers: { cookie: `sid=${token}` } });
     };
     const player = await login(alice);
     assert.strictEqual((await player('/api/admin/stats/overview')).status, 403);
+    db.prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?').run(boss); // admin area needs 2FA
     const admin = await login(boss);
     for (const p of ['overview', 'games', 'games/plinko', 'users', `users/${bob}`, 'payments', 'bonuses']) {
       const r = await admin(`/api/admin/stats/${p}?from=2026-11-01&to=2026-11-30`);

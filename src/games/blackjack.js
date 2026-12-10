@@ -204,9 +204,9 @@ function start(db, userId, body) {
 }
 
 function charge(db, userId, bet, amount, ref) {
-  bonus.checkBet(db, userId, amount);
+  bonus.checkBet(db, userId, bet.amount + amount); // max bet while a bonus is active covers the whole hand
   ledger.post(db, userId, 'bet', -amount, `blackjack:${bet.id}:${ref}`);
-  bonus.onWager(db, userId, amount);
+  bonus.onWager(db, userId, amount, 'blackjack');
   db.prepare('UPDATE bets SET amount = amount + ? WHERE id = ?').run(amount, bet.id);
   return { ...bet, amount: bet.amount + amount };
 }

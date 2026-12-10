@@ -137,7 +137,7 @@ function createRoulette(db, { now = Date.now } = {}) {
         bonus.checkBet(db, userId, mine.reduce((s, b) => s + b.amount, 0) + amount);
       }
       ledger.post(db, userId, 'bet', -amount, `roulette:${r.id}`);
-      bonus.onWager(db, userId, amount);
+      bonus.onWager(db, userId, amount, 'roulette');
       db.prepare(`INSERT INTO roulette_bets (round_id, user_id, color, amount) VALUES (?, ?, ?, ?)
         ON CONFLICT (round_id, user_id, color) DO UPDATE SET amount = amount + excluded.amount`).run(r.id, userId, color, amount);
       const contribution = Math.floor((amount * cfg.jackpot.contributionPercent) / 100);

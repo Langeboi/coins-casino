@@ -10,7 +10,7 @@ Needs Node 22.5+ (uses the built-in `node:sqlite`).
 npm install
 npm start            # http://localhost:3000, play mode
 npm test
-npm run make-admin -- you@example.com   # after signing up, gives that account the Admin page
+npm run make-admin -- you@example.com   # after signing up; then log in again and turn on 2FA (profile page) to open the Admin page
 # Admin page: search players and give/take Coins (logged in the ledger with your reason), review KYC, approve withdrawals
 ```
 
@@ -26,7 +26,8 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 
 ## What's in it
 
-- **Accounts**: signup asks for first/last name, email, password, date of birth (18+ enforced server-side), address, city, postal code, country, optional phone. Passwords hashed with scrypt; httpOnly SameSite session cookies.
+- **Accounts**: signup asks for first/last name, email, password, date of birth (18+ enforced server-side), address, city, postal code, country, optional phone. Passwords hashed with scrypt; httpOnly SameSite session cookies. Optional 2FA for players, required for admins.
+- **Security**: see [SECURITY.md](SECURITY.md) for what protects the money and the games, the server setup steps, and the rules for new code.
 - **Ledger** (`src/ledger.js`): every balance change is an append-only transaction row. Money is integer cents of a Coin, never floats.
 - **Provably fair** (`src/fair.js`): HMAC-SHA256(serverSeed, `clientSeed:nonce:round`). Players see the seed hash before betting, can set their client seed and rotate to reveal the old server seed.
 - **Games** (`src/games/`), all settings in `src/config.js`:
@@ -47,7 +48,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 - **Profile page** (`public/account.js`, `src/profile.js`): tabs for Overview & stats (wagered, net profit, win rate, biggest win, best multiplier, per-game breakdown, recent bets), Account (preset or uploaded avatar, phone, password change that signs out other devices, log out other devices), Verification (KYC), Responsible gambling and Provably fair.
 - **Responsible gambling** (`src/limits.js`): daily / weekly / monthly deposit limits on a rolling window (lowering applies at once, raising or removing waits `responsibleGambling.limitIncreaseDelayHours`), take a break (24h / 7d / 30d) and self-exclusion (6 months / 1 year / 5 years). Breaks and exclusions block bets and deposits but not withdrawals, and can't be shortened.
 - **Bonuses page** (`#/bonuses`): active bonus progress and forfeit, the welcome offer with a calculator, how wagering works, the full rules, opt in/out before the first deposit, and bonus history.
-- **Welcome bonus** (`src/bonus.js`): opt-in at signup (can be changed on the Bonuses page until the first deposit). 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited.
+- **Welcome bonus** (`src/bonus.js`): opt-in at signup (can be changed on the Bonuses page until the first deposit). 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited. Roulette and crash bets count 100% towards wagering, blackjack and baccarat 10% (their house edge is so low the bonus would be free money otherwise; change in `welcomeBonus.wagerContribution`).
 
 ## Admin stats
 
@@ -82,5 +83,5 @@ Only settled bets count (an open blackjack hand is left out until it ends). The 
 
 - Shared multiplayer rounds for Crash over WebSockets (Roulette already runs shared rounds).
 - Country geo-blocking.
-- PostgreSQL instead of SQLite once there's real traffic; email verification; 2FA for players; login rate limiting.
+- PostgreSQL instead of SQLite once there's real traffic; email verification; password reset; Redis for rate limits if you run more than one instance.
 - Blackjack split and insurance.

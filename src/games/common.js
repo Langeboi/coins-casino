@@ -6,6 +6,10 @@ const limits = require('../limits');
 const { AppError } = require('../errors');
 
 function parseAmount(v) {
+  if (typeof v === 'string') v = v.trim();
+  if (!((typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && /^\d{1,9}(\.\d{1,2})?$/.test(v)))) {
+    throw new AppError('Enter a bet amount, e.g. 1.50');
+  }
   const n = Math.round(Number(v) * 100);
   if (!Number.isFinite(n) || n < config.MIN_BET) throw new AppError(`Minimum bet is ${config.MIN_BET / 100} Coins`);
   if (n > config.MAX_BET) throw new AppError(`Maximum bet is ${config.MAX_BET / 100} Coins`);
@@ -17,7 +21,7 @@ function placeBet(db, userId, game, amount) {
   limits.assertNotExcluded(db, userId, 'place bets');
   bonus.checkBet(db, userId, amount);
   ledger.post(db, userId, 'bet', -amount, game);
-  bonus.onWager(db, userId, amount);
+  bonus.onWager(db, userId, amount, game);
   return fair.nextRoll(db, userId);
 }
 
