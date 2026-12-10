@@ -74,6 +74,9 @@ function normalize(state) {
   return state;
 }
 
+const insurancePending = (state) => !!state.insurance?.pending;
+const insuranceCost = (state) => Math.floor(state.hands[0].bet / 2);
+
 const canSplit = (state) => {
   const h = state.hands[state.active];
   return state.hands.length === 1 && h.cards.length === 2 && value(h.cards[0]) === value(h.cards[1]);
@@ -99,7 +102,12 @@ function view(bet, state, reveal) {
     dealerTotal: reveal ? score(state.dealer).total : score([state.dealer[0]]).total,
     side: state.side,
     outcome: state.outcome || null,
-    canDouble: !settled && canDouble(state), canSplit: !settled && canSplit(state),
+    // Dealer shows an ace: the player must take or decline insurance (half the main bet, pays 2:1) before playing.
+    insuranceOffered: !settled && insurancePending(state),
+    insuranceCost: insurancePending(state) ? insuranceCost(state) : null,
+    insurance: state.insurance && !state.insurance.pending ? state.insurance : null,
+    canDouble: !settled && !insurancePending(state) && canDouble(state),
+    canSplit: !settled && !insurancePending(state) && canSplit(state),
   };
 }
 
@@ -126,9 +134,26 @@ function settle(db, userId, bet, state) {
   state.active = state.hands.length - 1;
   const outcomes = state.hands.map((h) => h.outcome);
   state.outcome = outcomes.length === 1 ? outcomes[0] : outcomes.includes('win') ? 'win' : outcomes.every((o) => o === 'push') ? 'push' : 'lose';
-  const payout = main + (state.sidePayout || 0);
+  const payout = main + (state.sidePayout || 0) + (state.insurance?.payout || 0);
   db.prepare("UPDATE bets SET status = 'settled', payout = ?, result = ? WHERE id = ?").run(payout, JSON.stringify(state), bet.id);
   if (main > 0) ledger.post(db, userId, 'win', main, `blackjack:${bet.id}`);
+  return { ...bet, status: 'settled', payout };
+}
+
+// The dealer peeks for blackjack (and the player's own blackjack pays) before anyone acts.
+// Returns the settled bet, or null when play goes on.
+function settleNaturals(db, userId, bet, state) {
+  const h = state.hands[0];
+  const pBJ = isBlackjack(h.cards), dBJ = isBlackjack(state.dealer);
+  if (!pBJ && !dBJ) return null;
+  const main = pBJ && dBJ ? h.bet : pBJ ? Math.floor(h.bet * config.blackjack.blackjackPays) : 0;
+  h.done = true;
+  h.outcome = pBJ && dBJ ? 'push' : pBJ ? 'blackjack' : 'dealer_blackjack';
+  h.payout = main;
+  state.outcome = h.outcome;
+  const payout = main + (state.sidePayout || 0) + (state.insurance?.payout || 0);
+  db.prepare("UPDATE bets SET status = 'settled', payout = ?, result = ? WHERE id = ?").run(payout, JSON.stringify(state), bet.id);
+  if (main) ledger.post(db, userId, 'win', main, `blackjack:${bet.id}`);
   return { ...bet, status: 'settled', payout };
 }
 
@@ -185,21 +210,16 @@ function start(db, userId, body) {
       ledger.post(db, userId, 'win', state.sidePayout, `blackjack:${betId}:side`);
       db.prepare('UPDATE bets SET payout = ? WHERE id = ?').run(state.sidePayout, betId);
     }
-    let bet = db.prepare('SELECT * FROM bets WHERE id = ?').get(betId);
-    const pBJ = isBlackjack(player), dBJ = isBlackjack(dealer);
-    if (pBJ || dBJ) {
-      const main = pBJ && dBJ ? amount : pBJ ? Math.floor(amount * config.blackjack.blackjackPays) : 0;
-      const h = state.hands[0];
-      h.done = true;
-      h.outcome = pBJ && dBJ ? 'push' : pBJ ? 'blackjack' : 'dealer_blackjack';
-      h.payout = main;
-      state.outcome = h.outcome;
-      const payout = main + state.sidePayout;
-      db.prepare("UPDATE bets SET status = 'settled', payout = ?, result = ? WHERE id = ?").run(payout, JSON.stringify(state), betId);
-      if (main) ledger.post(db, userId, 'win', main, `blackjack:${betId}`);
-      bet = { ...bet, status: 'settled', payout };
-      return view(bet, state, true);
+    const bet = db.prepare('SELECT * FROM bets WHERE id = ?').get(betId);
+    // Ace up: offer insurance first (also covers "even money" on a player blackjack). Needs a stake of at least 0.02.
+    if (dealer[0].rank === 'A' && insuranceCost(state) > 0) {
+      state.insurance = { pending: true };
+      db.prepare('UPDATE bets SET result = ? WHERE id = ?').run(JSON.stringify(state), betId);
+      return view(bet, state, false);
     }
+    const done = settleNaturals(db, userId, bet, state);
+    if (done) return view(done, state, true);
+    db.prepare('UPDATE bets SET result = ? WHERE id = ?').run(JSON.stringify(state), betId);
     return view(bet, state, false);
   });
 }
@@ -214,13 +234,32 @@ function charge(db, userId, bet, amount, ref) {
 
 function action(db, userId, body) {
   const act = body.action;
-  if (!['hit', 'stand', 'double', 'split'].includes(act)) throw new AppError('Action must be hit, stand, double or split');
+  if (!['hit', 'stand', 'double', 'split', 'insurance', 'noinsurance'].includes(act)) throw new AppError('Action must be hit, stand, double, split, insurance or noinsurance');
   return tx(db, () => {
     let bet = db.prepare("SELECT * FROM bets WHERE user_id = ? AND game = 'blackjack' AND status = 'active'").get(userId);
     if (!bet) throw new AppError('No active hand', 404);
     const state = normalize(JSON.parse(bet.result));
     const seed = db.prepare('SELECT * FROM seeds WHERE id = ?').get(bet.seed_id);
     const hand = state.hands[state.active];
+
+    if (insurancePending(state) !== (act === 'insurance' || act === 'noinsurance')) {
+      throw new AppError(insurancePending(state) ? 'Take or decline insurance first' : 'Insurance is only offered when the dealer shows an ace');
+    }
+    if (act === 'insurance' || act === 'noinsurance') {
+      if (act === 'insurance') {
+        const cost = insuranceCost(state);
+        bet = charge(db, userId, bet, cost, 'insurance');
+        const won = isBlackjack(state.dealer);
+        state.insurance = { bet: cost, won, payout: won ? cost * 3 : 0 }; // 2:1, stake back
+        if (won) ledger.post(db, userId, 'win', cost * 3, `blackjack:${bet.id}:insurance`);
+      } else {
+        state.insurance = { bet: 0, won: false, payout: 0, declined: true };
+      }
+      const done = settleNaturals(db, userId, bet, state);
+      if (done) return view(done, state, true);
+      db.prepare('UPDATE bets SET result = ? WHERE id = ?').run(JSON.stringify(state), bet.id);
+      return view(bet, state, false);
+    }
 
     if (act === 'split') {
       if (!canSplit(state)) throw new AppError('You can only split a pair on your first two cards');
@@ -259,6 +298,6 @@ function active(db, userId) {
   return bet ? view(bet, normalize(JSON.parse(bet.result)), false) : null;
 }
 
-const rules = () => ({ ...config.blackjack, sideBets: SIDE_BETS, sideLabels: SIDE_LABELS });
+const rules = () => ({ ...config.blackjack, insurancePays: 2, sideBets: SIDE_BETS, sideLabels: SIDE_LABELS });
 
 module.exports = { start, action, active, rules, score, perfectPairs, twentyOnePlus3, SIDE_BETS };
