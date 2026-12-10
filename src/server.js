@@ -1,20 +1,38 @@
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const config = require('./config');
 const { openDb } = require('./db');
 const { createApp } = require('./app');
+const ledger = require('./ledger');
+const audit = require('./audit');
 const { MockPaymentProvider, NowPaymentsProvider } = require('./providers/payments');
 
 function fail(msg) { console.error(msg); process.exit(1); }
 
+process.umask(0o077); // database, WAL and KYC files readable by this user only
+
 if (!['play', 'sandbox', 'live'].includes(config.MODE)) fail(`Unknown MODE "${config.MODE}"`);
+if (config.MODE !== 'play' && !/^[0-9a-f]{64}$/i.test(config.kyc.encryptionKey)) fail(`${config.MODE} mode needs KYC_ENCRYPTION_KEY (64 hex chars).`);
 if (config.MODE === 'live') {
   if (!config.LICENSE_NUMBER) fail('Live mode needs LICENSE_NUMBER (your gambling licence). Refusing to start.');
-  if (!/^[0-9a-f]{64}$/i.test(config.kyc.encryptionKey)) fail('Live mode needs KYC_ENCRYPTION_KEY (64 hex chars).');
   if (!config.PUBLIC_URL.startsWith('https://')) fail('Live mode needs PUBLIC_URL to be an https:// URL.');
   if (process.env.NODE_ENV !== 'production') fail('Live mode needs NODE_ENV=production (secure cookies).');
+  if (process.getuid && process.getuid() === 0) fail('Live mode refuses to run as root. Run it as its own user (see SECURITY.md).');
+  if (config.HOST !== '127.0.0.1' || !config.TRUST_PROXY) fail('Live mode needs HOST=127.0.0.1 and TRUST_PROXY=1 behind nginx/Caddy (see SECURITY.md).');
 }
+if (process.getuid && process.getuid() === 0) console.warn('WARNING: running as root. Create a separate user for the app (see SECURITY.md).');
 
-const payments = config.MODE === 'play' ? new MockPaymentProvider() : new NowPaymentsProvider(config.nowpayments);
+// Play mode signs fake deposits with a random per-start secret, so nobody can forge them from outside.
+const payments = config.MODE === 'play' ? new MockPaymentProvider(crypto.randomBytes(32).toString('hex')) : new NowPaymentsProvider(config.nowpayments);
 const db = openDb(config.DB_PATH);
+for (const f of [config.DB_PATH, `${config.DB_PATH}-wal`, `${config.DB_PATH}-shm`]) if (fs.existsSync(f)) fs.chmodSync(f, 0o600);
+
+// Tamper check on every start.
+const led = ledger.audit(db), chain = audit.verify(db);
+if (!led.ok) console.error('INTEGRITY ALERT: balances that do not match the ledger:', led.mismatches);
+if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', chain.brokenAt);
+
 const app = createApp({ db, payments });
-app.set('trust proxy', 1);
-app.listen(config.PORT, () => console.log(`Coins casino [${config.MODE} mode] on http://localhost:${config.PORT}`));
+const server = app.listen(config.PORT, config.HOST, () => console.log(`Coins casino [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
+server.requestTimeout = 30_000;
+server.headersTimeout = 15_000;

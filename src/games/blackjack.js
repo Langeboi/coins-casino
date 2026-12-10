@@ -89,7 +89,7 @@ function action(db, userId, body) {
       if (state.player.length !== 2) throw new AppError('You can only double on your first two cards');
       bonus.checkBet(db, userId, state.amount * 2);
       ledger.post(db, userId, 'bet', -state.amount, `blackjack:${bet.id}:double`);
-      bonus.onWager(db, userId, state.amount);
+      bonus.onWager(db, userId, state.amount, 'blackjack');
       db.prepare('UPDATE bets SET amount = amount + ? WHERE id = ?').run(state.amount, bet.id);
       state.amount *= 2;
       state.player.push(drawer(seed, bet.nonce, state));

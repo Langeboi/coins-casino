@@ -49,10 +49,10 @@ test('TOTP matches RFC 6238 vector', () => {
 
 test('NOWPayments IPN signature: sorted JSON, HMAC-SHA512', () => {
   const np = new NowPaymentsProvider({ apiKey: 'k', ipnSecret: 'secret', baseUrl: 'x' });
-  const body = { payment_status: 'finished', payment_id: 5, order_id: '7', price_amount: 50, pay_amount: 0.001, actually_paid: 0.001 };
+  const body = { payment_status: 'finished', payment_id: 5, order_id: '7', price_amount: 50, pay_amount: 0.001, actually_paid: 0.001, pay_currency: 'btc' };
   const sig = crypto.createHmac('sha512', 'secret').update(JSON.stringify(sortDeep(body))).digest('hex');
   const ev = np.parseDepositWebhook(JSON.stringify(body), { 'x-nowpayments-sig': sig });
-  assert.deepStrictEqual(ev, { providerId: '5', orderId: '7', status: 'finished', usdPaid: 50 });
+  assert.deepStrictEqual(ev, { providerId: '5', orderId: '7', status: 'finished', usdPaid: 50, priceCoins: 5000, currency: 'BTC' });
   assert.throws(() => np.parseDepositWebhook(JSON.stringify(body), { 'x-nowpayments-sig': 'bad' }));
   // underpayment credits proportionally
   const under = { ...body, actually_paid: 0.0005 };

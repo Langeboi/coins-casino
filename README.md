@@ -10,7 +10,7 @@ Needs Node 22.5+ (uses the built-in `node:sqlite`).
 npm install
 npm start            # http://localhost:3000, play mode
 npm test
-npm run make-admin -- you@example.com   # after signing up, gives that account the Admin page
+npm run make-admin -- you@example.com   # after signing up; then log in again and turn on 2FA (profile page) to open the Admin page
 ```
 
 ## Modes
@@ -25,7 +25,8 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 
 ## What's in it
 
-- **Accounts**: signup asks for first/last name, email, password, date of birth (18+ enforced server-side), address, city, postal code, country, optional phone. Passwords hashed with scrypt; httpOnly SameSite session cookies.
+- **Accounts**: signup asks for first/last name, email, password, date of birth (18+ enforced server-side), address, city, postal code, country, optional phone. Passwords hashed with scrypt; httpOnly SameSite session cookies. Optional 2FA for players, required for admins.
+- **Security**: see [SECURITY.md](SECURITY.md) for what protects the money and the games, the server setup steps, and the rules for new code.
 - **Ledger** (`src/ledger.js`): every balance change is an append-only transaction row. Money is integer cents of a Coin, never floats.
 - **Provably fair** (`src/fair.js`): HMAC-SHA256(serverSeed, `clientSeed:nonce:round`). Players see the seed hash before betting, can set their client seed and rotate to reveal the old server seed.
 - **Games** (`src/games/`), all settings in `src/config.js`:
@@ -37,7 +38,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   Coins supported: BTC, ETH, USDT (TRC-20 and ERC-20), USDC, LTC, SOL, TRX, DOGE. Add more in `CURRENCIES`.
 - **Withdrawals**: need approved KYC and no active bonus. The balance is debited immediately. Up to `WITHDRAWAL_AUTO_APPROVE_MAX` it is sent automatically through the NOWPayments payout API (JWT + automatic 2FA code); above that it waits in the Admin page for you to send or reject (rejected or failed payouts are refunded).
 - **KYC** (`src/kyc.js`): manual. Users upload ID (front/back), proof of address and a selfie (JPG/PNG/PDF, type checked from the file bytes, 10 MB max), then submit. Files are encrypted with AES-256-GCM, stored outside the web root under random names, and only admins can open them. In the Admin page you approve, ask for more (user can re-upload) or reject, with a note the user sees. A vendor (Sumsub, Onfido, Veriff…) can replace this later by setting `users.kyc_status` from its webhook.
-- **Welcome bonus** (`src/bonus.js`): opt-in at signup. 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited.
+- **Welcome bonus** (`src/bonus.js`): opt-in at signup. 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited. Roulette and crash bets count 100% towards wagering, blackjack and baccarat 10% (their house edge is so low the bonus would be free money otherwise; change in `welcomeBonus.wagerContribution`).
 
 ## Accounts you need before going live
 
@@ -59,5 +60,5 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 
 - Shared live rounds for Roulette and Crash over WebSockets (right now each spin/round is per player).
 - Responsible gambling tools and country geo-blocking.
-- PostgreSQL instead of SQLite once there's real traffic; email verification; 2FA for players; login rate limiting.
+- PostgreSQL instead of SQLite once there's real traffic; email verification; password reset; Redis for rate limits if you run more than one instance.
 - Blackjack split and insurance.
