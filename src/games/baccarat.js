@@ -49,7 +49,7 @@ function multipliers(r) {
     if (r.winner === 'tie') return isNatural(r[side]) ? sb.bonus.naturalTie : 0;
     if (r.winner !== side) return 0;
     if (isNatural(r[side])) return sb.bonus.natural;
-    return sb.bonus.margin[mine - theirs] || 0;
+    return sb.bonus.margin[side][mine - theirs] || 0;
   };
   return {
     player: r.winner === 'player' ? pay.player : r.winner === 'tie' ? 1 : 0,

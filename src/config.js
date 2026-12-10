@@ -40,7 +40,8 @@ module.exports = {
   roulette: {
     // 15 slots like the classic case-site wheel: 0 = green, 1-7 = red, 8-14 = black.
     slots: 15,
-    // Total return multipliers (stake included). 2x/14x gives ~93.3% RTP on every bet.
+    // Total return multipliers (stake included). 2x/14x gives ~93.3% RTP (6.7% edge) on every bet;
+    // the jackpot contribution below gives some of that back (net edge ~6.2%).
     // Spec said "12:1 for green": set green to 12 for that, which lowers green RTP to 80%.
     payout: { red: 2, black: 2, green: 14 },
     // Shared wheel: everyone bets in the same window, then it spins.
@@ -49,40 +50,51 @@ module.exports = {
     jackpot: {
       streak: 3, // green this many rounds in a row pays the jackpot to that round's green bets
       seed: 100_00, // pool restarts here after a payout (100 Coins)
-      contributionPercent: 1, // share of every roulette bet added to the pool (paid by the house)
+      contributionPercent: 0.5, // share of every roulette bet added to the pool (paid by the house)
       dripPerRound: 5, // 0.05 Coins added every round so the pool keeps counting up; 0 to turn off
     },
   },
-  crash: { houseEdge: 0.04, maxMultiplier: 1000, growthPerMs: 0.00007 },
-  blackjack: { blackjackPays: 2.5, dealerHitsSoft17: false },
+  crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007 },
+  // winPays: total returned on a normal win (2 = even money). 1.88 (pays 22:25, i.e. 0.88 to 1) puts the house
+  // edge at 6.0% with perfect basic strategy (6.3% if splitting is off); 2 would be ~0.6%.
+  // Blackjack still pays 3:2. npm run house-edge recomputes the edge for any rule set.
+  blackjack: { blackjackPays: 2.5, winPays: 1.88, dealerHitsSoft17: false },
   // Every number is the total returned per 1 Coin staked (2 = even money, 12 = 11:1).
-  // Cards come from an infinite deck, so side-bet payouts are tuned to keep a house edge:
-  // pairs ~7.7%, Either Pair ~11%, Perfect Pair ~7.7%, Player Bonus ~2.6%, Banker Bonus ~9.3%.
+  // Cards come from an infinite deck. House edge per bet (npm run house-edge recomputes these):
+  // Player 6.1%, Banker 6.1%, Tie 14.1%, pairs 7.7%, Either Pair 11.2%, Perfect Pair 7.7%,
+  // Player Bonus 6.4%, Banker Bonus 9.3%.
   baccarat: {
-    payout: { player: 2, banker: 1.95, tie: 9 },
+    payout: { player: 1.89, banker: 1.84, tie: 9 },
     sideBets: {
       playerPair: 12, // 11:1, first two Player cards share a rank
       bankerPair: 12, // 11:1, first two Banker cards share a rank
       eitherPair: 6, // 5:1, a pair in either hand
       perfectPair: { one: 23, both: 151 }, // 22:1 suited pair in one hand, 150:1 in both
       // Player / Banker Bonus: win with a natural 1:1, natural tie pushes,
-      // non-natural win pays by winning margin (9 points = 30:1 ... 4 points = 1:1).
-      bonus: { natural: 2, naturalTie: 1, margin: { 9: 31, 8: 11, 7: 7, 6: 5, 5: 3, 4: 2 } },
+      // non-natural win pays by winning margin (9 points = 30:1 ... 4 points = 1:1; 1 = push).
+      // Player wins by bigger margins less often than Banker, so its table pushes a 4-point win.
+      bonus: {
+        natural: 2, naturalTie: 1,
+        margin: {
+          player: { 9: 31, 8: 11, 7: 7, 6: 5, 5: 3, 4: 1 },
+          banker: { 9: 31, 8: 11, 7: 7, 6: 5, 5: 3, 4: 2 },
+        },
+      },
     },
   },
-  // Dice: roll 0.00-99.99. Multiplier = (1 - houseEdge) * 100 / winChance, so every bet returns 96%.
-  dice: { houseEdge: 0.04, minChance: 0.01, maxChance: 98 },
+  // Dice: roll 0.00-99.99. Multiplier = (1 - houseEdge) * 100 / winChance, so every bet returns 94%.
+  dice: { houseEdge: 0.06, minChance: 0.01, maxChance: 98 },
   plinko: {
     // Payout tables (stake included), listed edge -> center for one half of the board; the other half mirrors.
-    // Each table is tuned to ~96% RTP (same 4% edge as crash and dice). test/unit.test.js checks every one.
+    // Each table is tuned to ~94% RTP (same 6% edge as crash and dice). test/unit.test.js checks every one.
     rows: [8, 12, 16],
     tables: {
-      8: { easy: [5.6, 2, 1, 1, 0.5], normal: [13, 3, 1.3, 0.7, 0.3], hard: [28, 4, 1.4, 0.3, 0.2] },
-      12: { easy: [9, 3, 1.5, 1.2, 1.1, 1, 0.5], normal: [33, 10, 4, 2, 1, 0.6, 0.3], hard: [140, 22, 8, 2, 0.7, 0.2, 0.2] },
-      16: { easy: [15, 8, 2, 1.4, 1.3, 1.2, 1, 1, 0.5], normal: [100, 40, 10, 5, 2.8, 1.4, 1, 0.5, 0.3], hard: [1000, 130, 26, 9, 4, 1.8, 0.2, 0.2, 0.2] },
+      8: { easy: [5.6, 2, 1.1, 0.9, 0.5], normal: [13, 3, 1.2, 0.7, 0.3], hard: [28, 3.7, 1.4, 0.3, 0.2] },
+      12: { easy: [9, 3, 1.5, 1.2, 1, 1, 0.5], normal: [33, 10, 4, 1.8, 1, 0.6, 0.3], hard: [140, 22, 8, 1.8, 0.7, 0.2, 0.2] },
+      16: { easy: [15, 8, 2, 1.4, 1.3, 1.2, 1, 1, 0.4], normal: [100, 40, 10, 5, 2.8, 1.4, 0.9, 0.5, 0.3], hard: [1000, 130, 26, 9, 3.6, 1.8, 0.2, 0.2, 0.2] },
     },
     // Extreme mode: always 16 rows. 10,000x needs all 16 bounces the same way: 1 in 65,536 per edge.
-    extreme: { rows: 16, table: [10000, 400, 40, 6, 1.7, 0.5, 0.2, 0, 0] },
+    extreme: { rows: 16, table: [10000, 400, 40, 6, 1.6, 0.4, 0.2, 0, 0] },
   },
 
   welcomeBonus: {
@@ -91,9 +103,9 @@ module.exports = {
     minDeposit: 10_00, // 10 Coins
     wagerMultiplier: 30, // bonus amount x30 must be wagered
     maxBetWhileActive: 10_00, // 10 Coins
-    // Share of each bet that counts towards wagering. Low-edge games (blackjack ~0.5%, baccarat ~1%) would let
-    // players clear the bonus almost for free, so they count 10%. Any game not listed counts 100%.
-    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 0.1 },
+    // Share of each bet that counts towards wagering. Every game now has a ~6% house edge, so all count 100%.
+    // Lower a game's share (e.g. 0.1) if its edge is ever cut, or players can clear the bonus almost for free.
+    wagerContribution: { roulette: 1, crash: 1, blackjack: 1, baccarat: 1 },
   },
 
   responsibleGambling: {

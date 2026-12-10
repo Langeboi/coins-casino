@@ -16,6 +16,7 @@ const BAC_SPOTS = {
 const bac = { chip: 100, bets: {}, last: null, undo: [], busy: false, history: null };
 
 const bacOdds = (m) => {
+  if (m === 1) return 'push';
   const n = m - 1;
   return Number.isInteger(n) ? `${n}:1` : `${Number(n.toFixed(2))}:1`;
 };
@@ -113,7 +114,7 @@ function bacSpotHtml(k) {
 function bacRulesHtml() {
   const sb = state.cfg.baccarat.sideBets;
   if (!sb) return '';
-  const m = sb.bonus.margin;
+  const pm = sb.bonus.margin.player, bm = sb.bonus.margin.banker;
   return `<div class="bac-rules-grid">
     <div><h2>Main bets</h2>
       <p>Player ${bacPayoutText('player')}, Banker ${bacPayoutText('banker')}, Tie ${bacPayoutText('tie')}. Player and Banker bets are returned on a tie. Standard third-card rules.</p></div>
@@ -122,9 +123,10 @@ function bacRulesHtml() {
       <b>Either Pair</b> ${bacOdds(sb.eitherPair)}: a pair in either hand.<br>
       <b>Perfect Pair</b> ${bacOdds(sb.perfectPair.one)}: same rank and suit in either hand, ${bacOdds(sb.perfectPair.both)} if both hands have one.</p></div>
     <div><h2>Player / Banker Bonus</h2>
-      <table class="list"><tr><td>Natural win</td><td>${bacOdds(sb.bonus.natural)}</td></tr><tr><td>Natural tie</td><td>push</td></tr>
-      ${Object.keys(m).sort((a, b) => b - a).map((k) => `<tr><td>Win by ${k}</td><td>${bacOdds(m[k])}</td></tr>`).join('')}
-      <tr><td>Anything else</td><td>lose</td></tr></table></div>
+      <table class="list"><tr><th></th><th>Player</th><th>Banker</th></tr>
+      <tr><td>Natural win</td><td>${bacOdds(sb.bonus.natural)}</td><td>${bacOdds(sb.bonus.natural)}</td></tr><tr><td>Natural tie</td><td>push</td><td>push</td></tr>
+      ${[...new Set([...Object.keys(pm), ...Object.keys(bm)])].sort((a, b) => b - a).map((k) => `<tr><td>Win by ${k}</td><td>${pm[k] ? bacOdds(pm[k]) : 'lose'}</td><td>${bm[k] ? bacOdds(bm[k]) : 'lose'}</td></tr>`).join('')}
+      <tr><td>Anything else</td><td>lose</td><td>lose</td></tr></table></div>
   </div>`;
 }
 

@@ -7,10 +7,11 @@ const fair = require('../fair');
 const { parseAmount, placeBet, recordBet, card } = require('./common');
 
 // Side bet pay tables, "X to 1" (a win returns the stake plus X times the stake).
-// These match the tables most live-dealer studios use for these two side bets.
+// Cards come from an infinite deck, where the usual live-dealer tables (Mixed Pair 6:1, Three of a Kind 30:1)
+// would give the player an edge, so these are tuned to ~6%: Perfect Pairs 5.8%, 21+3 6.4%.
 const SIDE_BETS = {
-  perfectPairs: { perfect: 25, coloured: 12, mixed: 6 },
-  twentyOnePlus3: { suitedTrips: 100, straightFlush: 40, threeOfAKind: 30, straight: 10, flush: 5 },
+  perfectPairs: { perfect: 25, coloured: 12, mixed: 4 },
+  twentyOnePlus3: { suitedTrips: 100, straightFlush: 40, threeOfAKind: 20, straight: 10, flush: 5 },
 };
 const SIDE_LABELS = {
   perfect: 'Perfect Pair', coloured: 'Coloured Pair', mixed: 'Mixed Pair',
@@ -117,7 +118,7 @@ function settle(db, userId, bet, state) {
   for (const h of state.hands) {
     const p = score(h.cards).total;
     if (p > 21) { h.outcome = 'bust'; h.payout = 0; }
-    else if (d > 21 || p > d) { h.outcome = 'win'; h.payout = h.bet * 2; }
+    else if (d > 21 || p > d) { h.outcome = 'win'; h.payout = Math.floor(h.bet * config.blackjack.winPays); }
     else if (p === d) { h.outcome = 'push'; h.payout = h.bet; }
     else { h.outcome = 'lose'; h.payout = 0; }
     main += h.payout;

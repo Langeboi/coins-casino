@@ -25,10 +25,10 @@ test('roulette wheel has 7 red, 7 black, 1 green', () => {
   assert.deepStrictEqual(counts, { red: 7, black: 7, green: 1 });
 });
 
-test('crash RTP is about 96%', () => {
+test('crash RTP is about 94%', () => {
   let ret = 0; const N = 200000;
   for (let i = 0; i < N; i++) if (crashPoint(Math.random()) >= 2) ret += 2;
-  assert.ok(Math.abs(ret / N - 0.96) < 0.015, `rtp ${ret / N}`);
+  assert.ok(Math.abs(ret / N - 0.94) < 0.015, `rtp ${ret / N}`);
 });
 
 test('crash timing: the multiplier reaches m exactly at msToReach(m)', () => {
@@ -104,7 +104,8 @@ test('shared roulette: rounds, payouts, jackpot on green streak', () => {
   R.placeBet(a, { color: 'red', amount: 1 });
   R.placeBet(a, { color: 'green', amount: 0 + 1 }); // stacks onto the same green bet
   assert.throws(() => R.placeBet(a, { color: 'blue', amount: 1 }));
-  const total = pool + Math.floor(5 * 100 * cfg.jackpot.contributionPercent / 100) + Math.floor(100 * cfg.jackpot.contributionPercent / 100) + cfg.jackpot.dripPerRound;
+  const contrib = (cents) => Math.floor(cents * cfg.jackpot.contributionPercent / 100); // per bet
+  const total = pool + contrib(300) + 3 * contrib(100) + cfg.jackpot.dripPerRound;
   setSeed(greenSeed());
   t += cfg.bettingSeconds * 1000; R.tick();
   assert.throws(() => R.placeBet(a, { color: 'red', amount: 1 }), /closed/);
@@ -123,19 +124,19 @@ test('shared roulette: rounds, payouts, jackpot on green streak', () => {
   assert.strictEqual(R.state().round.phase, 'betting');
 });
 
-test('dice returns 96% on every target', () => {
+test('dice returns 94% on every target', () => {
   for (const [dir, t] of [['under', 50], ['over', 49.99], ['under', 2], ['over', 97], ['under', 98], ['under', 0.01]]) {
     const { multiplier, target } = dice.odds(dir, t);
     let wins = 0; // enumerate all 10,000 rolls
     for (let i = 0; i < 10000; i++) { const r = i / 100; if (dir === 'under' ? r < target : r > target) wins++; }
     const rtp = (wins / 10000) * multiplier;
-    assert.ok(rtp <= 0.96 + 1e-9 && rtp > 0.959, `${dir} ${t}: rtp ${rtp}`);
+    assert.ok(rtp <= 0.94 + 1e-9 && rtp > 0.939, `${dir} ${t}: rtp ${rtp}`);
   }
   assert.strictEqual(dice.rollFromFloat(0.99999999), 99.99);
   assert.throws(() => dice.odds('under', 99));
 });
 
-test('plinko tables are symmetric and each returns ~96%', () => {
+test('plinko tables are symmetric and each returns ~94%', () => {
   const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i; return r; };
   const all = plinko.boards();
   const boards = [all.extreme.multipliers];
@@ -144,7 +145,7 @@ test('plinko tables are symmetric and each returns ~96%', () => {
     const n = m.length - 1;
     assert.deepStrictEqual(m, [...m].reverse());
     const rtp = m.reduce((s, x, k) => s + (C(n, k) / 2 ** n) * x, 0);
-    assert.ok(rtp > 0.955 && rtp < 0.97, `rows ${n}: rtp ${rtp}`);
+    assert.ok(rtp > 0.937 && rtp < 0.943, `rows ${n}: rtp ${rtp}`);
   }
   assert.strictEqual(all.extreme.multipliers[0], 10000);
   assert.deepStrictEqual(plinko.drop([0.1, 0.9, 0.5, 0.49]), { path: [0, 1, 1, 0], slot: 2 });
@@ -155,7 +156,7 @@ test('baccarat side bets settle', () => {
   // Player 8♠ 8♠ (perfect pair, total 6), banker K♥ 5♦ (5), no third cards drawn here.
   const r = { player: [c('8'), c('8')], banker: [c('K', '♥'), c('5', '♦')], playerTotal: 6, bankerTotal: 5, winner: 'player' };
   const m = multipliers(r);
-  assert.strictEqual(m.player, 2); assert.strictEqual(m.banker, 0); assert.strictEqual(m.tie, 0);
+  assert.strictEqual(m.player, 1.89); assert.strictEqual(m.banker, 0); assert.strictEqual(m.tie, 0);
   assert.strictEqual(m.playerPair, 12); assert.strictEqual(m.bankerPair, 0);
   assert.strictEqual(m.eitherPair, 6); assert.strictEqual(m.perfectPair, 23);
   assert.strictEqual(m.playerBonus, 0); // won by 1 point
@@ -171,7 +172,7 @@ test('baccarat side bets settle', () => {
   const mt = multipliers(tie);
   assert.strictEqual(mt.player, 1); assert.strictEqual(mt.tie, 9); assert.strictEqual(mt.playerBonus, 1); assert.strictEqual(mt.bankerBonus, 1);
   const s = settle(r, { player: 100, playerPair: 50, perfectPair: 10 });
-  assert.strictEqual(s.payout, 200 + 600 + 230);
+  assert.strictEqual(s.payout, 189 + 600 + 230);
 });
 
 test('baccarat bet parsing', () => {
@@ -197,4 +198,25 @@ test('blackjack side bets: Perfect Pairs and 21+3', () => {
   assert.strictEqual(twentyOnePlus3([c('K', '♦'), c('A', '♠'), c('2', '♥')]), null);
   assert.strictEqual(twentyOnePlus3([c('2', '♥'), c('9', '♥'), c('K', '♥')]), 'flush');
   assert.strictEqual(twentyOnePlus3([c('2', '♥'), c('9', '♠'), c('K', '♥')]), null);
+});
+
+test('every bet keeps a house edge of about 6% or more', () => {
+  const { report } = require('../scripts/house-edge');
+  const rows = report();
+  for (const r of rows) assert.ok(r.edge > 0.055 && r.edge < 0.15, `${r.game} ${r.bet}: ${(r.edge * 100).toFixed(2)}%`);
+  const edge = (game, bet) => rows.find((r) => r.game === game && r.bet === bet).edge;
+  assert.ok(Math.abs(edge('blackjack', 'main bet, perfect strategy') - 0.06) < 0.003);
+  assert.ok(Math.abs(edge('baccarat', 'player') - 0.06) < 0.003);
+  assert.ok(Math.abs(edge('baccarat', 'banker') - 0.06) < 0.003);
+  assert.ok(Math.abs(edge('crash', 'any cash-out') - 0.06) < 1e-9);
+});
+
+test('house edge math matches known results for standard rules', () => {
+  const { blackjackEdge, baccaratEdges } = require('../scripts/house-edge');
+  // Infinite deck, S17, 3:2, DAS, one split: about 0.5-0.6% in the published tables.
+  const bj = blackjackEdge({ winPays: 2, blackjackPays: 2.5, dealerHitsSoft17: false });
+  assert.ok(bj > 0.004 && bj < 0.007, String(bj));
+  // Punto banco: Player ~1.24%, Banker ~1.06%, Tie 8:1 ~14.4% (8 decks); infinite deck is within a few hundredths.
+  const b = baccaratEdges({ payout: { player: 2, banker: 1.95, tie: 9 } });
+  assert.ok(Math.abs(b.player - 0.0124) < 0.0005 && Math.abs(b.banker - 0.0106) < 0.0005 && Math.abs(b.tie - 0.1436) < 0.005);
 });

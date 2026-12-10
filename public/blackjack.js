@@ -16,20 +16,22 @@ function bjScore(cards) {
 const bjValue = (c) => (c.rank === 'A' ? 11 : ['J', 'Q', 'K'].includes(c.rank) ? 10 : Number(c.rank));
 
 // ------------------------------------------------------------ Basic strategy
-// Infinite deck, dealer stands on soft 17, double after split, no surrender.
+// Infinite deck, dealer stands on soft 17, double after split, no surrender, normal wins pay 0.88:1
+// (config.blackjack.winPays 1.88). Smaller wins make doubling and splitting worth less, so this chart doubles
+// and splits less than the usual even-money one. Recompute it if winPays changes.
 // Columns: dealer up card 2,3,4,5,6,7,8,9,10,A. H hit, S stand, D double (else hit), X double (else stand), P split.
 const BJ_COLS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A'];
 const BJ_HARD = [
-  ['8', 'HHHHHHHHHH'], ['9', 'HDDDDHHHHH'], ['10', 'DDDDDDDDHH'], ['11', 'DDDDDDDDDH'], ['12', 'HHSSSHHHHH'],
+  ['8', 'HHHHHHHHHH'], ['9', 'HHHDDHHHHH'], ['10', 'DDDDDDDHHH'], ['11', 'DDDDDDDDHH'], ['12', 'HHHSSHHHHH'],
   ['13', 'SSSSSHHHHH'], ['14', 'SSSSSHHHHH'], ['15', 'SSSSSHHHHH'], ['16', 'SSSSSHHHHH'], ['17', 'SSSSSSSSSS'],
 ];
 const BJ_SOFT = [
-  ['A,2', 'HHHDDHHHHH'], ['A,3', 'HHHDDHHHHH'], ['A,4', 'HHDDDHHHHH'], ['A,5', 'HHDDDHHHHH'],
-  ['A,6', 'HDDDDHHHHH'], ['A,7', 'SXXXXSSHHH'], ['A,8', 'SSSSSSSSSS'], ['A,9', 'SSSSSSSSSS'],
+  ['A,2', 'HHHHHHHHHH'], ['A,3', 'HHHHHHHHHH'], ['A,4', 'HHHHDHHHHH'], ['A,5', 'HHHHDHHHHH'],
+  ['A,6', 'HHDDDHHHHH'], ['A,7', 'SSSXXSSHHH'], ['A,8', 'SSSSSSSSSS'], ['A,9', 'SSSSSSSSSS'],
 ];
 const BJ_PAIRS = [
-  ['2,2', 'PPPPPPHHHH'], ['3,3', 'PPPPPPHHHH'], ['4,4', 'HHHPPHHHHH'], ['5,5', 'DDDDDDDDHH'], ['6,6', 'PPPPPHHHHH'],
-  ['7,7', 'PPPPPPHHHH'], ['8,8', 'PPPPPPPPPP'], ['9,9', 'PPPPPSPPSS'], ['10,10', 'SSSSSSSSSS'], ['A,A', 'PPPPPPPPPP'],
+  ['2,2', 'HHPPPPHHHH'], ['3,3', 'HHPPPPHHHH'], ['4,4', 'HHHHHHHHHH'], ['5,5', 'DDDDDDDHHH'], ['6,6', 'HPPPPHHHHH'],
+  ['7,7', 'PPPPPPHHHH'], ['8,8', 'PPPPPPPPHP'], ['9,9', 'SPPPPSPPSS'], ['10,10', 'SSSSSSSSSS'], ['A,A', 'PPPPPPPPPP'],
 ];
 const BJ_ACTION = { H: 'Hit', S: 'Stand', D: 'Double', X: 'Double', P: 'Split' };
 
@@ -86,7 +88,7 @@ function viewBlackjack(v) {
         <div class="bj-table" id="bjt">
           <div class="bj-shoe" id="bjshoe"><div></div><div></div><div></div></div>
           <div class="bj-zone bj-dealer"><div class="bj-seat" id="bjdealer"><div class="bj-total hidden"></div><div class="bj-hand"></div></div></div>
-          <div class="bj-felt"><div class="bj-arc">BLACKJACK PAYS 3 TO 2</div><div class="bj-arc2">Dealer stands on all 17s · Split once · Double on any two cards</div></div>
+          <div class="bj-felt"><div class="bj-arc">BLACKJACK PAYS 3 TO 2</div><div class="bj-arc2">Other wins pay 0.88 to 1 · Dealer stands on all 17s · Split once · Double on any two cards</div></div>
           <div class="bj-zone bj-players" id="bjplayers"></div>
           <div class="bj-sides" id="bjsides"></div>
           <div class="bj-banner hidden" id="bjbanner"></div>
@@ -136,7 +138,7 @@ function viewBlackjack(v) {
     const t = (rows) => `<table class="bj-paytable">${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
     const pp = r.sideBets.perfectPairs, t3 = r.sideBets.twentyOnePlus3;
     $('#bjpayouts').innerHTML = `
-      <h2>Main bet</h2>${t([['Blackjack', r.blackjackPays === 2.5 ? '3 to 2' : `${r.blackjackPays - 1} to 1`], ['Win', '1 to 1'], ['Push', 'Stake back']])}
+      <h2>Main bet</h2>${t([['Blackjack', r.blackjackPays === 2.5 ? '3 to 2' : `${r.blackjackPays - 1} to 1`], ['Win', r.winPays === 2 ? '1 to 1' : `${Number((r.winPays - 1).toFixed(2))} to 1`], ['Push', 'Stake back']])}
       <h2>Perfect Pairs</h2><p class="muted">Your first two cards.</p>${t([['Perfect Pair (same suit)', `${pp.perfect} to 1`], ['Coloured Pair (same colour)', `${pp.coloured} to 1`], ['Mixed Pair', `${pp.mixed} to 1`]])}
       <h2>21+3</h2><p class="muted">Your first two cards plus the dealer's up card.</p>${t([['Suited Trips', `${t3.suitedTrips} to 1`], ['Straight Flush', `${t3.straightFlush} to 1`], ['Three of a Kind', `${t3.threeOfAKind} to 1`], ['Straight', `${t3.straight} to 1`], ['Flush', `${t3.flush} to 1`]])}
       <p class="muted">Dealer ${r.dealerHitsSoft17 ? 'hits' : 'stands on'} soft 17. One split per hand; split aces get one card each. Side bets settle on the deal.</p>`;

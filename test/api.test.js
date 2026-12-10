@@ -94,8 +94,8 @@ test('full player journey', async () => {
   const me = (await c('/api/me')).data;
   const sum = db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s;
   assert.strictEqual(sum, me.balance);
-  // roulette + crash count 100%, baccarat + blackjack 10%
-  assert.strictEqual(me.bonus.wagered, 100 + 100 + 100 + 10 + 10);
+  // every game counts 100% towards wagering
+  assert.strictEqual(me.bonus.wagered, 500);
 
   // Baccarat with side bets
   const bs = await c('/api/games/baccarat', { method: 'POST', body: { bets: { player: 1, playerPair: 0.5, perfectPair: 0.5 } } });
@@ -174,9 +174,9 @@ test('dice and plinko', async () => {
   assert.strictEqual((await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'sideways', target: 50 } })).status, 400);
   assert.strictEqual((await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'under', target: 99 } })).status, 400); // 99% chance > max
   const dr = (await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'over', target: 49.99 } })).data;
-  assert.strictEqual(dr.chance, 50); assert.strictEqual(dr.multiplier, 1.92);
+  assert.strictEqual(dr.chance, 50); assert.strictEqual(dr.multiplier, 1.88);
   assert.strictEqual(dr.win, dr.roll > 49.99);
-  assert.strictEqual(dr.payout, dr.win ? 192 : 0);
+  assert.strictEqual(dr.payout, dr.win ? 188 : 0);
 
   // Plinko: every mode settles on a slot from its board
   assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'insane', rows: 16 } })).status, 400);
