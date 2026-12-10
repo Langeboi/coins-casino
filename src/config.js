@@ -55,10 +55,10 @@ module.exports = {
     },
   },
   crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007 },
-  // winPays: total returned on a normal win (2 = even money). 1.88 (pays 22:25, i.e. 0.88 to 1) puts the house
-  // edge at 6.0% with perfect basic strategy (6.3% if splitting is off); 2 would be ~0.6%.
-  // Blackjack still pays 3:2. npm run house-edge recomputes the edge for any rule set.
-  blackjack: { blackjackPays: 2.5, winPays: 1.88, dealerHitsSoft17: false },
+  // Standard payouts: wins pay 1:1 (winPays 2), blackjack 3:2. House edge ~0.6% with perfect basic strategy.
+  // Lowering winPays raises it (1.88 = 6.0%), but the strategy chart in public/blackjack.js must then be recomputed.
+  // npm run house-edge shows the edge for the current rules.
+  blackjack: { blackjackPays: 2.5, winPays: 2, dealerHitsSoft17: false },
   // Every number is the total returned per 1 Coin staked (2 = even money, 12 = 11:1).
   // Cards come from an infinite deck. House edge per bet (npm run house-edge recomputes these):
   // Player 6.1%, Banker 6.1%, Tie 14.1%, pairs 7.7%, Either Pair 11.2%, Perfect Pair 7.7%,
@@ -103,9 +103,9 @@ module.exports = {
     minDeposit: 10_00, // 10 Coins
     wagerMultiplier: 30, // bonus amount x30 must be wagered
     maxBetWhileActive: 10_00, // 10 Coins
-    // Share of each bet that counts towards wagering. Every game now has a ~6% house edge, so all count 100%.
-    // Lower a game's share (e.g. 0.1) if its edge is ever cut, or players can clear the bonus almost for free.
-    wagerContribution: { roulette: 1, crash: 1, blackjack: 1, baccarat: 1 },
+    // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
+    // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
+    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
   },
 
   responsibleGambling: {

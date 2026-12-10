@@ -38,16 +38,16 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   - Crash: 6% house edge. Live rounds timed by the server (multiplier = e^(0.00007 x ms), 2x at ~10 s): cash out live with the button, or set an auto cash-out. The crash point never leaves the server while the round runs; the client long-polls `/api/games/crash/:id/wait`, which answers the moment it crashes. Rounds left running are settled by a 1-second sweep. Autobet (count, on win / on loss reset or increase %, stop on profit / loss) runs in the browser.
   - Plinko: 8, 12 or 16 rows with easy / normal / hard risk, plus an Extreme mode (16 rows, 10,000x on each edge, 1 in 65,536). Every table is ~94% RTP (6% edge); tables live in `src/config.js`.
   - Dice: roll 0.00-99.99, bet over or under a target. Multiplier = 94 / win chance (6% edge), win chance 0.01%-98%.
-  - Blackjack: 3:2 blackjack, other wins pay 0.88:1 (`blackjack.winPays` 1.88), dealer stands on all 17s, hit / stand / double / split once. Side bets: Perfect Pairs 25:1 / 12:1 / 4:1, 21+3 100:1 / 40:1 / 20:1 / 10:1 / 5:1.
+  - Blackjack: standard payouts (wins 1:1, blackjack 3:2), dealer stands on all 17s, hit / stand / double / split once. Side bets: Perfect Pairs 25:1 / 12:1 / 4:1, 21+3 100:1 / 40:1 / 20:1 / 10:1 / 5:1.
   - Baccarat: standard punto banco third-card rules; player 1.89x, banker 1.84x, tie 9x (player/banker push on tie). Side bets: Player/Banker Pair 11:1, Either Pair 5:1, Perfect Pair 22:1 (150:1 both hands), Player/Banker Bonus (natural 1:1, win by 9 up to 30:1; a Player win by 4 pushes). Payouts live in `config.baccarat`; they're tuned for the infinite-deck card draw so every bet keeps a house edge.
-- **House edge** is ~6% on every bet. `npm run house-edge` recomputes each game's edge from `src/config.js` (exact math for the infinite-deck card games, not a simulation):
+- **House edge** is ~6% on every bet except the blackjack main bet. `npm run house-edge` recomputes each game's edge from `src/config.js` (exact math for the infinite-deck card games, not a simulation):
 
   | Game | Bet | House edge |
   |---|---|---|
   | Crash, Dice | any | 6.0% |
   | Plinko | every board | 5.8% to 6.2% |
   | Roulette | red / black / green | 6.7% (6.2% after jackpot contribution) |
-  | Blackjack | main bet, perfect basic strategy | 6.0% |
+  | Blackjack | main bet, perfect basic strategy | 0.6% (standard 1:1 / 3:2 payouts kept on purpose) |
   | Blackjack | Perfect Pairs / 21+3 | 5.8% / 6.4% |
   | Baccarat | Player / Banker / Tie | 6.1% / 6.1% / 14.1% |
   | Baccarat | Pairs / Either / Perfect / P Bonus / B Bonus | 7.7% / 11.2% / 7.7% / 6.4% / 9.3% |
@@ -60,7 +60,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 - **Profile page** (`public/account.js`, `src/profile.js`): tabs for Overview & stats (wagered, net profit, win rate, biggest win, best multiplier, per-game breakdown, recent bets), Account (preset or uploaded avatar, phone, password change that signs out other devices, log out other devices), Verification (KYC), Responsible gambling and Provably fair.
 - **Responsible gambling** (`src/limits.js`): daily / weekly / monthly deposit limits on a rolling window (lowering applies at once, raising or removing waits `responsibleGambling.limitIncreaseDelayHours`), take a break (24h / 7d / 30d) and self-exclusion (6 months / 1 year / 5 years). Breaks and exclusions block bets and deposits but not withdrawals, and can't be shortened.
 - **Bonuses page** (`#/bonuses`): active bonus progress and forfeit, the welcome offer with a calculator, how wagering works, the full rules, opt in/out before the first deposit, and bonus history.
-- **Welcome bonus** (`src/bonus.js`): opt-in at signup (can be changed on the Bonuses page until the first deposit). 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited. Every game counts 100% towards wagering now that all of them have a ~6% edge (per-game shares in `welcomeBonus.wagerContribution`).
+- **Welcome bonus** (`src/bonus.js`): opt-in at signup (can be changed on the Bonuses page until the first deposit). 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited. Blackjack counts 10% towards wagering (its edge is ~0.6%), every other game 100% (`welcomeBonus.wagerContribution`).
 
 ## Admin stats
 

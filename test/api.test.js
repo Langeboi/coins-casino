@@ -94,8 +94,8 @@ test('full player journey', async () => {
   const me = (await c('/api/me')).data;
   const sum = db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s;
   assert.strictEqual(sum, me.balance);
-  // every game counts 100% towards wagering
-  assert.strictEqual(me.bonus.wagered, 500);
+  // blackjack counts 10% towards wagering, everything else 100%
+  assert.strictEqual(me.bonus.wagered, 400 + 10);
 
   // Baccarat with side bets
   const bs = await c('/api/games/baccarat', { method: 'POST', body: { bets: { player: 1, playerPair: 0.5, perfectPair: 0.5 } } });
