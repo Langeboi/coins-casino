@@ -11,6 +11,7 @@ const { AppError } = require('./errors');
 const multer = require('multer');
 const { createWallet } = require('./wallet');
 const { createKyc } = require('./kyc');
+const { createStats, toCsv } = require('./stats');
 const roulette = require('./games/roulette');
 const crash = require('./games/crash');
 const baccarat = require('./games/baccarat');
@@ -127,6 +128,22 @@ function createApp({ db, payments }) {
     } catch (e) { next(e); }
   });
   app.post('/api/admin/kyc/:userId', wrap((req) => kyc.review(req.user.id, Number(req.params.userId), req.body?.decision, req.body?.note)));
+  // Stats. Every endpoint takes ?from=YYYY-MM-DD&to=YYYY-MM-DD&bucket=hour|day|week|month (UTC). Add format=csv to users for a download.
+  const stats = createStats(db);
+  app.get('/api/admin/stats/overview', wrap((req) => stats.overview(req.query)));
+  app.get('/api/admin/stats/games', wrap((req) => stats.games(req.query)));
+  app.get('/api/admin/stats/games/:game', wrap((req) => stats.game(req.params.game, req.query)));
+  app.get('/api/admin/stats/users', (req, res, next) => {
+    try {
+      const out = stats.users(req.query);
+      if (req.query.format !== 'csv') return res.json(out);
+      res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="players.csv"', 'Cache-Control': 'no-store' });
+      res.send(toCsv(out.users));
+    } catch (e) { next(e); }
+  });
+  app.get('/api/admin/stats/users/:id', wrap((req) => stats.user(req.params.id, req.query)));
+  app.get('/api/admin/stats/payments', wrap((req) => stats.payments(req.query)));
+  app.get('/api/admin/stats/bonuses', wrap((req) => stats.bonuses(req.query)));
   app.get('/api/admin/withdrawals', wrap(() => db.prepare(`SELECT w.*, u.email, u.kyc_status FROM withdrawals w JOIN users u ON u.id = w.user_id
     WHERE w.status IN ('pending_review', 'processing') ORDER BY w.id`).all()));
   app.post('/api/admin/withdrawals/:id/approve', wrap((req) => wallet.processWithdrawal(Number(req.params.id))));

@@ -41,7 +41,7 @@ function renderAccount() {
     <span class="balance"><span class="c">◎</span> ${coins(state.me.balance)}</span>
     <a href="#/wallet"><button class="btn-primary">Wallet</button></a>
     <a href="#/profile"><button class="btn-ghost">${esc(state.me.firstName)}</button></a>
-    ${state.me.isAdmin ? '<a href="#/admin"><button class="btn-ghost">Admin</button></a>' : ''}`;
+    ${state.me.isAdmin ? '<a href="#/stats"><button class="btn-ghost">Stats</button></a><a href="#/admin"><button class="btn-ghost">Admin</button></a>' : ''}`;
 }
 
 function amountInput(id, value = '1.00') {
@@ -437,7 +437,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { roulette: viewRoulette, crash: viewCrash, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, admin: viewAdmin };
+const routes = { roulette: viewRoulette, crash: viewCrash, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
 async function route() {
   const name = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'roulette';
   const fn = routes[name] || viewRoulette;
