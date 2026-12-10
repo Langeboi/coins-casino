@@ -171,11 +171,11 @@ function createRoulette(db, { now = Date.now } = {}) {
         bettingEndsAt: r.betting_ends_at, nextRoundAt: r.betting_ends_at + spinMs,
         ...(settled ? { slot: r.slot, color: r.color, serverSeed: r.server_seed, jackpotPaid: r.jackpot_paid } : {}),
       };
-      const rows = db.prepare(`SELECT b.user_id, b.color, b.amount, b.payout, b.jackpot, u.first_name, u.last_name
+      const rows = db.prepare(`SELECT b.id, b.user_id, b.color, b.amount, b.payout, b.jackpot, u.first_name, u.last_name
         FROM roulette_bets b JOIN users u ON u.id = b.user_id WHERE b.round_id = ? ORDER BY b.amount DESC, b.id`).all(r.id);
       for (const b of rows) {
         out.bets[b.color].push({
-          name: displayName(b.first_name, b.last_name), amount: b.amount, mine: b.user_id === userId,
+          id: b.id, name: displayName(b.first_name, b.last_name), amount: b.amount, mine: b.user_id === userId,
           ...(settled ? { payout: b.payout, jackpot: b.jackpot } : {}),
         });
       }
