@@ -1,0 +1,55 @@
+/* Roulette (overrides the base reel styles in styles.css) */
+.r-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+.r-head h1 { margin: 6px 0 0; }
+.jackpot { text-align: right; padding: 10px 16px; border-radius: 12px; background: linear-gradient(135deg, #12382a, #0d2219); border: 1px solid #2fbf7155; box-shadow: 0 0 18px #2fbf7126, inset 0 1px 0 #ffffff14; }
+.jp-label { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #8fe3b6; font-weight: 700; }
+.jp-amt { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 0 12px #2fbf7166; }
+.jp-amt .c { color: var(--accent); }
+.jp-streak { display: flex; gap: 5px; align-items: center; justify-content: flex-end; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.jp-streak .dot { width: 12px; height: 12px; border-radius: 50%; }
+.jp-streak .dot.off { background: #ffffff14; border: 1px solid #ffffff22; }
+.jp-streak span:last-child { margin-left: 4px; }
+.jp-hit { color: var(--accent); text-shadow: 0 0 10px #f5b30199; }
+
+.reel-wrap { height: 96px; background: linear-gradient(180deg, #11141c, #1c2030 50%, #11141c); box-shadow: inset 0 6px 14px #000a, inset 0 -6px 14px #000a, 0 4px 18px #0006; border: 1px solid #ffffff10; }
+.reel-wrap::before, .reel-wrap::after { content: ''; position: absolute; top: 0; bottom: 0; width: 120px; z-index: 1; pointer-events: none; }
+.reel-wrap::before { left: 0; background: linear-gradient(90deg, #0f1117, transparent); }
+.reel-wrap::after { right: 0; background: linear-gradient(-90deg, #0f1117, transparent); }
+.reel { top: 13px; }
+.tile { position: relative; box-shadow: 0 4px 10px #0008, inset 0 2px 0 #ffffff33, inset 0 -3px 0 #0005; text-shadow: 0 2px 3px #0008; }
+.tile span { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid #ffffff40; background: #0000001f; }
+.tile.red { background: linear-gradient(160deg, #ff6b70, #e5484d 45%, #a82a2f); }
+.tile.black { background: linear-gradient(160deg, #4a5061, #2b2f3a 45%, #191b22); }
+.tile.green { background: linear-gradient(160deg, #5fe39c, #2fbf71 45%, #1c8049); }
+.pointer { width: 4px; border-radius: 2px; background: linear-gradient(180deg, #ffd65c, var(--accent)); box-shadow: 0 0 14px var(--accent), 0 0 4px #fff8; z-index: 3; }
+
+.r-timer { position: relative; height: 26px; margin-top: 12px; border-radius: 13px; background: var(--panel2); overflow: hidden; box-shadow: inset 0 2px 5px #0008; }
+.r-timer-bar { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #c48f00, var(--accent)); box-shadow: 0 0 12px #f5b30177; transition: width .1s linear; }
+.r-timer span { position: relative; display: flex; justify-content: center; align-items: center; height: 100%; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+.history .dot { box-shadow: inset 0 2px 0 #ffffff30, 0 2px 4px #0006; }
+.red-txt { color: var(--red); } .green-txt { color: var(--green); } .black-txt { color: #aab; }
+
+.r-quick { align-self: end; }
+.bet-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+.bet-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.r-bet { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; border-radius: 10px; color: #fff;
+  box-shadow: 0 5px 0 #0006, 0 8px 18px #0005, inset 0 1px 0 #ffffff40; transition: transform .08s, box-shadow .08s; }
+.r-bet span { font-weight: 600; opacity: .85; font-size: 14px; }
+.r-bet:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #0006, 0 4px 10px #0005, inset 0 1px 0 #ffffff40; }
+.r-bet.btn-red { background: linear-gradient(180deg, #f2666b, #c93338); }
+.r-bet.btn-green { background: linear-gradient(180deg, #4dd88c, #229a58); }
+.r-bet.btn-black { background: linear-gradient(180deg, #3f4453, #22252e); border: 1px solid #ffffff14; }
+.col-total { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 0 4px; }
+.col-total .c { color: var(--accent); }
+.col-bets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
+.col-bets li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; background: var(--panel2); border-radius: 7px; font-size: 13px; transition: opacity .3s; animation: rbet-in .2s ease-out; }
+.col-bets li .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-bets li .amt { font-weight: 700; font-variant-numeric: tabular-nums; }
+.col-bets li.mine { outline: 1px solid var(--accent); }
+.col-bets li.lost { opacity: .35; }
+@keyframes rbet-in { from { transform: translateY(-4px); opacity: 0; } }
+
+.autobet { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.autobet summary { cursor: pointer; font-weight: 700; }
+.auto-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+@media (max-width: 700px) { .bet-cols { grid-template-columns: 1fr; } .r-head { flex-direction: column; } .jackpot { align-self: stretch; } }

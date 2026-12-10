@@ -20,10 +20,29 @@ CREATE TABLE IF NOT EXISTS users (
   wants_welcome_bonus INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE IF NOT EXISTS sessions (
-  token TEXT PRIMARY KEY,
+-- Sessions are stored by SHA-256 of the cookie token, so a leaked database or backup can't be used to log in.
+DROP TABLE IF EXISTS sessions;
+CREATE TABLE IF NOT EXISTS user_sessions (
+  token_hash TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
-  expires_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  mfa_at INTEGER, -- set when this session passed a 2FA check
+  ip TEXT,
+  user_agent TEXT
+);
+CREATE INDEX IF NOT EXISTS user_sessions_user ON user_sessions(user_id);
+-- Tamper-evident admin/security log. Each row's hash covers the previous row's hash.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  actor_id INTEGER,
+  action TEXT NOT NULL,
+  target TEXT,
+  ip TEXT,
+  details TEXT,
+  prev_hash TEXT NOT NULL,
+  hash TEXT NOT NULL
 );
 -- Append-only ledger. users.balance is always the balance_after of the latest row.
 CREATE TABLE IF NOT EXISTS transactions (
@@ -114,17 +133,87 @@ CREATE TABLE IF NOT EXISTS kyc_reviews (
   note TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- Profile extras kept out of users so existing databases need no migration.
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  avatar_preset TEXT,
+  avatar_mime TEXT,
+  avatar_data BLOB,
+  avatar_updated_at INTEGER NOT NULL DEFAULT 0
+);
+-- Responsible gambling. Lowering a limit applies at once; raising or removing one waits a cooling-off period.
+CREATE TABLE IF NOT EXISTS deposit_limits (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  period TEXT NOT NULL, -- day | week | month
+  amount INTEGER, -- cents; NULL = no limit
+  pending_amount INTEGER,
+  has_pending INTEGER NOT NULL DEFAULT 0,
+  pending_from INTEGER, -- ms epoch when the pending change takes effect
+  PRIMARY KEY (user_id, period)
+);
+CREATE TABLE IF NOT EXISTS exclusions (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL, -- break | self_exclusion
+  until INTEGER NOT NULL, -- ms epoch
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS exclusions_user ON exclusions(user_id, until);
+-- Indexes for the admin stats queries
+CREATE INDEX IF NOT EXISTS bets_created ON bets(created_at);
+CREATE INDEX IF NOT EXISTS bets_game_created ON bets(game, created_at);
+CREATE INDEX IF NOT EXISTS bets_user ON bets(user_id, created_at);
+CREATE INDEX IF NOT EXISTS tx_created ON transactions(created_at, type);
+CREATE INDEX IF NOT EXISTS deposits_user ON deposits(user_id, status);
+CREATE INDEX IF NOT EXISTS deposits_created ON deposits(created_at);
+CREATE INDEX IF NOT EXISTS withdrawals_user ON withdrawals(user_id);
+CREATE INDEX IF NOT EXISTS withdrawals_created ON withdrawals(created_at);
+CREATE INDEX IF NOT EXISTS users_created ON users(created_at);
+CREATE INDEX IF NOT EXISTS bonuses_created ON bonuses(created_at);
 `;
+
+// Ledger and audit rows can never be edited or deleted, even by a bug in the app.
+const GUARDS = `
+CREATE TRIGGER IF NOT EXISTS transactions_no_update BEFORE UPDATE ON transactions BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS transactions_no_delete BEFORE DELETE ON transactions BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS bets_no_delete BEFORE DELETE ON bets BEGIN SELECT RAISE(ABORT, 'bets cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS bets_settled_final BEFORE UPDATE ON bets WHEN OLD.status = 'settled' BEGIN SELECT RAISE(ABORT, 'settled bets are final'); END;
+`;
+
+// Columns added after the first release. ALTER TABLE only runs when the column is missing.
+const COLUMNS = {
+  users: {
+    totp_secret: 'TEXT', // encrypted with the data key
+    totp_enabled: 'INTEGER NOT NULL DEFAULT 0',
+    totp_last_step: 'INTEGER NOT NULL DEFAULT 0', // blocks reuse of the same code
+    failed_logins: 'INTEGER NOT NULL DEFAULT 0',
+    locked_until: 'INTEGER NOT NULL DEFAULT 0',
+  },
+  withdrawals: { reviewed_by: 'INTEGER', updated_at: 'TEXT' },
+};
+
+function migrate(db) {
+  for (const [table, cols] of Object.entries(COLUMNS)) {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [name, type] of Object.entries(cols)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+}
 
 function openDb(path) {
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
   db.exec(SCHEMA);
+  migrate(db);
+  db.exec(GUARDS);
   return db;
 }
 
 // Runs fn inside a transaction; rolls back on throw.
+// Never pass an async function: the transaction must not stay open across an await.
 function tx(db, fn) {
+  if (fn.constructor.name === 'AsyncFunction') throw new Error('tx() callback must be synchronous');
   db.exec('BEGIN IMMEDIATE');
   try {
     const out = fn();

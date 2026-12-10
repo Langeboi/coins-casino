@@ -9,6 +9,7 @@ process.env.KYC_STORAGE_DIR = path.join(tmp, 'kyc');
 const { openDb } = require('../src/db');
 const { createApp } = require('../src/app');
 const { MockPaymentProvider } = require('../src/providers/payments');
+const { totp } = require('../src/providers/totp');
 
 let server, base, db;
 test.before(async () => {
@@ -56,12 +57,33 @@ test('full player journey', async () => {
   assert.strictEqual((await c('/api/me')).data.balance, 10000);
 
   // Bonus max-bet rule
-  assert.strictEqual((await c('/api/games/roulette', { method: 'POST', body: { color: 'red', amount: 50 } })).status, 400);
+  assert.strictEqual((await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 50 } })).status, 400);
   // Games
-  const r = await c('/api/games/roulette', { method: 'POST', body: { color: 'red', amount: 1 } });
-  assert.ok(['red', 'black', 'green'].includes(r.data.color));
-  const cr = await c('/api/games/crash', { method: 'POST', body: { amount: 1, cashout: 1.5 } });
-  assert.ok(cr.data.crashPoint >= 1);
+  const r = await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 1 } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+  assert.deepStrictEqual(r.data.bets.red.find((b) => b.mine), { name: 'Ann T.', amount: 100, mine: true });
+  // Red + black hedging is blocked while the bonus is active
+  assert.strictEqual((await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'black', amount: 1 } })).status, 400);
+  const pub = await fetch(base + '/api/games/roulette/state').then((x) => x.json());
+  assert.strictEqual(pub.bets.red[0].mine, false);
+  assert.strictEqual(pub.round.serverSeed, undefined);
+  // Crash: live round, cash out by hand
+  const cr = await c('/api/games/crash', { method: 'POST', body: { amount: 1 } });
+  assert.strictEqual(cr.status, 200, JSON.stringify(cr.data));
+  if (cr.data.status === 'active') {
+    assert.strictEqual(cr.data.crashPoint, undefined, 'crash point must stay hidden while running');
+    assert.strictEqual((await c('/api/games/crash', { method: 'POST', body: { amount: 1 } })).status, 400);
+    const out = (await c('/api/games/crash/cashout', { method: 'POST', body: { betId: cr.data.betId } })).data;
+    assert.strictEqual(out.status, 'settled');
+    if (out.cashedOutAt) assert.strictEqual(out.payout, Math.round(100 * out.cashedOutAt));
+    assert.ok(out.crashPoint >= 1);
+  }
+  // Crash: auto cash-out at 1.01x, settled by the server and answered through the long-poll
+  const ca = await c('/api/games/crash', { method: 'POST', body: { amount: 1, autoCashout: 1.01 } });
+  const done = (await c(`/api/games/crash/${ca.data.betId}/wait`)).data;
+  assert.strictEqual(done.status, 'settled');
+  assert.strictEqual(done.payout, done.crashPoint >= 1.01 ? 101 : 0);
+  assert.ok((await c('/api/games/crash')).data.history.length >= 2);
   const ba = await c('/api/games/baccarat', { method: 'POST', body: { side: 'banker', amount: 1 } });
   assert.ok(['player', 'banker', 'tie'].includes(ba.data.winner));
   let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1 } })).data;
@@ -72,7 +94,13 @@ test('full player journey', async () => {
   const me = (await c('/api/me')).data;
   const sum = db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s;
   assert.strictEqual(sum, me.balance);
-  assert.strictEqual(me.bonus.wagered, 400);
+  // blackjack counts 10% towards wagering, everything else 100%
+  assert.strictEqual(me.bonus.wagered, 400 + 10);
+
+  // Baccarat with side bets
+  const bs = await c('/api/games/baccarat', { method: 'POST', body: { bets: { player: 1, playerPair: 0.5, perfectPair: 0.5 } } });
+  assert.strictEqual(bs.data.stake, 200);
+  assert.strictEqual(bs.data.payout, Object.values(bs.data.bets).reduce((s, b) => s + b.payout, 0));
 
   // Withdrawal blocked until KYC
   const addr = 'bc1qexampleaddress0000000000000000000';
@@ -94,6 +122,23 @@ test('full player journey', async () => {
   const admin = client();
   await admin('/api/signup', { method: 'POST', body: person('boss@x.dk') });
   db.prepare("UPDATE users SET is_admin = 1 WHERE email = 'boss@x.dk'").run();
+  // Admin area is closed until 2FA is on
+  const no2fa = await admin('/api/admin/kyc');
+  assert.strictEqual(no2fa.status, 403);
+  assert.ok(no2fa.data.mfaSetupRequired);
+  const setup = (await admin('/api/account/2fa/setup', { method: 'POST' })).data;
+  assert.strictEqual((await admin('/api/account/2fa/enable', { method: 'POST', body: { code: '000000' } })).status, 400);
+  assert.strictEqual((await admin('/api/account/2fa/enable', { method: 'POST', body: { code: totp(setup.secret) } })).status, 200);
+  // Admin balance adjustment
+  assert.strictEqual((await c(`/api/admin/users/1/adjust`, { method: 'POST', body: { coins: 5, reason: 'x' } })).status, 403);
+  const found = (await admin('/api/admin/users?q=ann@')).data;
+  assert.strictEqual(found.length, 1);
+  const before = (await c('/api/me')).data.balance;
+  assert.strictEqual((await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: 25, reason: '' } })).status, 400);
+  const adj = await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: 25, reason: 'Test gift' } });
+  assert.strictEqual(adj.data.balance, before + 2500);
+  await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: -25, reason: 'Undo' } });
+  assert.strictEqual((await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: -1e6, reason: 'too much' } })).status, 400);
   const q = (await admin('/api/admin/kyc')).data;
   assert.strictEqual(q.length, 1);
   const doc = await admin(`/api/admin/kyc/documents/${q[0].documents[0].id}`);
@@ -114,4 +159,75 @@ test('full player journey', async () => {
   const rows = db.prepare("SELECT type FROM transactions WHERE user_id = ? ORDER BY id DESC LIMIT 1").get(me.id);
   assert.strictEqual(rows.type, 'withdrawal_refund');
   assert.ok(after > 0);
+});
+
+test('dice and plinko', async () => {
+  const c = client();
+  await c('/api/signup', { method: 'POST', body: { ...person('dice@x.dk'), welcomeBonus: false } });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 100 } });
+  await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
+  const cfg = (await c('/api/config')).data;
+  assert.strictEqual(cfg.plinko.extreme.multipliers[0], 10000);
+  assert.strictEqual(cfg.plinko.normal[16].hard.length, 17);
+
+  // Dice: bad input rejected, valid bets settle with the right multiplier
+  assert.strictEqual((await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'sideways', target: 50 } })).status, 400);
+  assert.strictEqual((await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'under', target: 99 } })).status, 400); // 99% chance > max
+  const dr = (await c('/api/games/dice', { method: 'POST', body: { amount: 1, direction: 'over', target: 49.99 } })).data;
+  assert.strictEqual(dr.chance, 50); assert.strictEqual(dr.multiplier, 1.88);
+  assert.strictEqual(dr.win, dr.roll > 49.99);
+  assert.strictEqual(dr.payout, dr.win ? 188 : 0);
+
+  // Plinko: every mode settles on a slot from its board
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'insane', rows: 16 } })).status, 400);
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'easy', rows: 10 } })).status, 400);
+  for (const body of [{ risk: 'easy', rows: 8 }, { risk: 'hard', rows: 16 }, { mode: 'extreme' }]) {
+    const p = (await c('/api/games/plinko', { method: 'POST', body: { amount: 1, ...body } })).data;
+    const board = body.mode ? cfg.plinko.extreme.multipliers : cfg.plinko.normal[body.rows][body.risk];
+    assert.strictEqual(p.path.length, board.length - 1);
+    assert.strictEqual(p.multiplier, board[p.slot]);
+    assert.strictEqual(p.payout, Math.floor(100 * p.multiplier));
+  }
+
+  const me = (await c('/api/me')).data;
+  assert.strictEqual(db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s, me.balance);
+  const bets = (await c('/api/bets')).data;
+  assert.deepStrictEqual(bets.map((b) => b.game).sort(), ['dice', 'plinko', 'plinko', 'plinko']);
+});
+
+test('blackjack splits and side bets keep the ledger straight', async () => {
+  const c = client();
+  await c('/api/signup', { method: 'POST', body: person('split@x.dk') });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 200 } });
+  await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
+  const rules = (await c('/api/games/blackjack/rules')).data;
+  assert.strictEqual(rules.sideBets.perfectPairs.perfect, 25);
+  assert.strictEqual(rules.sideBets.twentyOnePlus3.suitedTrips, 100);
+
+  assert.strictEqual((await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1, perfectPairs: 0.01 } })).status, 400);
+  let splits = 0, sideBets = 0;
+  for (let i = 0; i < 300 && splits < 2; i++) {
+    let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 0.1, perfectPairs: 0.1, twentyOnePlus3: 0.1 } })).data;
+    assert.ok(bj.side.perfectPairs && bj.side.twentyOnePlus3, JSON.stringify(bj));
+    sideBets++;
+    if (bj.canSplit) {
+      bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: 'split' } })).data;
+      assert.strictEqual(bj.hands.length, 2);
+      assert.strictEqual(bj.amount, 40);
+      assert.strictEqual((await c('/api/games/blackjack/action', { method: 'POST', body: { action: 'split' } })).status, bj.status === 'active' ? 400 : 404);
+      splits++;
+    }
+    while (bj.status === 'active') bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: bj.canDouble ? 'double' : 'stand' } })).data;
+    assert.ok(bj.outcome);
+    const handsPay = bj.hands.reduce((s, h) => s + h.payout, 0);
+    const sidePay = (bj.side.perfectPairs?.payout || 0) + (bj.side.twentyOnePlus3?.payout || 0);
+    assert.strictEqual(bj.payout, handsPay + sidePay);
+  }
+  assert.ok(splits > 0, 'expected at least one pair in 300 hands');
+  const me = (await c('/api/me')).data;
+  assert.strictEqual(db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s, me.balance);
+  const bets = db.prepare("SELECT SUM(amount) AS a, SUM(payout) AS p FROM bets WHERE user_id = ? AND game = 'blackjack'").get(me.id);
+  const tx = db.prepare("SELECT SUM(CASE WHEN type = 'bet' THEN -amount ELSE 0 END) AS a, SUM(CASE WHEN type = 'win' THEN amount ELSE 0 END) AS p FROM transactions WHERE user_id = ?").get(me.id);
+  assert.deepStrictEqual([bets.a, bets.p], [tx.a, tx.p]);
+  assert.ok(sideBets > 0);
 });

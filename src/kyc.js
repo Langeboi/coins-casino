@@ -6,6 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const config = require('./config');
 const { AppError } = require('./errors');
+const { dataKey } = require('./secrets');
 
 const DOC_TYPES = {
   id_document: 'Passport, national ID or driving licence (front)',
@@ -15,12 +16,8 @@ const DOC_TYPES = {
   other: 'Other (source of funds etc.)',
 };
 
-function encryptionKey() {
-  const hex = config.kyc.encryptionKey;
-  if (/^[0-9a-f]{64}$/i.test(hex)) return Buffer.from(hex, 'hex');
-  if (config.MODE === 'live') throw new Error('KYC_ENCRYPTION_KEY must be 64 hex chars in live mode');
-  return crypto.createHash('sha256').update('dev-only-kyc-key').digest();
-}
+const encryptionKey = dataKey;
+const LOCKED = ['pending', 'approved', 'rejected']; // rejected is final
 
 // Detect the real file type from its first bytes; the browser-supplied type is not trusted.
 function sniff(buf) {
@@ -36,7 +33,7 @@ function createKyc(db) {
 
   function upload(user, docType, file) {
     if (!DOC_TYPES[docType]) throw new AppError('Unknown document type');
-    if (['pending', 'approved'].includes(user.kyc_status)) throw new AppError('Your documents are already submitted');
+    if (LOCKED.includes(user.kyc_status)) throw new AppError(user.kyc_status === 'rejected' ? 'Verification was rejected. Contact support.' : 'Your documents are already submitted');
     if (!file || !file.buffer?.length) throw new AppError('Choose a file');
     if (file.buffer.length > config.kyc.maxFileBytes) throw new AppError('File is too large (max 10 MB)');
     const mime = sniff(file.buffer);
@@ -55,7 +52,7 @@ function createKyc(db) {
   }
 
   function removeDocument(user, docId) {
-    if (['pending', 'approved'].includes(user.kyc_status)) throw new AppError('Submitted documents cannot be removed');
+    if (LOCKED.includes(user.kyc_status)) throw new AppError('Submitted documents cannot be removed');
     const d = db.prepare('SELECT * FROM kyc_documents WHERE id = ? AND user_id = ?').get(docId, user.id);
     if (!d) throw new AppError('Not found', 404);
     fs.rmSync(path.join(dir, d.storage_key), { force: true });
@@ -63,7 +60,7 @@ function createKyc(db) {
   }
 
   function submit(user) {
-    if (['pending', 'approved'].includes(user.kyc_status)) throw new AppError('Already submitted');
+    if (LOCKED.includes(user.kyc_status)) throw new AppError(user.kyc_status === 'rejected' ? 'Verification was rejected. Contact support.' : 'Already submitted');
     const have = new Set(db.prepare('SELECT doc_type FROM kyc_documents WHERE user_id = ?').all(user.id).map((r) => r.doc_type));
     const missing = config.kyc.required.filter((t) => !have.has(t));
     if (missing.length) throw new AppError(`Still missing: ${missing.map((t) => DOC_TYPES[t]).join('; ')}`);
@@ -96,8 +93,12 @@ function createKyc(db) {
   function review(adminId, userId, decision, note) {
     if (!['approved', 'retry', 'rejected'].includes(decision)) throw new AppError('Bad decision');
     if ((decision !== 'approved') && !note) throw new AppError('Add a note telling the user why');
-    const u = db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
+    if (adminId === userId) throw new AppError('You cannot review your own verification', 403);
+    const u = db.prepare('SELECT id, kyc_status FROM users WHERE id = ?').get(userId);
     if (!u) throw new AppError('User not found', 404);
+    // Approve / ask for more only for a submitted case. Rejecting is allowed any time (e.g. fraud found later).
+    if (decision !== 'rejected' && u.kyc_status !== 'pending') throw new AppError('This user has not submitted documents for review', 409);
+    note = note == null ? null : String(note).slice(0, 1000);
     db.prepare('UPDATE users SET kyc_status = ?, kyc_note = ? WHERE id = ?').run(decision, note || null, userId);
     db.prepare('INSERT INTO kyc_reviews (user_id, admin_id, decision, note) VALUES (?, ?, ?, ?)').run(userId, adminId, decision, note || null);
     return { status: decision };

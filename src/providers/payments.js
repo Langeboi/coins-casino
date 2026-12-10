@@ -66,7 +66,11 @@ class NowPaymentsProvider {
   parseDepositWebhook(rawBody, headers) {
     const b = this.verifyIpn(rawBody, headers);
     const paidRatio = Number(b.pay_amount) > 0 ? Math.min(1, Number(b.actually_paid) / Number(b.pay_amount)) : 0;
-    return { providerId: String(b.payment_id), orderId: String(b.order_id), status: b.payment_status, usdPaid: Number(b.price_amount) * paidRatio };
+    const cur = byProvider(b.pay_currency);
+    return {
+      providerId: String(b.payment_id), orderId: String(b.order_id), status: b.payment_status, usdPaid: Number(b.price_amount) * paidRatio,
+      priceCoins: Math.round(Number(b.price_amount) * 100), currency: cur ? cur.code : undefined,
+    };
   }
 
   async estimateCrypto(code, usd) {
@@ -84,12 +88,22 @@ class NowPaymentsProvider {
 
   async sendPayout({ withdrawalId, code, address, amount, callbackUrl }) {
     const c = byCode(code);
-    const token = await this.jwt();
+    // Errors tagged notSent mean the provider definitely did not create a payout, so a refund is safe.
+    // Anything else (timeouts, 5xx, a failure after creation) leaves the withdrawal for an admin to check.
+    const notSent = (e) => Object.assign(e, { notSent: true });
+    let token;
+    try { token = await this.jwt(); } catch (e) { throw notSent(e); }
     const headers = { authorization: `Bearer ${token}` };
-    const r = await this.api('/v1/payout', {
-      method: 'POST', headers,
-      body: { ipn_callback_url: callbackUrl, withdrawals: [{ address, currency: c.provider, amount: Number(amount), ipn_callback_url: callbackUrl, unique_external_id: `wd-${withdrawalId}` }] },
-    });
+    let r;
+    try {
+      r = await this.api('/v1/payout', {
+        method: 'POST', headers,
+        body: { ipn_callback_url: callbackUrl, withdrawals: [{ address, currency: c.provider, amount: Number(amount), ipn_callback_url: callbackUrl, unique_external_id: `wd-${withdrawalId}` }] },
+      });
+    } catch (e) {
+      if (e.status >= 400 && e.status < 500) throw notSent(e);
+      throw e;
+    }
     // With payout 2FA on, the batch must be verified with a TOTP code.
     if (this.cfg.totpSecret) {
       await this.api(`/v1/payout/${r.id}/verify`, { method: 'POST', headers, body: { verification_code: totp(this.cfg.totpSecret) } });
@@ -130,7 +144,7 @@ class MockPaymentProvider {
   }
   parseDepositWebhook(rawBody, headers) {
     const b = this.verify(rawBody, headers);
-    return { providerId: b.payment_id, orderId: b.order_id, status: b.payment_status, usdPaid: Number(b.price_amount) };
+    return { providerId: b.payment_id, orderId: b.order_id, status: b.payment_status, usdPaid: Number(b.price_amount), priceCoins: Math.round(Number(b.price_amount) * 100) };
   }
   async estimateCrypto(code, usd) { return (usd / MOCK_PRICES[code]).toFixed(8); }
   async sendPayout({ withdrawalId }) { return { ref: `mock-payout-${withdrawalId}`, status: 'sent' }; }
