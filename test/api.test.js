@@ -74,6 +74,11 @@ test('full player journey', async () => {
   assert.strictEqual(sum, me.balance);
   assert.strictEqual(me.bonus.wagered, 400);
 
+  // Baccarat with side bets
+  const bs = await c('/api/games/baccarat', { method: 'POST', body: { bets: { player: 1, playerPair: 0.5, perfectPair: 0.5 } } });
+  assert.strictEqual(bs.data.stake, 200);
+  assert.strictEqual(bs.data.payout, Object.values(bs.data.bets).reduce((s, b) => s + b.payout, 0));
+
   // Withdrawal blocked until KYC
   const addr = 'bc1qexampleaddress0000000000000000000';
   assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 20, address: addr } })).status, 403);
