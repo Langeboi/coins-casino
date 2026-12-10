@@ -37,7 +37,10 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   Coins supported: BTC, ETH, USDT (TRC-20 and ERC-20), USDC, LTC, SOL, TRX, DOGE. Add more in `CURRENCIES`.
 - **Withdrawals**: need approved KYC and no active bonus. The balance is debited immediately. Up to `WITHDRAWAL_AUTO_APPROVE_MAX` it is sent automatically through the NOWPayments payout API (JWT + automatic 2FA code); above that it waits in the Admin page for you to send or reject (rejected or failed payouts are refunded).
 - **KYC** (`src/kyc.js`): manual. Users upload ID (front/back), proof of address and a selfie (JPG/PNG/PDF, type checked from the file bytes, 10 MB max), then submit. Files are encrypted with AES-256-GCM, stored outside the web root under random names, and only admins can open them. In the Admin page you approve, ask for more (user can re-upload) or reject, with a note the user sees. A vendor (Sumsub, Onfido, Veriff…) can replace this later by setting `users.kyc_status` from its webhook.
-- **Welcome bonus** (`src/bonus.js`): opt-in at signup. 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited.
+- **Profile page** (`public/account.js`, `src/profile.js`): tabs for Overview & stats (wagered, net profit, win rate, biggest win, best multiplier, per-game breakdown, recent bets), Account (preset or uploaded avatar, phone, password change that signs out other devices, log out other devices), Verification (KYC), Responsible gambling and Provably fair.
+- **Responsible gambling** (`src/limits.js`): daily / weekly / monthly deposit limits on a rolling window (lowering applies at once, raising or removing waits `responsibleGambling.limitIncreaseDelayHours`), take a break (24h / 7d / 30d) and self-exclusion (6 months / 1 year / 5 years). Breaks and exclusions block bets and deposits but not withdrawals, and can't be shortened.
+- **Bonuses page** (`#/bonuses`): active bonus progress and forfeit, the welcome offer with a calculator, how wagering works, the full rules, opt in/out before the first deposit, and bonus history.
+- **Welcome bonus** (`src/bonus.js`): opt-in at signup (can be changed on the Bonuses page until the first deposit). 100% of the first deposit up to 100 Coins, 30x wagering on the bonus amount, 10 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited.
 
 ## Accounts you need before going live
 
@@ -58,6 +61,6 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 ## Next steps worth doing
 
 - Shared live rounds for Roulette and Crash over WebSockets (right now each spin/round is per player).
-- Responsible gambling tools and country geo-blocking.
+- Country geo-blocking.
 - PostgreSQL instead of SQLite once there's real traffic; email verification; 2FA for players; login rate limiting.
 - Blackjack split and insurance.

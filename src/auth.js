@@ -73,8 +73,9 @@ function publicUser(u) {
   return {
     id: u.id, email: u.email, firstName: u.first_name, lastName: u.last_name, dateOfBirth: u.date_of_birth,
     address: { line1: u.address_line1, city: u.city, postalCode: u.postal_code, country: u.country },
+    phone: u.phone || null, memberSince: u.created_at,
     balance: u.balance, kycStatus: u.kyc_status, isAdmin: !!u.is_admin,
   };
 }
 
-module.exports = { signup, login, createSession, userFromToken, publicUser, ageOn, SESSION_MS };
+module.exports = { hashPassword, verifyPassword, signup, login, createSession, userFromToken, publicUser, ageOn, SESSION_MS };

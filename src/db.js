@@ -114,6 +114,32 @@ CREATE TABLE IF NOT EXISTS kyc_reviews (
   note TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- Profile extras kept out of users so existing databases need no migration.
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  avatar_preset TEXT,
+  avatar_mime TEXT,
+  avatar_data BLOB,
+  avatar_updated_at INTEGER NOT NULL DEFAULT 0
+);
+-- Responsible gambling. Lowering a limit applies at once; raising or removing one waits a cooling-off period.
+CREATE TABLE IF NOT EXISTS deposit_limits (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  period TEXT NOT NULL, -- day | week | month
+  amount INTEGER, -- cents; NULL = no limit
+  pending_amount INTEGER,
+  has_pending INTEGER NOT NULL DEFAULT 0,
+  pending_from INTEGER, -- ms epoch when the pending change takes effect
+  PRIMARY KEY (user_id, period)
+);
+CREATE TABLE IF NOT EXISTS exclusions (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL, -- break | self_exclusion
+  until INTEGER NOT NULL, -- ms epoch
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS exclusions_user ON exclusions(user_id, until);
 `;
 
 function openDb(path) {

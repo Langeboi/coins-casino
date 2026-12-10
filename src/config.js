@@ -51,6 +51,15 @@ module.exports = {
     maxBetWhileActive: 10_00, // 10 Coins
   },
 
+  responsibleGambling: {
+    // Raising or removing a deposit limit only takes effect after this delay (lowering is immediate).
+    limitIncreaseDelayHours: 24,
+    // "Take a break" and self-exclusion lengths a player can choose. Neither can be undone early.
+    breaks: { '24h': 24, '7d': 7 * 24, '30d': 30 * 24 },
+    selfExclusions: { '6m': 183 * 24, '1y': 365 * 24, '5y': 5 * 365 * 24 },
+  },
+  avatar: { maxBytes: 256 * 1024 },
+
   deposits: { minCoins: 10_00, maxCoins: 50_000_00 },
   withdrawals: {
     minCoins: 20_00,
