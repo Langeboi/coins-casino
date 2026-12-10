@@ -97,6 +97,51 @@ module.exports = {
     extreme: { rows: 16, table: [10000, 400, 40, 6, 1.6, 0.4, 0.2, 0, 0] },
   },
 
+  // In-house slots. Every pay is a multiple of the total bet unless noted. Symbol weights are per cell.
+  // Tuned to ~94% RTP by simulation: npm run slots-rtp (prints every mode; test/slots.test.js checks them).
+  slots: {
+    // Bet sizes offered by the selector (Coins). Any amount between MIN_BET and MAX_BET is accepted by the API.
+    betSizes: [0.1, 0.2, 0.4, 0.5, 1, 2, 4, 5, 10, 20, 50, 100],
+    jamboree: {
+      maxWin: 2500, // win cap per paid spin, free spins included (x bet)
+      // Line pays for 3 / 4 / 5 in a row, as multiples of the line bet (total bet / 20).
+      pays: {
+        king: [40, 150, 750], squid: [25, 100, 400], blob: [15, 60, 250],
+        heart: [10, 30, 100], star: [8, 25, 80], cube: [6, 20, 60], drop: [5, 15, 50],
+      },
+      scatterPays: { 3: 2, 4: 10, 5: 50 },
+      freeSpins: { 3: 10, 4: 12, 5: 15 },
+      retrigger: 5, // 3+ scatters in free spins
+      maxFreeSpins: 60,
+      reels: {
+        base: [0, 1, 2, 3, 4].map((r) => ({ drop: 30, cube: 28, star: 26, heart: 24, blob: 14, squid: 10, king: 7, wild: r >= 1 && r <= 3 ? 9 : 0, scatter: 3.5 })),
+        free: [0, 1, 2, 3, 4].map((r) => ({ drop: 30, cube: 28, star: 26, heart: 24, blob: 14, squid: 10, king: 7, wild: r >= 1 && r <= 3 ? 10.4 : 0, scatter: 2 })),
+      },
+    },
+    cascade: {
+      maxWin: 5000,
+      tiers: [8, 10, 12, 15], // minimum count for each pay column below
+      pays: {
+        nova: [12, 30, 60, 150], ufo: [5, 12, 30, 75], rocket: [3, 6, 15, 45], planet: [2, 4, 12, 30],
+        ruby: [1.2, 2.2, 7.5, 18], amethyst: [1, 1.8, 6, 15], topaz: [0.6, 1.2, 4, 9], emerald: [0.5, 1, 3, 7.5], sapphire: [0.3, 0.75, 2.2, 6],
+      },
+      symbols: {
+        base: { sapphire: 160, emerald: 150, topaz: 140, amethyst: 120, ruby: 110, planet: 90, rocket: 80, ufo: 70, nova: 55, scatter: 17.9, orb: 7 },
+        ante: { sapphire: 160, emerald: 150, topaz: 140, amethyst: 120, ruby: 110, planet: 90, rocket: 80, ufo: 70, nova: 55, scatter: 21.8, orb: 7 },
+        free: { sapphire: 160, emerald: 150, topaz: 140, amethyst: 120, ruby: 110, planet: 90, rocket: 80, ufo: 70, nova: 55, scatter: 10, orb: 53 },
+      },
+      // Orb multiplier values and their weights.
+      orbs: { 2: 400, 3: 300, 4: 240, 5: 200, 6: 160, 8: 120, 10: 100, 12: 70, 15: 60, 20: 40, 25: 30, 50: 12, 100: 6, 250: 2, 500: 1 },
+      scatterPays: { 4: 3, 5: 5, 6: 100 },
+      trigger: 4, // scatters for free spins
+      freeSpins: 15,
+      retrigger: { scatters: 3, spins: 5 },
+      maxFreeSpins: 100,
+      anteCost: 1.25, // "Bonus chance" bet: 1.25x stake, more scatters
+      buyPrice: 100, // bonus buy: x bet, starts the free spins directly
+    },
+  },
+
   welcomeBonus: {
     matchPercent: 100, // 100% match of first deposit
     maxBonus: 100_00, // up to 100 Coins
@@ -105,7 +150,7 @@ module.exports = {
     maxBetWhileActive: 10_00, // 10 Coins
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
+    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1, jamboree: 1, cascade: 1 },
   },
 
   responsibleGambling: {

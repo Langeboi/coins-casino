@@ -1,7 +1,7 @@
 // Coins Casino: profile page (overview, account, verification, responsible gambling, fairness) and bonuses page.
 // Loaded before app.js; uses its helpers ($, esc, api, coins, toast, guard, state, refreshMe...) at call time.
 
-const GAME_NAMES = { roulette: 'Roulette', crash: 'Crash', blackjack: 'Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice' };
+const GAME_NAMES = { roulette: 'Roulette', crash: 'Crash', blackjack: 'Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice', jamboree: 'Jelly Jamboree', cascade: 'Cosmic Cascade' };
 const gameName = (g) => GAME_NAMES[g] || (g ? g[0].toUpperCase() + g.slice(1) : '');
 const fmtDate = (s) => (s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const fmtDay = (s) => (s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');

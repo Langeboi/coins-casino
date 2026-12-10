@@ -1,6 +1,6 @@
 # Coins Casino
 
-A crypto casino where every balance is shown in **Coins** (1 Coin ≈ 1 USD). Games: Roulette (red / black / green), Crash, Plinko, Dice, Blackjack vs dealer, Baccarat. All results are provably fair.
+A crypto casino where every balance is shown in **Coins** (1 Coin ≈ 1 USD). Games: Roulette (red / black / green), two in-house slots (Jelly Jamboree, Cosmic Cascade), Crash, Plinko, Dice, Blackjack vs dealer, Baccarat. All results are provably fair.
 
 ## Run it
 
@@ -35,6 +35,9 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
     One shared wheel for everyone: 20s betting window, then the spin. Players can stack bets on several colors per round, and everyone's bets show under each color by first name and last initial. Each round has its own server seed (hash shown while betting, seed revealed after); result is HMAC-SHA256(serverSeed, `roulette:<roundId>:0`).
     Green jackpot: green 3 rounds in a row pays the pool to that round's green bets, split by stake. The pool starts at 100 Coins and grows by 0.5% of every roulette bet plus 0.05 Coins per round (all in `roulette.jackpot`). While a welcome bonus is active, red and black in the same round is blocked and the max bet applies to the whole round.
     The round loop runs inside the Node process, so run a single instance (no pm2 cluster mode).
+  - Slots (`src/games/slots/`, `public/slots*.js`, `public/slot-*.js`): two original in-house slots sharing one set of controls (bet size selector, Normal / Fast / Turbo speed, spin button or space bar; click spin mid-animation to skip ahead), big / mega / epic win counters, and a paytable. The whole spin, free spins included, is settled server-side in one request from the provably fair float stream; the client only animates it. Bet history keeps a summary; `slots.replay()` recomputes any spin from a revealed seed. Every mode is tuned to 94% RTP (`npm run slots-rtp`), wins are capped per paid spin.
+    - **Jelly Jamboree**: 5x3, 20 fixed lines, wild on reels 2-4. 3/4/5 scatters pay 2x/10x/50x and give 10/12/15 *Sticky Jam* free spins (every wild that lands stays until the end; 3+ scatters add 5). Max win 2,500x. Free spins about 1 in 205 spins.
+    - **Cosmic Cascade**: 6x5 pays anywhere (8+ of a symbol), tumbles until nothing wins, star orbs 2x-500x multiply the spin's win. 4+ black holes give 15 free spins with a running multiplier (3+ add 5). *Bonus chance* bet (1.25x stake, about 2x the free-spins chance) and *bonus buy* (100x, not available while a bonus is active). Max win 5,000x. Free spins about 1 in 360 spins (1 in 180 with bonus chance).
   - Crash: 6% house edge. Live rounds timed by the server (multiplier = e^(0.00007 x ms), 2x at ~10 s): cash out live with the button, or set an auto cash-out. The crash point never leaves the server while the round runs; the client long-polls `/api/games/crash/:id/wait`, which answers the moment it crashes. Rounds left running are settled by a 1-second sweep. Autobet (count, on win / on loss reset or increase %, stop on profit / loss) runs in the browser.
   - Plinko: 8, 12 or 16 rows with easy / normal / hard risk, plus an Extreme mode (16 rows, 10,000x on each edge, 1 in 65,536). Every table is ~94% RTP (6% edge); tables live in `src/config.js`.
   - Dice: roll 0.00-99.99, bet over or under a target. Multiplier = 94 / win chance (6% edge), win chance 0.01%-98%.
@@ -45,6 +48,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   | Game | Bet | House edge |
   |---|---|---|
   | Crash, Dice | any | 6.0% |
+  | Slots | every mode (normal, bonus chance, bonus buy) | ~6.0%, simulated: `npm run slots-rtp` |
   | Plinko | every board | 5.8% to 6.2% |
   | Roulette | red / black / green | 6.7% (6.2% after jackpot contribution) |
   | Blackjack | main bet, perfect basic strategy | 0.6% (standard 1:1 / 3:2 payouts kept on purpose) |
