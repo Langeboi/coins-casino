@@ -1,6 +1,7 @@
 const config = require('./config');
 const ledger = require('./ledger');
 const bonus = require('./bonus');
+const limits = require('./limits');
 const { tx } = require('./db');
 const { AppError } = require('./errors');
 const { byCode } = require('./providers/payments');
@@ -18,6 +19,7 @@ function createWallet(db, payments) {
     const coins = coinsOf(body.coins);
     const { minCoins, maxCoins } = config.deposits;
     if (!Number.isFinite(coins) || coins < minCoins || coins > maxCoins) throw new AppError(`Deposit between ${minCoins / 100} and ${maxCoins / 100} Coins`);
+    limits.checkDeposit(db, userId, coins);
     const id = Number(db.prepare('INSERT INTO deposits (user_id, currency, coins_requested) VALUES (?, ?, ?)').run(userId, code, coins).lastInsertRowid);
     try {
       const p = await payments.createDeposit({ orderId: id, coins, code, callbackUrl: `${config.PUBLIC_URL}/api/webhooks/payments/deposit` });

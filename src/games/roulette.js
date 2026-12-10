@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const config = require('../config');
 const ledger = require('../ledger');
 const bonus = require('../bonus');
+const limits = require('../limits');
 const fair = require('../fair');
 const { tx } = require('../db');
 const { AppError } = require('../errors');
@@ -124,6 +125,7 @@ function createRoulette(db, { now = Date.now } = {}) {
     const amount = parseAmount(body.amount);
     return tx(db, () => {
       const r = current();
+      limits.assertNotExcluded(db, userId, 'place bets');
       if (!r || r.status !== 'betting' || now() >= r.betting_ends_at) throw new AppError('Betting is closed, wait for the next round');
       const mine = db.prepare('SELECT color, amount FROM roulette_bets WHERE round_id = ? AND user_id = ?').all(r.id, userId);
       const onColor = mine.find((b) => b.color === color)?.amount || 0;

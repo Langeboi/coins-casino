@@ -2,6 +2,7 @@ const config = require('../config');
 const ledger = require('../ledger');
 const bonus = require('../bonus');
 const fair = require('../fair');
+const limits = require('../limits');
 const { AppError } = require('../errors');
 
 function parseAmount(v) {
@@ -13,6 +14,7 @@ function parseAmount(v) {
 
 // Inside a transaction: takes the stake, counts wagering, reserves a provably fair roll.
 function placeBet(db, userId, game, amount) {
+  limits.assertNotExcluded(db, userId, 'place bets');
   bonus.checkBet(db, userId, amount);
   ledger.post(db, userId, 'bet', -amount, game);
   bonus.onWager(db, userId, amount);

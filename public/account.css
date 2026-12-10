@@ -1,0 +1,47 @@
+/* Profile + Bonuses pages */
+.avatar { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden; flex: none; color: #fff; font-weight: 800; line-height: 1; vertical-align: middle; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-btn { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 1px solid var(--line); border-radius: 999px; font-weight: 700; }
+.profile-btn:hover, .nav-bonus:hover { background: var(--panel2); }
+.nav-bonus { padding: 8px 12px; border-radius: 8px; font-weight: 600; color: var(--muted); }
+.nav-bonus:hover { color: var(--text); }
+.profile-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.profile-balance { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 20px; }
+.profile-balance .muted { font-size: 12px; }
+.subtabs { display: flex; gap: 4px; margin-bottom: 18px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.subtabs a { padding: 10px 14px; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; white-space: nowrap; }
+.subtabs a.active { color: var(--text); border-bottom-color: var(--accent); }
+.subtabs a:hover { color: var(--text); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--panel2); color: var(--muted); }
+.badge.ok { background: #12351f; color: var(--green); } .badge.warn { background: #3a2c00; color: var(--accent); } .badge.bad { background: #3b1416; color: var(--red); }
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.stat-v { font-size: 22px; font-weight: 800; margin: 4px 0 2px; }
+.small { font-size: 12px; }
+.avatar-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.avatar-pick { padding: 3px; border-radius: 50%; background: transparent; border: 2px solid transparent; }
+.avatar-pick.active { border-color: var(--accent); }
+dl.details { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; }
+dl.details dt { color: var(--muted); } dl.details dd { margin: 0; }
+table.limits td { vertical-align: middle; }
+button.link { background: none; padding: 0 0 0 6px; color: var(--accent); font-size: 12px; font-weight: 600; }
+.warn-text { color: var(--accent); margin-top: 4px; }
+.rg-active { border-color: var(--red); }
+.bonus-active { border-color: var(--accent); }
+.offer-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.offer-tag { width: 64px; height: 64px; border-radius: 12px; background: var(--accent); color: #111; font-weight: 900; font-size: 20px; display: flex; align-items: center; justify-content: center; }
+.offer h3 { font-size: 15px; margin: 22px 0 8px; }
+.calc { gap: 24px; align-items: end; } .calc b { font-size: 18px; }
+ol.rules { padding-left: 20px; margin: 0; color: var(--text); } ol.rules li { margin-bottom: 6px; color: #c9ccd6; }
+#ptab .card, .offer, .bonus-history { overflow-x: auto; }
+@media (max-width: 700px) {
+  .topbar { gap: 10px; padding: 0 10px; }
+  .logo { font-size: 16px; letter-spacing: 1px; }
+  .account { gap: 6px; } .account > * { flex: none; }
+  .account button { padding: 8px 10px; }
+  .nav-bonus { padding: 6px; }
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+  .nav-bonus span, .profile-btn > span:not(.avatar) { display: none; }
+  .profile-btn { padding: 2px; }
+  .profile-balance { align-items: flex-start; }
+}

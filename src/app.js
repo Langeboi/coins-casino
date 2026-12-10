@@ -6,6 +6,8 @@ const auth = require('./auth');
 const ledger = require('./ledger');
 const fair = require('./fair');
 const bonus = require('./bonus');
+const profile = require('./profile');
+const limits = require('./limits');
 const { tx } = require('./db');
 const { AppError } = require('./errors');
 const multer = require('multer');
@@ -58,6 +60,7 @@ function createApp({ db, payments }) {
   app.get('/api/config', (req, res) => res.json({
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
     minBet: config.MIN_BET, maxBet: config.MAX_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
+    avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
   }));
 
   app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
@@ -80,7 +83,36 @@ function createApp({ db, payments }) {
   // Public: the shared roulette table (names shown as "Ann T."). Marks your own bets when logged in.
   app.get('/api/games/roulette/state', wrap((req) => rouletteTable.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
   app.use('/api', requireUser);
-  app.get('/api/me', wrap((req) => ({ ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active })));
+  app.get('/api/me', wrap((req) => ({
+    ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active,
+    avatar: profile.avatarInfo(db, req.user.id), exclusion: limits.activeExclusion(db, req.user.id),
+  })));
+
+  // Profile: avatar, stats, account settings
+  const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.avatar.maxBytes, files: 1 } });
+  app.get('/api/profile/stats', wrap((req) => profile.stats(db, req.user.id)));
+  app.post('/api/profile/avatar/preset', wrap((req) => profile.setAvatarPreset(db, req.user.id, req.body?.preset)));
+  app.post('/api/profile/avatar', avatarUpload.single('file'), wrap((req) => profile.uploadAvatar(db, req.user.id, req.file)));
+  app.get('/api/profile/avatar', (req, res, next) => {
+    try {
+      const a = profile.readAvatar(db, req.user.id);
+      res.set({ 'Content-Type': a.mime, 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "default-src 'none'" });
+      res.send(a.data);
+    } catch (e) { next(e); }
+  });
+  app.get('/api/profile/security', wrap((req) => ({ activeSessions: profile.sessionCount(db, req.user.id) })));
+  app.post('/api/profile/password', wrap((req) => profile.changePassword(db, auth, req.user.id, req.cookies.sid, req.body || {})));
+  app.post('/api/profile/logout-others', wrap((req) => profile.logoutOthers(db, req.user.id, req.cookies.sid)));
+  app.post('/api/profile/details', wrap((req) => profile.updateDetails(db, req.user.id, req.body || {})));
+
+  // Responsible gambling
+  app.get('/api/limits', wrap((req) => limits.status(db, req.user.id)));
+  app.post('/api/limits/deposit', wrap((req) => tx(db, () => limits.setDepositLimit(db, req.user.id, req.body?.period, req.body?.limit))));
+  app.post('/api/limits/deposit/cancel', wrap((req) => limits.cancelPending(db, req.user.id, req.body?.period)));
+  app.post('/api/limits/exclusion', wrap((req) => {
+    if (req.body?.confirm !== true) throw new AppError('Please confirm');
+    return tx(db, () => limits.startExclusion(db, req.user.id, req.body?.kind, req.body?.length));
+  }));
 
   // Provably fair
   app.get('/api/fair', wrap((req) => fair.publicSeed(db, req.user.id)));
@@ -134,6 +166,7 @@ function createApp({ db, payments }) {
   // Bonus
   app.get('/api/bonus', wrap((req) => bonus.status(db, req.user.id)));
   app.post('/api/bonus/forfeit', wrap((req) => tx(db, () => bonus.forfeit(db, req.user.id))));
+  app.post('/api/bonus/welcome', wrap((req) => bonus.setWelcomeOptIn(db, req.user.id, !!req.body?.optIn)));
 
   // KYC (manual document review)
   app.get('/api/kyc', wrap((req) => kyc.status(req.user)));
@@ -176,7 +209,10 @@ function createApp({ db, payments }) {
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
-    if (err instanceof multer.MulterError) err = new AppError(err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 10 MB)' : 'Upload failed');
+    if (err instanceof multer.MulterError) {
+      const max = req.path === '/api/profile/avatar' ? `${config.avatar.maxBytes / 1024} KB` : '10 MB';
+      err = new AppError(err.code === 'LIMIT_FILE_SIZE' ? `File is too large (max ${max})` : 'Upload failed');
+    }
     if (!(err instanceof AppError)) console.error(err);
     res.status(err.status || 500).json({ error: err instanceof AppError ? err.message : 'Something went wrong' });
   });

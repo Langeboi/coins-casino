@@ -34,13 +34,14 @@ function setBalance(cents) { if (state.me) { state.me.balance = cents; renderAcc
 function renderAccount() {
   const el = $('#account');
   if (!state.me) {
-    el.innerHTML = `<a href="#/login" class="btn-ghost" style="padding:8px 14px;border-radius:8px">Log in</a><a href="#/signup"><button class="btn-primary">Sign up</button></a>`;
+    el.innerHTML = `<a href="#/bonuses" class="nav-bonus" title="Bonuses">🎁<span> Bonuses</span></a><a href="#/login" class="btn-ghost" style="padding:8px 14px;border-radius:8px">Log in</a><a href="#/signup"><button class="btn-primary">Sign up</button></a>`;
     return;
   }
   el.innerHTML = `
     <span class="balance"><span class="c">◎</span> ${coins(state.me.balance)}</span>
     <a href="#/wallet"><button class="btn-primary">Wallet</button></a>
-    <a href="#/profile"><button class="btn-ghost">${esc(state.me.firstName)}</button></a>
+    <a href="#/bonuses" class="nav-bonus" title="Bonuses">🎁<span> Bonuses</span></a>
+    <a href="#/profile" class="profile-btn">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span></a>
     ${state.me.isAdmin ? '<a href="#/admin"><button class="btn-ghost">Admin</button></a>' : ''}`;
 }
 
@@ -697,8 +698,8 @@ async function viewWallet(v) {
           <div id="dout"></div>
         </div></div>
       <div class="card"><h2>Withdraw</h2>
-        ${kycOk ? '' : '<p class="muted">Verify your identity on your <a href="#/profile" style="color:var(--accent)">profile</a> before withdrawing.</p>'}
-        ${b.active ? '<p class="muted">You have an active bonus. Finish wagering or forfeit it on your profile to withdraw.</p>' : ''}
+        ${kycOk ? '' : '<p class="muted">Verify your identity on your <a href="#/profile/verification" style="color:var(--accent)">profile</a> before withdrawing.</p>'}
+        ${b.active ? '<p class="muted">You have an active bonus. Finish wagering or forfeit it on the <a href="#/bonuses" style="color:var(--accent)">Bonuses page</a> to withdraw.</p>' : ''}
         <div style="display:grid;gap:10px">
           <label>Currency<select id="wcur">${cur}</select></label>
           <label>Coins<input id="wcoins" type="number" min="${state.cfg.withdrawals.minCoins / 100}" step="0.01"></label>
@@ -740,62 +741,7 @@ function table(rows, cols, heads) {
   return `<table class="list"><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${cols.map((c) => `<td>${fmt(c, r[c])}</td>`).join('')}</tr>`).join('')}</table>`;
 }
 
-// ------------------------------------------------------------------ Profile (KYC, bonus, fairness)
-async function viewProfile(v) {
-  if (needLogin()) return;
-  const [k, b, f] = await Promise.all([api('/api/kyc'), api('/api/bonus'), api('/api/fair')]);
-  const m = state.me;
-  const kycText = { none: 'Not started', pending: 'Submitted, waiting for review', approved: 'Verified ✓', retry: 'More information needed', rejected: 'Rejected' }[k.status];
-  const canEdit = ['none', 'retry'].includes(k.status);
-  const docRows = k.documents.map((d) => `<tr><td>${esc(k.docTypes[d.doc_type])}</td><td>${esc(d.original_name)}</td><td>${(d.size / 1024).toFixed(0)} KB</td><td>${canEdit ? `<button class="btn-ghost" data-del="${d.id}">Remove</button>` : ''}</td></tr>`).join('');
-  const bonusHtml = b.active
-    ? `<p>Bonus: <b>${coins(b.active.amount)}</b> Coins. Wagered ${coins(b.active.wagered)} of ${coins(b.active.wagerRequired)}.</p>
-       <div class="progress"><div style="width:${(100 * b.active.wagered) / b.active.wagerRequired}%"></div></div>
-       <p class="muted">Max bet ${coins(b.offer.maxBetWhileActive)} Coins while the bonus is active. Withdrawals unlock when wagering is complete.</p>
-       <button class="btn-ghost" id="forfeit">Forfeit bonus</button>`
-    : `<p class="muted">No active bonus. Welcome offer: ${b.offer.matchPercent}% of your first deposit up to ${coins(b.offer.maxBonus)} Coins, ${b.offer.wagerMultiplier}x wagering.</p>`;
-  v.innerHTML = `
-    <div class="card"><h1>${esc(m.firstName)} ${esc(m.lastName)}</h1>
-      <p class="muted">${esc(m.email)} · born ${esc(m.dateOfBirth)} · ${esc(m.address.line1)}, ${esc(m.address.postalCode)} ${esc(m.address.city)}, ${esc(m.address.country)}</p>
-      <button class="btn-ghost" id="logout">Log out</button></div>
-    <div class="card"><h2>Identity verification (KYC): ${kycText}</h2>
-      ${k.note ? `<p class="lose">Note from our team: ${esc(k.note)}</p>` : ''}
-      <p class="muted">Needed before withdrawals. Required: ${k.required.map((t) => esc(k.docTypes[t])).join('; ')}. JPG, PNG or PDF up to 10 MB.</p>
-      ${docRows ? `<table class="list">${docRows}</table>` : ''}
-      ${canEdit ? `<div class="row" style="margin-top:12px">
-        <label>Document<select id="kt">${Object.entries(k.docTypes).map(([key, label]) => `<option value="${key}">${esc(label)}</option>`).join('')}</select></label>
-        <label>File<input id="kf" type="file" accept="image/jpeg,image/png,application/pdf"></label>
-        <button id="kup">Upload</button>
-        <button class="btn-primary" id="ksub">Submit for review</button></div>` : ''}
-    </div>
-    <div class="card"><h2>Bonus</h2>${bonusHtml}</div>
-    <div class="card"><h2>Provably fair</h2>
-      <p class="muted">Every result is HMAC-SHA256(serverSeed, "clientSeed:nonce:round"). You see the hash of the server seed before you bet; rotating reveals it so you can check every past bet.</p>
-      <p>Server seed hash: <span class="mono">${esc(f.serverSeedHash)}</span></p>
-      <p>Client seed: <span class="mono">${esc(f.clientSeed)}</span> · Next nonce: ${f.nonce}</p>
-      <div class="row"><label>New client seed<input id="cs" placeholder="optional"></label><button id="rot">Rotate seeds</button></div>
-      <div id="revealed"></div></div>`;
-
-  $('#logout').addEventListener('click', guard(async () => { await api('/api/logout', { method: 'POST' }); state.me = null; renderAccount(); location.hash = '#/roulette'; }));
-  v.querySelectorAll('[data-del]').forEach((btn) => btn.addEventListener('click', guard(async () => { await api(`/api/kyc/documents/${btn.dataset.del}`, { method: 'DELETE' }); viewProfile(v); })));
-  if (canEdit) {
-    $('#kup').addEventListener('click', guard(async () => {
-      const file = $('#kf').files[0];
-      if (!file) throw new Error('Choose a file');
-      const form = new FormData(); form.append('docType', $('#kt').value); form.append('file', file);
-      await api('/api/kyc/documents', { method: 'POST', form }); toast('Uploaded'); viewProfile(v);
-    }));
-    $('#ksub').addEventListener('click', guard(async () => { await api('/api/kyc/submit', { method: 'POST' }); toast('Submitted for review'); await refreshMe(); viewProfile(v); }));
-  }
-  const ff = $('#forfeit');
-  if (ff) ff.addEventListener('click', guard(async () => { await api('/api/bonus/forfeit', { method: 'POST' }); await refreshMe(); viewProfile(v); }));
-  $('#rot').addEventListener('click', guard(async () => {
-    const cs = $('#cs').value.trim();
-    const r = await api('/api/fair/rotate', { method: 'POST', body: cs ? { clientSeed: cs } : {} });
-    await viewProfile(v);
-    $('#revealed').innerHTML = `<p>Previous server seed: <span class="mono">${esc(r.revealed.serverSeed)}</span><br>Client seed: <span class="mono">${esc(r.revealed.clientSeed)}</span> · nonces 0-${r.revealed.lastNonce}</p>`;
-  }));
-}
+// Profile and Bonuses pages live in account.js.
 
 // ------------------------------------------------------------------ Admin
 async function viewAdmin(v) {
@@ -839,12 +785,13 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, admin: viewAdmin };
+const routes = { roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin };
 async function route() {
-  const name = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'roulette';
+  // #/name or #/name/sub (e.g. #/profile/limits)
+  const [name = 'roulette', sub] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'roulette').split('/');
   const fn = routes[name] || viewRoulette;
   document.querySelectorAll('.games-nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#/' + name));
-  try { await fn($('#view')); } catch (e) { toast(e.message, true); }
+  try { await fn($('#view'), sub); } catch (e) { toast(e.message, true); }
 }
 
 (async function init() {

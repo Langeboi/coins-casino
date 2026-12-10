@@ -42,14 +42,31 @@ function forfeit(db, userId) {
   return { removed: take };
 }
 
+// Where the user stands with the welcome offer: claimed | eligible | opted_out | expired (already deposited without it).
+function welcomeState(db, userId) {
+  if (db.prepare("SELECT 1 FROM bonuses WHERE user_id = ? AND kind = 'welcome'").get(userId)) return 'claimed';
+  const deposited = db.prepare("SELECT 1 FROM deposits WHERE user_id = ? AND status = 'credited'").get(userId);
+  if (deposited) return 'expired';
+  return db.prepare('SELECT wants_welcome_bonus FROM users WHERE id = ?').get(userId).wants_welcome_bonus ? 'eligible' : 'opted_out';
+}
+
+// Opt in or out of the welcome bonus. Only possible before the first deposit is credited.
+function setWelcomeOptIn(db, userId, optIn) {
+  const s = welcomeState(db, userId);
+  if (s === 'claimed' || s === 'expired') throw new AppError('The welcome bonus only applies to your first deposit, which is already made');
+  db.prepare('UPDATE users SET wants_welcome_bonus = ? WHERE id = ?').run(optIn ? 1 : 0, userId);
+  return { welcome: welcomeState(db, userId) };
+}
+
 function status(db, userId) {
   const b = active(db, userId);
   const c = config.welcomeBonus;
   return {
     offer: { matchPercent: c.matchPercent, maxBonus: c.maxBonus, minDeposit: c.minDeposit, wagerMultiplier: c.wagerMultiplier, maxBetWhileActive: c.maxBetWhileActive },
+    welcome: welcomeState(db, userId),
     active: b ? { id: b.id, amount: b.amount, wagerRequired: b.wager_required, wagered: b.wagered } : null,
     history: db.prepare('SELECT id, kind, amount, wager_required, wagered, status, created_at FROM bonuses WHERE user_id = ? ORDER BY id DESC').all(userId),
   };
 }
 
-module.exports = { onDeposit, checkBet, onWager, forfeit, status, active };
+module.exports = { onDeposit, checkBet, onWager, forfeit, status, active, setWelcomeOptIn, welcomeState };
