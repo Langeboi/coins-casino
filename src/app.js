@@ -55,6 +55,8 @@ function createApp({ db, payments }) {
     minBet: config.MIN_BET, maxBet: config.MAX_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
   }));
 
+  app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
+
   app.post('/api/signup', wrap((req, res) => {
     const id = auth.signup(db, req.body || {});
     res.cookie('sid', auth.createSession(db, id), cookieOpts);

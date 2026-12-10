@@ -30,7 +30,7 @@ module.exports = {
   DB_PATH: process.env.DB_PATH || 'casino.db',
   MIN_AGE: 18,
   MIN_BET: 10, // 0.10 Coins
-  MAX_BET: 1_000_00, // 1,000 Coins
+  MAX_BET: 10_000_00, // 10,000 Coins
 
   roulette: {
     // 15 slots like the classic case-site wheel: 0 = green, 1-7 = red, 8-14 = black.

@@ -183,44 +183,7 @@ function viewCrash(v) {
 // ------------------------------------------------------------------ Cards
 const cardHtml = (c) => (c.hidden ? '<div class="pc back"></div>' : `<div class="pc ${['♥', '♦'].includes(c.suit) ? 'r' : ''}"><span>${esc(c.rank)}</span><span class="s">${esc(c.suit)}</span></div>`);
 
-function viewBlackjack(v) {
-  v.innerHTML = `
-    <div class="card"><h1>Blackjack</h1>
-      <div class="table">
-        <div class="hand-label">Dealer <span id="dt"></span></div><div class="cards" id="dc"></div>
-        <div class="hand-label">You <span id="pt"></span></div><div class="cards" id="pcards"></div>
-        <div class="result" id="bres"></div>
-      </div>
-    </div>
-    <div class="card"><div class="row" id="bjctl"></div><p class="muted">Blackjack pays 3:2. Dealer stands on all 17s. Double on your first two cards.</p></div>`;
-  const show = (h) => {
-    $('#dc').innerHTML = h ? h.dealer.map(cardHtml).join('') : '';
-    $('#pcards').innerHTML = h ? h.player.map(cardHtml).join('') : '';
-    $('#dt').textContent = h ? `(${h.dealerTotal})` : '';
-    $('#pt').textContent = h ? `(${h.playerTotal})` : '';
-    const done = !h || h.status === 'settled';
-    const labels = { win: 'You win', blackjack: 'Blackjack!', push: 'Push', lose: 'Dealer wins', bust: 'Bust', dealer_blackjack: 'Dealer blackjack' };
-    $('#bres').innerHTML = h && h.outcome ? `<span class="${h.payout > h.amount ? 'win' : h.payout === h.amount ? '' : 'lose'}">${labels[h.outcome]}${h.payout ? ' · ' + coins(h.payout) : ''}</span>` : '';
-    $('#bjctl').innerHTML = done
-      ? `${amountInput('bamt')}<button class="btn-primary" id="deal" style="padding:12px 28px">Deal</button>`
-      : `<button class="btn-primary" data-a="hit">Hit</button><button data-a="stand">Stand</button>${h.canDouble ? '<button data-a="double">Double</button>' : ''}`;
-    if (done) {
-      wireAmount('bamt');
-      $('#deal').addEventListener('click', guard(async () => {
-        if (needLogin()) return;
-        show(await api('/api/games/blackjack/start', { method: 'POST', body: { amount: $('#bamt').value } }));
-        await refreshMe();
-      }));
-    } else {
-      v.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', guard(async () => {
-        show(await api('/api/games/blackjack/action', { method: 'POST', body: { action: b.dataset.a } }));
-        await refreshMe();
-      })));
-    }
-  };
-  show(null);
-  if (state.me) api('/api/games/blackjack').then((r) => r.hand && show(r.hand)).catch(() => {});
-}
+// viewBlackjack lives in blackjack.js
 
 function viewBaccarat(v) {
   const p = state.cfg.baccarat.payout;
