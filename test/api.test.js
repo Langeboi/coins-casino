@@ -94,6 +94,16 @@ test('full player journey', async () => {
   const admin = client();
   await admin('/api/signup', { method: 'POST', body: person('boss@x.dk') });
   db.prepare("UPDATE users SET is_admin = 1 WHERE email = 'boss@x.dk'").run();
+  // Admin balance adjustment
+  assert.strictEqual((await c(`/api/admin/users/1/adjust`, { method: 'POST', body: { coins: 5, reason: 'x' } })).status, 403);
+  const found = (await admin('/api/admin/users?q=ann@')).data;
+  assert.strictEqual(found.length, 1);
+  const before = (await c('/api/me')).data.balance;
+  assert.strictEqual((await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: 25, reason: '' } })).status, 400);
+  const adj = await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: 25, reason: 'Test gift' } });
+  assert.strictEqual(adj.data.balance, before + 2500);
+  await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: -25, reason: 'Undo' } });
+  assert.strictEqual((await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: -1e6, reason: 'too much' } })).status, 400);
   const q = (await admin('/api/admin/kyc')).data;
   assert.strictEqual(q.length, 1);
   const doc = await admin(`/api/admin/kyc/documents/${q[0].documents[0].id}`);

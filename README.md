@@ -11,6 +11,7 @@ npm install
 npm start            # http://localhost:3000, play mode
 npm test
 npm run make-admin -- you@example.com   # after signing up, gives that account the Admin page
+# Admin page: search players and give/take Coins (logged in the ledger with your reason), review KYC, approve withdrawals
 ```
 
 ## Modes

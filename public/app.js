@@ -416,7 +416,10 @@ async function viewProfile(v) {
 async function viewAdmin(v) {
   if (needLogin()) return;
   const [queue, wds] = await Promise.all([api('/api/admin/kyc'), api('/api/admin/withdrawals')]);
-  v.innerHTML = `<div class="card"><h1>KYC review (${queue.length})</h1>${queue.length ? '' : '<p class="muted">Nothing waiting.</p>'}
+  v.innerHTML = `<div class="card"><h1>Players</h1>
+      <div class="row"><input id="usearch" placeholder="Search by email or name" style="flex:1"><button id="ugo">Search</button></div>
+      <div id="ulist" style="margin-top:12px"></div></div>
+    <div class="card"><h1>KYC review (${queue.length})</h1>${queue.length ? '' : '<p class="muted">Nothing waiting.</p>'}
     ${queue.map((u) => `<div class="card" style="background:var(--panel2)">
       <b>${esc(u.first_name)} ${esc(u.last_name)}</b> · ${esc(u.email)} · born ${esc(u.date_of_birth)}<br>
       <span class="muted">${esc(u.address_line1)}, ${esc(u.postal_code)} ${esc(u.city)}, ${esc(u.country)}</span>
@@ -428,6 +431,20 @@ async function viewAdmin(v) {
     <div class="card"><h1>Withdrawals waiting (${wds.length})</h1>${wds.length ? `<table class="list"><tr><th>ID</th><th>User</th><th>Coins</th><th>Coin</th><th>Address</th><th>Status</th><th></th></tr>
       ${wds.map((w) => `<tr><td>${w.id}</td><td>${esc(w.email)}</td><td>${coins(w.coins)}</td><td>${esc(w.currency)}</td><td class="mono">${esc(w.address)}</td><td>${esc(w.status)}</td>
       <td>${w.status === 'pending_review' ? `<button class="btn-green" data-wa="${w.id}">Send</button> <button class="btn-red" data-wr="${w.id}">Reject</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Nothing waiting.</p>'}</div>`;
+  const loadUsers = guard(async () => {
+    const users = await api('/api/admin/users?q=' + encodeURIComponent($('#usearch').value));
+    $('#ulist').innerHTML = users.length ? `<table class="list"><tr><th>Player</th><th>Balance</th><th>KYC</th><th>Give / take Coins</th></tr>
+      ${users.map((u) => `<tr><td>${esc(u.first_name)} ${esc(u.last_name)}<br><span class="muted">${esc(u.email)}</span></td><td>${coins(u.balance)}</td><td>${esc(u.kyc_status)}</td>
+      <td><div class="row"><input type="number" step="0.01" placeholder="e.g. 100 or -50" data-amt="${u.id}" style="width:130px"><input placeholder="Reason" data-why="${u.id}" style="width:160px"><button class="btn-primary" data-adj="${u.id}">Apply</button></div></td></tr>`).join('')}</table>` : '<p class="muted">No players found.</p>';
+    $('#ulist').querySelectorAll('[data-adj]').forEach((b) => b.addEventListener('click', guard(async () => {
+      const id = b.dataset.adj;
+      const r = await api(`/api/admin/users/${id}/adjust`, { method: 'POST', body: { coins: $(`[data-amt="${id}"]`).value, reason: $(`[data-why="${id}"]`).value } });
+      toast(`New balance: ${coins(r.balance)} Coins`); await refreshMe(); loadUsers();
+    })));
+  });
+  $('#ugo').addEventListener('click', loadUsers);
+  $('#usearch').addEventListener('keydown', (e) => e.key === 'Enter' && loadUsers());
+  loadUsers();
   v.querySelectorAll('[data-kyc]').forEach((b) => b.addEventListener('click', guard(async () => {
     await api(`/api/admin/kyc/${b.dataset.kyc}`, { method: 'POST', body: { decision: b.dataset.d, note: $(`[data-note="${b.dataset.kyc}"]`).value } });
     toast('Saved'); viewAdmin(v);

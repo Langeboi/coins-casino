@@ -127,6 +127,21 @@ function createApp({ db, payments }) {
     } catch (e) { next(e); }
   });
   app.post('/api/admin/kyc/:userId', wrap((req) => kyc.review(req.user.id, Number(req.params.userId), req.body?.decision, req.body?.note)));
+  app.get('/api/admin/users', wrap((req) => {
+    const q = `%${String(req.query.q || '').trim()}%`;
+    return db.prepare(`SELECT id, email, first_name, last_name, balance, kyc_status, created_at FROM users
+      WHERE email LIKE ? OR first_name LIKE ? OR last_name LIKE ? ORDER BY id DESC LIMIT 50`).all(q, q, q);
+  }));
+  // Give or take Coins. Positive adds, negative removes. Logged in the ledger with the admin and reason.
+  app.post('/api/admin/users/:id/adjust', wrap((req) => {
+    const cents = Math.round(Number(req.body?.coins) * 100);
+    const reason = String(req.body?.reason || '').trim().slice(0, 200);
+    if (!Number.isInteger(cents) || cents === 0) throw new AppError('Enter a non-zero amount of Coins');
+    if (Math.abs(cents) > 1_000_000_00) throw new AppError('Amount is too large');
+    if (!reason) throw new AppError('Add a reason');
+    const userId = Number(req.params.id);
+    return tx(db, () => ({ balance: ledger.post(db, userId, 'admin_adjustment', cents, `admin:${req.user.id}: ${reason}`) }));
+  }));
   app.get('/api/admin/withdrawals', wrap(() => db.prepare(`SELECT w.*, u.email, u.kyc_status FROM withdrawals w JOIN users u ON u.id = w.user_id
     WHERE w.status IN ('pending_review', 'processing') ORDER BY w.id`).all()));
   app.post('/api/admin/withdrawals/:id/approve', wrap((req) => wallet.processWithdrawal(Number(req.params.id))));
