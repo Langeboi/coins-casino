@@ -1,0 +1,18 @@
+{
+  "name": "coins-casino",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crypto casino with Coins balance: roulette, crash, blackjack, baccarat. Play / sandbox / live modes.",
+  "main": "src/server.js",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "make-admin": "node --disable-warning=ExperimentalWarning scripts/make-admin.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.0.2"
+  }
+}

@@ -1,0 +1,145 @@
+const path = require('node:path');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const config = require('./config');
+const auth = require('./auth');
+const ledger = require('./ledger');
+const fair = require('./fair');
+const bonus = require('./bonus');
+const { tx } = require('./db');
+const { AppError } = require('./errors');
+const multer = require('multer');
+const { createWallet } = require('./wallet');
+const { createKyc } = require('./kyc');
+const roulette = require('./games/roulette');
+const crash = require('./games/crash');
+const baccarat = require('./games/baccarat');
+const blackjack = require('./games/blackjack');
+
+function createApp({ db, payments }) {
+  const app = express();
+  const wallet = createWallet(db, payments);
+  const kyc = createKyc(db);
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1 } });
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
+    next();
+  });
+  const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((out) => res.json(out ?? { ok: true })).catch(next);
+
+  // Payment webhooks: signature checked by the provider adapter. Errors return 4xx so the provider retries.
+  const rawJson = express.raw({ type: '*/*', limit: '100kb' });
+  const hook = (fn) => (req, res) => {
+    Promise.resolve().then(() => fn(req.body.toString('utf8'), req.headers))
+      .then((out) => res.json(out || { ok: true }))
+      .catch((e) => { console.warn('webhook rejected:', e.message); res.status(e.status && e.status < 500 ? e.status : 400).json({ error: 'rejected' }); });
+  };
+  app.post('/api/webhooks/payments/deposit', rawJson, hook(wallet.handleDepositWebhook));
+  app.post('/api/webhooks/payments/payout', rawJson, hook(wallet.handlePayoutWebhook));
+
+  app.use(express.json({ limit: '20kb' }));
+  app.use(cookieParser());
+  app.use(express.static(path.join(__dirname, '..', 'public')));
+
+  const cookieOpts = { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: auth.SESSION_MS };
+  const requireUser = (req, res, next) => {
+    const u = auth.userFromToken(db, req.cookies.sid);
+    if (!u) return next(new AppError('Please log in', 401));
+    req.user = u;
+    next();
+  };
+
+  app.get('/api/config', (req, res) => res.json({
+    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash,
+    minBet: config.MIN_BET, maxBet: config.MAX_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
+  }));
+
+  app.post('/api/signup', wrap((req, res) => {
+    const id = auth.signup(db, req.body || {});
+    res.cookie('sid', auth.createSession(db, id), cookieOpts);
+    return auth.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+  }));
+  app.post('/api/login', wrap((req, res) => {
+    const token = auth.login(db, req.body?.email, req.body?.password);
+    res.cookie('sid', token, cookieOpts);
+    return auth.publicUser(auth.userFromToken(db, token));
+  }));
+  app.post('/api/logout', wrap((req, res) => {
+    if (req.cookies.sid) db.prepare('DELETE FROM sessions WHERE token = ?').run(req.cookies.sid);
+    res.clearCookie('sid');
+  }));
+
+  app.use('/api', requireUser);
+  app.get('/api/me', wrap((req) => ({ ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active })));
+
+  // Provably fair
+  app.get('/api/fair', wrap((req) => fair.publicSeed(db, req.user.id)));
+  app.post('/api/fair/rotate', wrap((req) => {
+    const cs = req.body?.clientSeed;
+    if (cs !== undefined && (typeof cs !== 'string' || !/^[\w-]{1,64}$/.test(cs))) throw new AppError('Client seed: 1-64 letters, digits, - or _');
+    return tx(db, () => fair.rotate(db, req.user.id, cs));
+  }));
+
+  // Games
+  app.post('/api/games/roulette', wrap((req) => roulette.play(db, req.user.id, req.body || {})));
+  app.post('/api/games/crash', wrap((req) => crash.play(db, req.user.id, req.body || {})));
+  app.post('/api/games/baccarat', wrap((req) => baccarat.play(db, req.user.id, req.body || {})));
+  app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));
+  app.post('/api/games/blackjack/start', wrap((req) => blackjack.start(db, req.user.id, req.body || {})));
+  app.post('/api/games/blackjack/action', wrap((req) => blackjack.action(db, req.user.id, req.body || {})));
+  app.get('/api/bets', wrap((req) => db.prepare('SELECT id, game, amount, payout, nonce, result, created_at FROM bets WHERE user_id = ? ORDER BY id DESC LIMIT 30').all(req.user.id)
+    .map((b) => ({ ...b, result: JSON.parse(b.result) }))));
+
+  // Wallet
+  app.get('/api/wallet', wrap((req) => ({ transactions: ledger.history(db, req.user.id), deposits: wallet.listDeposits(req.user.id), withdrawals: wallet.listWithdrawals(req.user.id) })));
+  app.post('/api/wallet/deposit', wrap((req) => wallet.requestDeposit(req.user.id, req.body || {})));
+  app.post('/api/wallet/withdraw', wrap((req) => wallet.withdraw(req.user.id, req.body || {})));
+  if (config.MODE === 'play') {
+    // Play mode only: pretend the chain confirmed one of your pending deposits, through the real webhook code path.
+    app.post('/api/dev/confirm-deposit', wrap((req) => {
+      const d = db.prepare("SELECT * FROM deposits WHERE id = ? AND user_id = ? AND status = 'waiting'").get(Number(req.body?.id), req.user.id);
+      if (!d) throw new AppError('No waiting deposit with that id', 404);
+      const { body, headers } = payments.fakeDepositIpn(d.provider_id, d.id, d.coins_requested);
+      return wallet.handleDepositWebhook(body, headers);
+    }));
+  }
+
+  // Bonus
+  app.get('/api/bonus', wrap((req) => bonus.status(db, req.user.id)));
+  app.post('/api/bonus/forfeit', wrap((req) => tx(db, () => bonus.forfeit(db, req.user.id))));
+
+  // KYC (manual document review)
+  app.get('/api/kyc', wrap((req) => kyc.status(req.user)));
+  app.post('/api/kyc/documents', upload.single('file'), wrap((req) => kyc.upload(req.user, req.body?.docType, req.file)));
+  app.delete('/api/kyc/documents/:id', wrap((req) => kyc.removeDocument(req.user, Number(req.params.id))));
+  app.post('/api/kyc/submit', wrap((req) => kyc.submit(req.user)));
+
+  // Admin
+  const requireAdmin = (req, res, next) => (req.user.is_admin ? next() : next(new AppError('Admins only', 403)));
+  app.use('/api/admin', requireAdmin);
+  app.get('/api/admin/kyc', wrap(() => kyc.queue()));
+  app.get('/api/admin/kyc/documents/:id', (req, res, next) => {
+    try {
+      const d = kyc.readDocument(Number(req.params.id));
+      res.set({ 'Content-Type': d.mime, 'Content-Disposition': `inline; filename="${d.name}"`, 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" });
+      res.send(d.data);
+    } catch (e) { next(e); }
+  });
+  app.post('/api/admin/kyc/:userId', wrap((req) => kyc.review(req.user.id, Number(req.params.userId), req.body?.decision, req.body?.note)));
+  app.get('/api/admin/withdrawals', wrap(() => db.prepare(`SELECT w.*, u.email, u.kyc_status FROM withdrawals w JOIN users u ON u.id = w.user_id
+    WHERE w.status IN ('pending_review', 'processing') ORDER BY w.id`).all()));
+  app.post('/api/admin/withdrawals/:id/approve', wrap((req) => wallet.processWithdrawal(Number(req.params.id))));
+  app.post('/api/admin/withdrawals/:id/reject', wrap((req) => { wallet.reject(Number(req.params.id), req.body?.note); }));
+
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    if (err instanceof multer.MulterError) err = new AppError(err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 10 MB)' : 'Upload failed');
+    if (!(err instanceof AppError)) console.error(err);
+    res.status(err.status || 500).json({ error: err instanceof AppError ? err.message : 'Something went wrong' });
+  });
+  return app;
+}
+
+module.exports = { createApp };

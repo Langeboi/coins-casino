@@ -1,0 +1,38 @@
+const config = require('../config');
+const ledger = require('../ledger');
+const bonus = require('../bonus');
+const fair = require('../fair');
+const { AppError } = require('../errors');
+
+function parseAmount(v) {
+  const n = Math.round(Number(v) * 100);
+  if (!Number.isFinite(n) || n < config.MIN_BET) throw new AppError(`Minimum bet is ${config.MIN_BET / 100} Coins`);
+  if (n > config.MAX_BET) throw new AppError(`Maximum bet is ${config.MAX_BET / 100} Coins`);
+  return n;
+}
+
+// Inside a transaction: takes the stake, counts wagering, reserves a provably fair roll.
+function placeBet(db, userId, game, amount) {
+  bonus.checkBet(db, userId, amount);
+  ledger.post(db, userId, 'bet', -amount, game);
+  bonus.onWager(db, userId, amount);
+  return fair.nextRoll(db, userId);
+}
+
+function recordBet(db, userId, game, amount, payout, roll, result, status = 'settled') {
+  const r = db.prepare('INSERT INTO bets (user_id, game, amount, payout, seed_id, nonce, result, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(userId, game, amount, payout, roll.seedId, roll.nonce, JSON.stringify(result), status);
+  const betId = Number(r.lastInsertRowid);
+  if (status === 'settled' && payout > 0) ledger.post(db, userId, 'win', payout, `${game}:${betId}`);
+  return betId;
+}
+
+// Cards from an "infinite deck": each float picks one of 52 cards.
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const SUITS = ['♠', '♥', '♦', '♣'];
+function card(f) {
+  const i = Math.floor(f * 52);
+  return { rank: RANKS[i % 13], suit: SUITS[Math.floor(i / 13)] };
+}
+
+module.exports = { parseAmount, placeBet, recordBet, card };

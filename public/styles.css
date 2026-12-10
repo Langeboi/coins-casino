@@ -1,0 +1,71 @@
+:root {
+  --bg: #0f1117; --panel: #171a23; --panel2: #1f2330; --line: #2a2f3e; --text: #e6e8ef; --muted: #8a90a3;
+  --accent: #f5b301; --red: #e5484d; --black: #2b2f3a; --green: #2fbf71; --radius: 10px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+a { color: inherit; text-decoration: none; }
+.hidden { display: none !important; }
+.banner { background: #3a2c00; color: var(--accent); text-align: center; padding: 6px; font-size: 13px; font-weight: 600; }
+.topbar { display: flex; align-items: center; gap: 24px; padding: 0 20px; height: 60px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.logo { font-weight: 800; letter-spacing: 2px; font-size: 20px; }
+.logo-mark { color: var(--accent); }
+.games-nav { display: flex; gap: 4px; flex: 1; }
+.games-nav a { padding: 8px 14px; border-radius: 8px; color: var(--muted); font-weight: 600; }
+.games-nav a.active, .games-nav a:hover { color: var(--text); background: var(--panel2); }
+.account { display: flex; gap: 10px; align-items: center; }
+.balance { background: var(--panel2); padding: 7px 12px; border-radius: 8px; font-weight: 700; }
+.balance .c { color: var(--accent); }
+main { flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: 24px 20px; }
+.footer { text-align: center; color: var(--muted); font-size: 12px; padding: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 18px; }
+h1 { font-size: 22px; margin: 0 0 16px; } h2 { font-size: 17px; margin: 0 0 12px; }
+.muted { color: var(--muted); }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+input, select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: 15px; min-width: 0; }
+input:focus, select:focus { outline: 1px solid var(--accent); }
+button { border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 700; font-size: 15px; cursor: pointer; background: var(--panel2); color: var(--text); }
+button:hover { filter: brightness(1.15); } button:disabled { opacity: .5; cursor: default; }
+.btn-primary { background: var(--accent); color: #111; }
+.btn-red { background: var(--red); } .btn-black { background: var(--black); border: 1px solid var(--line); } .btn-green { background: var(--green); }
+.btn-ghost { background: transparent; border: 1px solid var(--line); }
+.bet-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.bet-buttons button { padding: 16px; }
+.amount-tools { display: flex; gap: 6px; } .amount-tools button { padding: 10px 10px; font-size: 13px; }
+/* Roulette reel */
+.reel-wrap { position: relative; overflow: hidden; height: 90px; border-radius: var(--radius); background: var(--panel2); }
+.reel { display: flex; position: absolute; left: 0; top: 10px; will-change: transform; }
+.tile { width: 70px; height: 70px; margin-right: 6px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; flex: none; }
+.tile.red { background: var(--red); } .tile.black { background: var(--black); } .tile.green { background: var(--green); }
+.pointer { position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: var(--accent); transform: translateX(-50%); z-index: 2; box-shadow: 0 0 10px var(--accent); }
+.history { display: flex; gap: 4px; margin-top: 12px; }
+.history .dot { width: 22px; height: 22px; border-radius: 50%; }
+.dot.red { background: var(--red); } .dot.black { background: var(--black); border: 1px solid var(--line); } .dot.green { background: var(--green); }
+/* Crash */
+.crash-stage { position: relative; height: 280px; background: var(--panel2); border-radius: var(--radius); overflow: hidden; }
+.crash-stage canvas { width: 100%; height: 100%; display: block; }
+.crash-mult { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 56px; font-weight: 800; pointer-events: none; }
+.crash-mult.bust { color: var(--red); } .crash-mult.cashed { color: var(--green); }
+/* Cards */
+.table { background: radial-gradient(ellipse at center, #1d4d35, #12301f); border-radius: var(--radius); padding: 20px; min-height: 260px; }
+.hand-label { color: #cfe; font-size: 13px; margin-bottom: 6px; }
+.cards { display: flex; gap: 8px; min-height: 96px; margin-bottom: 18px; }
+.pc { width: 66px; height: 94px; border-radius: 8px; background: #fff; color: #111; font-weight: 800; padding: 6px; font-size: 18px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 2px 6px #0008; animation: deal .25s ease-out; }
+.pc.r { color: #c22; } .pc .s { align-self: flex-end; font-size: 24px; }
+.pc.back { background: repeating-linear-gradient(45deg, var(--accent), var(--accent) 6px, #c48f00 6px, #c48f00 12px); }
+@keyframes deal { from { transform: translateY(-20px); opacity: 0; } }
+.result { font-size: 20px; font-weight: 800; margin-top: 8px; min-height: 28px; }
+.win { color: var(--green); } .lose { color: var(--red); }
+table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.list td, table.list th { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.pos { color: var(--green); } .neg { color: var(--red); }
+.progress { height: 10px; background: var(--panel2); border-radius: 5px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--accent); }
+.auth-box { max-width: 560px; margin: 0 auto; }
+.tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+.mono { font-family: ui-monospace, Menlo, monospace; word-break: break-all; font-size: 13px; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line); padding: 12px 18px; border-radius: 8px; z-index: 10; }
+.toast.err { border-color: var(--red); }
+@media (max-width: 700px) { .games-nav { display: none; } .grid2 { grid-template-columns: 1fr; } }
