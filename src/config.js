@@ -50,7 +50,21 @@ module.exports = {
   },
   crash: { houseEdge: 0.04, maxMultiplier: 1000, growthPerMs: 0.00007 },
   blackjack: { blackjackPays: 2.5, dealerHitsSoft17: false },
-  baccarat: { payout: { player: 2, banker: 1.95, tie: 9 } },
+  // Every number is the total returned per 1 Coin staked (2 = even money, 12 = 11:1).
+  // Cards come from an infinite deck, so side-bet payouts are tuned to keep a house edge:
+  // pairs ~7.7%, Either Pair ~11%, Perfect Pair ~7.7%, Player Bonus ~2.6%, Banker Bonus ~9.3%.
+  baccarat: {
+    payout: { player: 2, banker: 1.95, tie: 9 },
+    sideBets: {
+      playerPair: 12, // 11:1, first two Player cards share a rank
+      bankerPair: 12, // 11:1, first two Banker cards share a rank
+      eitherPair: 6, // 5:1, a pair in either hand
+      perfectPair: { one: 23, both: 151 }, // 22:1 suited pair in one hand, 150:1 in both
+      // Player / Banker Bonus: win with a natural 1:1, natural tie pushes,
+      // non-natural win pays by winning margin (9 points = 30:1 ... 4 points = 1:1).
+      bonus: { natural: 2, naturalTie: 1, margin: { 9: 31, 8: 11, 7: 7, 6: 5, 5: 3, 4: 2 } },
+    },
+  },
   // Dice: roll 0.00-99.99. Multiplier = (1 - houseEdge) * 100 / winChance, so every bet returns 96%.
   dice: { houseEdge: 0.04, minChance: 0.01, maxChance: 98 },
   plinko: {

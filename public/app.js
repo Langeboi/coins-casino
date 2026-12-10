@@ -453,39 +453,7 @@ function viewBlackjack(v) {
   if (state.me) api('/api/games/blackjack').then((r) => r.hand && show(r.hand)).catch(() => {});
 }
 
-function viewBaccarat(v) {
-  const p = state.cfg.baccarat.payout;
-  v.innerHTML = `
-    <div class="card"><h1>Baccarat</h1>
-      <div class="table">
-        <div class="hand-label">Player <span id="bpt"></span></div><div class="cards" id="bpc"></div>
-        <div class="hand-label">Banker <span id="bbt"></span></div><div class="cards" id="bbc"></div>
-        <div class="result" id="bares"></div>
-      </div>
-    </div>
-    <div class="card"><div class="row">${amountInput('baamt')}</div>
-      <div class="bet-buttons">
-        <button data-s="player" style="background:#2563eb">Player · ${p.player}x</button>
-        <button data-s="tie" class="btn-green">Tie · ${p.tie}x</button>
-        <button data-s="banker" class="btn-red">Banker · ${p.banker}x</button>
-      </div></div>`;
-  wireAmount('baamt');
-  v.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', guard(async () => {
-    if (needLogin()) return;
-    v.querySelectorAll('[data-s]').forEach((x) => (x.disabled = true));
-    try {
-      const r = await api('/api/games/baccarat', { method: 'POST', body: { side: b.dataset.s, amount: $('#baamt').value } });
-      $('#bpc').innerHTML = ''; $('#bbc').innerHTML = ''; $('#bares').textContent = ''; $('#bpt').textContent = ''; $('#bbt').textContent = '';
-      const order = [['bpc', r.player[0]], ['bbc', r.banker[0]], ['bpc', r.player[1]], ['bbc', r.banker[1]]];
-      if (r.player[2]) order.push(['bpc', r.player[2]]);
-      if (r.banker[2]) order.push(['bbc', r.banker[2]]);
-      for (const [id, c] of order) { $('#' + id).insertAdjacentHTML('beforeend', cardHtml(c)); await sleep(350); }
-      $('#bpt').textContent = `(${r.playerTotal})`; $('#bbt').textContent = `(${r.bankerTotal})`;
-      $('#bares').innerHTML = `${r.winner.toUpperCase()} wins · ` + (r.win ? `<span class="win">+${coins(r.payout)}</span>` : r.payout ? 'push, stake returned' : '<span class="lose">you lost</span>');
-      await refreshMe();
-    } finally { v.querySelectorAll('[data-s]').forEach((x) => (x.disabled = false)); }
-  })));
-}
+// viewBaccarat lives in baccarat.js
 
 // ------------------------------------------------------------------ Dice
 // Mirrors src/games/dice.js odds() so the panel can show multiplier and chance before you bet.

@@ -39,7 +39,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   - Plinko: 8, 12 or 16 rows with easy / normal / hard risk, plus an Extreme mode (16 rows, 10,000x on each edge, 1 in 65,536). Every table is ~96% RTP; tables live in `src/config.js`.
   - Dice: roll 0.00-99.99, bet over or under a target. Multiplier = 96 / win chance (4% edge), win chance 0.01%-98%.
   - Blackjack: 3:2 blackjack, dealer stands on all 17s, hit / stand / double.
-  - Baccarat: standard punto banco third-card rules; player 2x, banker 1.95x, tie 9x (player/banker push on tie).
+  - Baccarat: standard punto banco third-card rules; player 2x, banker 1.95x, tie 9x (player/banker push on tie). Side bets: Player/Banker Pair 11:1, Either Pair 5:1, Perfect Pair 22:1 (150:1 both hands), Player/Banker Bonus (natural 1:1, win by 9 up to 30:1). Payouts live in `config.baccarat`; they're tuned for the infinite-deck card draw so every bet keeps a house edge.
 - **Deposits** (`src/wallet.js`, `src/providers/payments.js`): user picks coin and Coins amount, gets an address and exact crypto amount from NOWPayments, and is credited when the signed IPN webhook reports `finished`. Credited exactly once; underpayments credit proportionally.
   Coins supported: BTC, ETH, USDT (TRC-20 and ERC-20), USDC, LTC, SOL, TRX, DOGE. Add more in `CURRENCIES`.
 - **Withdrawals**: need approved KYC and no active bonus. The balance is debited immediately. Up to `WITHDRAWAL_AUTO_APPROVE_MAX` it is sent automatically through the NOWPayments payout API (JWT + automatic 2FA code); above that it waits in the Admin page for you to send or reject (rejected or failed payouts are refunded).

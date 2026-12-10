@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const fair = require('../src/fair');
 const { crashPoint, multiplierAt, msToReach } = require('../src/games/crash');
 const { colorOf } = require('../src/games/roulette');
-const { deal } = require('../src/games/baccarat');
+const { deal, multipliers, settle, parseBets } = require('../src/games/baccarat');
 const { score } = require('../src/games/blackjack');
 const { totp } = require('../src/providers/totp');
 const { NowPaymentsProvider, sortDeep } = require('../src/providers/payments');
@@ -148,4 +148,36 @@ test('plinko tables are symmetric and each returns ~96%', () => {
   }
   assert.strictEqual(all.extreme.multipliers[0], 10000);
   assert.deepStrictEqual(plinko.drop([0.1, 0.9, 0.5, 0.49]), { path: [0, 1, 1, 0], slot: 2 });
+});
+
+test('baccarat side bets settle', () => {
+  const c = (rank, suit = '♠') => ({ rank, suit });
+  // Player 8♠ 8♠ (perfect pair, total 6), banker K♥ 5♦ (5), no third cards drawn here.
+  const r = { player: [c('8'), c('8')], banker: [c('K', '♥'), c('5', '♦')], playerTotal: 6, bankerTotal: 5, winner: 'player' };
+  const m = multipliers(r);
+  assert.strictEqual(m.player, 2); assert.strictEqual(m.banker, 0); assert.strictEqual(m.tie, 0);
+  assert.strictEqual(m.playerPair, 12); assert.strictEqual(m.bankerPair, 0);
+  assert.strictEqual(m.eitherPair, 6); assert.strictEqual(m.perfectPair, 23);
+  assert.strictEqual(m.playerBonus, 0); // won by 1 point
+  // Both hands perfect pairs, banker natural 8 beats player 6.
+  const both = { player: [c('3'), c('3')], banker: [c('4', '♥'), c('4', '♥')], playerTotal: 6, bankerTotal: 8, winner: 'banker' };
+  const mb = multipliers(both);
+  assert.strictEqual(mb.perfectPair, 151); assert.strictEqual(mb.bankerBonus, 2); assert.strictEqual(mb.playerBonus, 0);
+  // Non-natural win by 9: 3-card 9 vs 0.
+  const big = { player: [c('2'), c('3'), c('4')], banker: [c('K'), c('Q'), c('J')], playerTotal: 9, bankerTotal: 0, winner: 'player' };
+  assert.strictEqual(multipliers(big).playerBonus, 31);
+  // Tie pushes Player/Banker, natural tie pushes the bonus.
+  const tie = { player: [c('9'), c('K')], banker: [c('4'), c('5')], playerTotal: 9, bankerTotal: 9, winner: 'tie' };
+  const mt = multipliers(tie);
+  assert.strictEqual(mt.player, 1); assert.strictEqual(mt.tie, 9); assert.strictEqual(mt.playerBonus, 1); assert.strictEqual(mt.bankerBonus, 1);
+  const s = settle(r, { player: 100, playerPair: 50, perfectPair: 10 });
+  assert.strictEqual(s.payout, 200 + 600 + 230);
+});
+
+test('baccarat bet parsing', () => {
+  assert.deepStrictEqual(parseBets({ side: 'tie', amount: 1 }), { bets: { tie: 100 }, stake: 100 });
+  assert.deepStrictEqual(parseBets({ bets: { banker: 2, eitherPair: 0.5, playerPair: 0 } }), { bets: { banker: 200, eitherPair: 50 }, stake: 250 });
+  assert.throws(() => parseBets({ bets: { player: 1, banker: 1 } }));
+  assert.throws(() => parseBets({ bets: { dragon: 1 } }));
+  assert.throws(() => parseBets({ bets: {} }));
 });
