@@ -87,7 +87,7 @@ test('full player journey', async () => {
   const ba = await c('/api/games/baccarat', { method: 'POST', body: { side: 'banker', amount: 1 } });
   assert.ok(['player', 'banker', 'tie'].includes(ba.data.winner));
   let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1 } })).data;
-  while (bj.status === 'active') bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: 'stand' } })).data;
+  while (bj.status === 'active') bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: bj.insuranceOffered ? 'noinsurance' : 'stand' } })).data;
   assert.ok(bj.outcome);
 
   // Ledger always matches the balance
@@ -217,7 +217,7 @@ test('blackjack splits and side bets keep the ledger straight', async () => {
       assert.strictEqual((await c('/api/games/blackjack/action', { method: 'POST', body: { action: 'split' } })).status, bj.status === 'active' ? 400 : 404);
       splits++;
     }
-    while (bj.status === 'active') bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: bj.canDouble ? 'double' : 'stand' } })).data;
+    while (bj.status === 'active') bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: bj.insuranceOffered ? 'noinsurance' : bj.canDouble ? 'double' : 'stand' } })).data;
     assert.ok(bj.outcome);
     const handsPay = bj.hands.reduce((s, h) => s + h.payout, 0);
     const sidePay = (bj.side.perfectPairs?.payout || 0) + (bj.side.twentyOnePlus3?.payout || 0);
@@ -230,4 +230,44 @@ test('blackjack splits and side bets keep the ledger straight', async () => {
   const tx = db.prepare("SELECT SUM(CASE WHEN type = 'bet' THEN -amount ELSE 0 END) AS a, SUM(CASE WHEN type = 'win' THEN amount ELSE 0 END) AS p FROM transactions WHERE user_id = ?").get(me.id);
   assert.deepStrictEqual([bets.a, bets.p], [tx.a, tx.p]);
   assert.ok(sideBets > 0);
+});
+
+test('blackjack offers insurance on a dealer ace and pays it 2:1', async () => {
+  const c = client();
+  await c('/api/signup', { method: 'POST', body: person('insure@x.dk') });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 300 } });
+  await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
+  const act = async (action) => c('/api/games/blackjack/action', { method: 'POST', body: { action } });
+  let offers = 0;
+  for (let i = 0; i < 400 && offers < 4; i++) {
+    let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1 } })).data;
+    if (bj.dealer[0].rank !== 'A') {
+      assert.strictEqual(bj.insuranceOffered, false);
+      if (bj.status === 'active') assert.strictEqual((await act('insurance')).status, 400);
+    } else {
+      offers++;
+      assert.strictEqual(bj.status, 'active', 'the dealer peeks only after insurance is settled');
+      assert.strictEqual(bj.insuranceOffered, true);
+      assert.strictEqual(bj.insuranceCost, 50);
+      assert.ok(bj.dealer[1].hidden);
+      assert.strictEqual((await act('hit')).status, 400);
+      const take = offers % 2 === 1;
+      bj = (await act(take ? 'insurance' : 'noinsurance')).data;
+      assert.strictEqual(bj.insuranceOffered, false);
+      if (take) {
+        assert.strictEqual(bj.amount, 150);
+        assert.strictEqual(bj.insurance.payout, bj.insurance.won ? 150 : 0);
+      }
+      if (bj.insurance.won) assert.strictEqual(bj.status, 'settled');
+    }
+    while (bj.status === 'active') bj = (await act('stand')).data;
+    const handsPay = bj.hands.reduce((s, h) => s + h.payout, 0);
+    assert.strictEqual(bj.payout, handsPay + (bj.insurance?.payout || 0));
+  }
+  assert.ok(offers > 0, 'expected a dealer ace in 400 hands');
+  const me = (await c('/api/me')).data;
+  assert.strictEqual(db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s, me.balance);
+  const bets = db.prepare("SELECT SUM(amount) AS a, SUM(payout) AS p FROM bets WHERE user_id = ? AND game = 'blackjack'").get(me.id);
+  const tx = db.prepare("SELECT SUM(CASE WHEN type = 'bet' THEN -amount ELSE 0 END) AS a, SUM(CASE WHEN type = 'win' THEN amount ELSE 0 END) AS p FROM transactions WHERE user_id = ?").get(me.id);
+  assert.deepStrictEqual([bets.a, bets.p], [tx.a, tx.p]);
 });
