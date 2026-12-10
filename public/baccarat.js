@@ -40,44 +40,78 @@ function bacCardHtml(c) {
 }
 const bacValue = (c) => (c.rank === 'A' ? 1 : ['10', 'J', 'Q', 'K'].includes(c.rank) ? 0 : Number(c.rank));
 
+// Betting layout geometry (SVG viewBox 1000 x 280). The three main bets are concentric
+// half-ellipse bands like a real punto banco table: Tie nearest the dealer, then Banker, then Player.
+const BAC_ARCS = { cx: 500, player: [330, 270], banker: [238, 178], tie: [146, 92] };
+function bacArcPath(outer, inner) {
+  const { cx } = BAC_ARCS;
+  const [ox, oy] = outer;
+  let d = `M${cx - ox},0 A${ox},${oy} 0 0 0 ${cx + ox},0`;
+  if (inner) { const [ix, iy] = inner; d += ` L${cx + ix},0 A${ix},${iy} 0 0 1 ${cx - ix},0`; }
+  return d + ' Z';
+}
+
 function viewBaccarat(v) {
+  const A = BAC_ARCS;
+  const pay = state.cfg.baccarat.payout;
   v.innerHTML = `
-    <div class="card bac">
+    <div class="bac">
       <div class="bac-head">
         <h1>Baccarat</h1>
         <div class="bac-stats" id="bacStats"></div>
         <button class="btn-ghost bac-rules-btn" id="bacRulesBtn">Payouts &amp; rules</button>
       </div>
       <div class="bac-rules hidden" id="bacRules"></div>
-      <div class="bac-felt">
-        <div class="bac-hands">
-          <div class="bac-hand player" id="bacHandP">
-            <div class="bac-hand-top"><span class="bac-name">PLAYER</span><span class="bac-score" id="bacScoreP">0</span></div>
-            <div class="bac-cards" id="bacCardsP"></div>
+      <div class="bac-table">
+        <div class="bac-felt">
+          <div class="bac-shoe" id="bacShoe"><div></div><div></div><div></div></div>
+          <div class="bac-discard"><div></div><div></div></div>
+          <div class="bac-deal-zone">
+            <div class="bac-hand player" id="bacHandP">
+              <div class="bac-hand-top"><span class="bac-name">Player</span><span class="bac-score" id="bacScoreP">0</span></div>
+              <div class="bac-cards" id="bacCardsP"></div>
+            </div>
+            <div class="bac-center">
+              <div class="bac-logo"><span>◎</span>COINS</div>
+              <div class="bac-banner" id="bacBanner"></div>
+            </div>
+            <div class="bac-hand banker" id="bacHandB">
+              <div class="bac-hand-top"><span class="bac-score" id="bacScoreB">0</span><span class="bac-name">Banker</span></div>
+              <div class="bac-cards" id="bacCardsB"></div>
+            </div>
           </div>
-          <div class="bac-mid"><div class="bac-shoe" id="bacShoe"><div class="bac-shoe-card"></div></div><div class="bac-vs">VS</div></div>
-          <div class="bac-hand banker" id="bacHandB">
-            <div class="bac-hand-top"><span class="bac-score" id="bacScoreB">0</span><span class="bac-name">BANKER</span></div>
-            <div class="bac-cards" id="bacCardsB"></div>
+          <div class="bac-print">Banker pays ${bacOdds(pay.banker)} &nbsp;·&nbsp; Tie pays ${bacOdds(pay.tie)} &nbsp;·&nbsp; Player pays ${bacOdds(pay.player)}</div>
+          <div class="bac-layout">
+            <div class="bac-arcs">
+            <svg class="bac-svg" viewBox="0 0 1000 280" preserveAspectRatio="none">
+              <path class="bac-spot player" data-k="player" role="button" tabindex="0" aria-label="Bet Player" d="${bacArcPath(A.player, A.banker)}"/>
+              <path class="bac-spot banker" data-k="banker" role="button" tabindex="0" aria-label="Bet Banker" d="${bacArcPath(A.banker, A.tie)}"/>
+              <path class="bac-spot tie" data-k="tie" role="button" tabindex="0" aria-label="Bet Tie" d="${bacArcPath(A.tie)}"/>
+              ${['player', 'banker', 'tie'].map((k) => `<path class="bac-line ${k}" d="M${A.cx - A[k][0]},0 A${A[k][0]},${A[k][1]} 0 0 0 ${A.cx + A[k][0]},0"/>`).join('')}
+            </svg>
+            ${['tie', 'banker', 'player'].map(bacArcLabelHtml).join('')}
+            </div>
+            <div class="bac-sides left">${['playerBonus', 'playerPair', 'perfectPair'].map(bacSideHtml).join('')}</div>
+            <div class="bac-sides right">${['eitherPair', 'bankerPair', 'bankerBonus'].map(bacSideHtml).join('')}</div>
           </div>
         </div>
-        <div class="bac-banner" id="bacBanner"></div>
-        <div class="bac-spots side">${['playerBonus', 'playerPair', 'perfectPair', 'eitherPair', 'bankerPair', 'bankerBonus'].map(bacSpotHtml).join('')}</div>
-        <div class="bac-spots main">${['player', 'tie', 'banker'].map(bacSpotHtml).join('')}</div>
-        <div class="bac-hint">Pick a chip, then click a spot to bet. Right-click a spot to take a chip back.</div>
       </div>
-      <div class="bac-controls">
-        <div class="bac-chips" id="bacChips">${BAC_CHIPS.map((c) => `<button class="bac-chip ${bacChipClass(c)}${c === bac.chip ? ' sel' : ''}" data-chip="${c}" title="${coins(c)} Coins">${bacChipLabel(c)}</button>`).join('')}</div>
+      <div class="bac-bar">
+        <div class="bac-tray" id="bacChips">${BAC_CHIPS.map((c) => `<button class="bac-chip ${bacChipClass(c)}${c === bac.chip ? ' sel' : ''}" data-chip="${c}" title="${coins(c)} Coins">${bacChipLabel(c)}</button>`).join('')}</div>
         <div class="bac-actions">
-          <button class="btn-ghost" data-act="undo">Undo</button>
-          <button class="btn-ghost" data-act="clear">Clear</button>
-          <button class="btn-ghost" data-act="double">2×</button>
-          <button class="btn-ghost" data-act="rebet">Rebet</button>
+          <button data-act="undo" title="Undo last chip"><span>↶</span>Undo</button>
+          <button data-act="clear" title="Clear all bets"><span>✕</span>Clear</button>
+          <button data-act="double" title="Double all bets"><span>×2</span>Double</button>
+          <button data-act="rebet" title="Repeat last bet"><span>↻</span>Rebet</button>
         </div>
-        <div class="bac-total">Total bet<b id="bacTotal">0.00</b></div>
-        <button class="btn-primary bac-deal" id="bacDeal">Deal</button>
+        <div class="bac-total"><small>Total bet</small><b><span class="c">◎</span> <span id="bacTotal">0.00</span></b></div>
+        <button class="bac-deal" id="bacDeal">Deal</button>
       </div>
-      <div class="bac-road-wrap"><div class="bac-road-title">Bead road <span class="muted">(your last rounds)</span></div><div class="bac-road" id="bacRoad"></div></div>
+      <div class="bac-hint">Pick a chip, then click a spot on the table. Right-click a spot to take a chip back.</div>
+      <div class="bac-road-card">
+        <div class="bac-road-title">Bead road <span class="muted">your last 60 rounds</span></div>
+        <div class="bac-road" id="bacRoad"></div>
+      </div>
     </div>`;
 
   $('#bacRules').innerHTML = bacRulesHtml();
@@ -89,6 +123,10 @@ function viewBaccarat(v) {
   v.querySelectorAll('.bac-spot').forEach((s) => {
     s.addEventListener('click', () => bacAdd(s.dataset.k, bac.chip));
     s.addEventListener('contextmenu', (e) => { e.preventDefault(); bacRemove(s.dataset.k); });
+    s.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bacAdd(s.dataset.k, bac.chip); } });
+    // hovering an SVG band also lights its label, and the other way round
+    s.addEventListener('mouseenter', () => bacSpotEls(s.dataset.k).forEach((x) => x.classList.add('hover')));
+    s.addEventListener('mouseleave', () => bacSpotEls(s.dataset.k).forEach((x) => x.classList.remove('hover')));
   });
   v.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => bacAction(b.dataset.act)));
   $('#bacDeal').addEventListener('click', guard(bacDeal));
@@ -104,9 +142,20 @@ function viewBaccarat(v) {
   }
 }
 
-function bacSpotHtml(k) {
+// Every element that stands for one bet spot: the SVG band and its label, or the side-bet circle.
+const bacSpotEls = (k) => [...document.querySelectorAll(`.bac [data-k="${k}"]`)];
+
+// Label, chip stack and win float for a main bet; it sits in the band and passes clicks through to the SVG.
+function bacArcLabelHtml(k) {
   const s = BAC_SPOTS[k];
-  return `<div class="bac-spot ${k}${s.side ? ' sm' : ''}" data-k="${k}" role="button" tabindex="0">
+  return `<div class="bac-arc-label ${k}" data-k="${k}">
+    <span class="bac-spot-label">${s.label}</span><span class="bac-spot-pay">${bacPayoutText(k)}</span>
+    <div class="bac-stack" id="bacStack-${k}"></div><div class="bac-float" id="bacFloat-${k}"></div></div>`;
+}
+
+function bacSideHtml(k) {
+  const s = BAC_SPOTS[k];
+  return `<div class="bac-spot bac-side ${k}" data-k="${k}" role="button" tabindex="0" title="${s.label}: ${bacPayoutText(k)}">
     <span class="bac-spot-label">${s.label}</span><span class="bac-spot-pay">${bacPayoutText(k)}</span>
     <div class="bac-stack" id="bacStack-${k}"></div><div class="bac-float" id="bacFloat-${k}"></div></div>`;
 }
@@ -166,7 +215,7 @@ function bacRenderBets(popKind) {
     const el = $('#bacStack-' + k);
     if (!el) return;
     const amt = bac.bets[k] || 0;
-    el.parentElement.classList.toggle('has-bet', amt > 0);
+    bacSpotEls(k).forEach((x) => x.classList.toggle('has-bet', amt > 0));
     el.innerHTML = amt ? `<div class="bac-chip mini ${bacChipClass(amt)}${k === popKind ? ' pop' : ''}">${bacChipLabel(amt)}</div><span class="bac-stack-amt">${coins(amt)}</span>` : '';
   }
   $('#bacTotal').textContent = coins(bacStake());
@@ -226,7 +275,7 @@ async function bacDeal() {
     $('#bacScoreP').classList.remove('natural'); $('#bacScoreB').classList.remove('natural');
     $('#bacBanner').className = 'bac-banner';
     $('#bacHandP').classList.remove('won', 'lost'); $('#bacHandB').classList.remove('won', 'lost');
-    v.querySelectorAll('.bac-spot').forEach((s) => s.classList.remove('won', 'lost', 'push'));
+    v.querySelectorAll('[data-k]').forEach((s) => s.classList.remove('won', 'lost', 'push'));
     v.querySelectorAll('.bac-float').forEach((f) => (f.className = 'bac-float'));
 
     const order = [['P', r.player[0]], ['B', r.banker[0]], ['P', r.player[1]], ['B', r.banker[1]]];
@@ -251,15 +300,15 @@ async function bacDeal() {
       $(r.winner === 'player' ? '#bacHandB' : '#bacHandP').classList.add('lost');
     }
     for (const [k, b] of Object.entries(r.bets)) {
-      const spot = v.querySelector(`.bac-spot[data-k="${k}"]`);
-      if (b.payout > b.amount) { spot.classList.add('won'); bacFloat(k, `+${coins(b.payout - b.amount)}`, 'win'); }
-      else if (b.payout === b.amount) { spot.classList.add('push'); bacFloat(k, 'push', 'push'); }
-      else spot.classList.add('lost');
+      const mark = (c) => bacSpotEls(k).forEach((x) => x.classList.add(c));
+      if (b.payout > b.amount) { mark('won'); bacFloat(k, `+${coins(b.payout - b.amount)}`, 'win'); }
+      else if (b.payout === b.amount) { mark('push'); bacFloat(k, 'push', 'push'); }
+      else mark('lost');
     }
     // Highlight side outcomes on spots without a bet too, so the result is readable.
     const pp = r.player[0].rank === r.player[1].rank, bp = r.banker[0].rank === r.banker[1].rank;
     const hit = { [r.winner]: true, playerPair: pp, bankerPair: bp, eitherPair: pp || bp };
-    for (const [k, on] of Object.entries(hit)) if (on && !r.bets[k]) v.querySelector(`.bac-spot[data-k="${k}"]`)?.classList.add('hit');
+    for (const [k, on] of Object.entries(hit)) if (on && !r.bets[k]) bacSpotEls(k).forEach((x) => x.classList.add('hit'));
 
     (bac.history ||= []).push(bacRoadEntry({ result: r }));
     bacRenderRoad();
@@ -269,7 +318,7 @@ async function bacDeal() {
     // winnings are paid; lost chips leave the table, the layout stays ready for a rebet
     bac.bets = {}; bac.undo = [];
     bacRenderBets();
-    v.querySelectorAll('.bac-spot').forEach((s) => s.classList.remove('hit'));
+    v.querySelectorAll('[data-k]').forEach((s) => s.classList.remove('hit'));
     v.classList.remove('dealing');
     bac.busy = false;
   }
