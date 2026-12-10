@@ -39,7 +39,7 @@ module.exports = {
     // Spec said "12:1 for green": set green to 12 for that, which lowers green RTP to 80%.
     payout: { red: 2, black: 2, green: 14 },
   },
-  crash: { houseEdge: 0.04, maxMultiplier: 1000 },
+  crash: { houseEdge: 0.04, maxMultiplier: 1000, growthPerMs: 0.00007 },
   blackjack: { blackjackPays: 2.5, dealerHitsSoft17: false },
   baccarat: { payout: { player: 2, banker: 1.95, tie: 9 } },
 

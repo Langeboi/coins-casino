@@ -114,70 +114,354 @@ function viewRoulette(v) {
 }
 
 // ------------------------------------------------------------------ Crash
+// Live rounds timed by the server: the client animates e^(growth * t) and asks the server to cash out.
+// The crash point stays on the server until the round is over (long-poll /wait answers at the crash).
 function viewCrash(v) {
   v.innerHTML = `
-    <div class="card"><h1>Crash</h1>
-      <div class="crash-stage"><canvas id="cc"></canvas><div class="crash-mult" id="cm">1.00x</div></div>
-      <div class="history" id="chist"></div>
-    </div>
-    <div class="card"><div class="row">${amountInput('camt')}
-      <label>Auto cash-out at<input id="ctarget" type="number" step="0.01" min="1.01" value="2.00" style="width:120px"></label>
-      <button class="btn-primary" id="cgo" style="padding:12px 28px">Place bet</button></div>
-      <div class="result" id="cres"></div>
-      <p class="muted">Your bet cashes out automatically when the multiplier reaches your target. If it crashes first, you lose the stake.</p>
+    <div class="crash-layout">
+      <div class="card crash-panel">
+        <div class="seg" id="cmode"><button data-mode="manual" class="on">Manual</button><button data-mode="auto">Auto</button></div>
+        ${amountInput('camt')}
+        <label><span>Auto cash-out <span id="ctnote">(optional)</span></span><input id="ctarget" type="number" step="0.01" min="1.01" placeholder="Off"></label>
+        <details class="crash-auto hidden" id="cauto">
+          <summary>Autobet settings</summary>
+          <label>Number of bets<input id="acount" type="number" min="0" step="1" value="0"><span class="hint">0 = until stopped</span></label>
+          <label>On win<div class="split"><select id="awin"><option value="reset">Reset bet</option><option value="inc">Increase by</option></select><input id="awinp" type="number" min="0" step="1" value="0"><span>%</span></div></label>
+          <label>On loss<div class="split"><select id="aloss"><option value="reset">Reset bet</option><option value="inc">Increase by</option></select><input id="alossp" type="number" min="0" step="1" value="0"><span>%</span></div></label>
+          <label>Stop on profit (Coins)<input id="astopw" type="number" min="0" step="0.01" placeholder="Off"></label>
+          <label>Stop on loss (Coins)<input id="astopl" type="number" min="0" step="0.01" placeholder="Off"></label>
+        </details>
+        <button class="crash-btn" id="cgo">Place bet</button>
+        <div class="crash-stats hidden" id="astats"></div>
+        <div class="result" id="cres"></div>
+      </div>
+      <div class="card crash-main">
+        <div class="crash-stage"><canvas id="cc"></canvas>
+          <div class="crash-hud"><div class="crash-mult" id="cm">1.00x</div><div class="crash-sub" id="csub">Place a bet to launch</div></div>
+        </div>
+        <div class="history" id="chist"></div>
+      </div>
     </div>`;
   wireAmount('camt');
-  const canvas = $('#cc');
-  const ctx = canvas.getContext('2d');
-  const resize = () => { canvas.width = canvas.clientWidth * devicePixelRatio; canvas.height = canvas.clientHeight * devicePixelRatio; };
-  resize();
-  const hist = () => { $('#chist').innerHTML = state.crashHistory.slice(0, 15).map((m) => `<span class="balance" style="padding:3px 8px;font-size:13px;color:${m >= 2 ? 'var(--green)' : 'var(--red)'}">${m.toFixed(2)}x</span>`).join(''); };
-  hist();
+  const canvas = $('#cc'), ctx = canvas.getContext('2d');
+  const btn = $('#cgo'), cm = $('#cm'), csub = $('#csub'), cres = $('#cres');
+  let G = state.cfg?.crash?.growthPerMs || 0.00007;
+  const multAt = (ms) => Math.floor(100 * Math.exp(G * Math.max(0, ms))) / 100;
+  const msTo = (m) => (m <= 1 ? 0 : Math.ceil(Math.log(m) / G));
 
-  function draw(m, color) {
-    const W = canvas.width, H = canvas.height, pad = 20 * devicePixelRatio;
-    ctx.clearRect(0, 0, W, H);
-    const maxM = Math.max(2, m * 1.2);
-    ctx.strokeStyle = color; ctx.lineWidth = 4 * devicePixelRatio; ctx.beginPath();
-    for (let i = 0; i <= 60; i++) {
-      const mm = 1 + ((m - 1) * i) / 60;
-      const t = Math.log(mm) / Math.log(maxM);
-      const x = pad + (W - 2 * pad) * (i / 60) * Math.min(1, Math.log(m + 0.01) / Math.log(maxM) + 0.3);
-      const y = H - pad - (H - 2 * pad) * t;
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    }
-    ctx.stroke();
-  }
-  draw(1, '#f5b301');
+  // S.phase: idle | running | crashed. S.round is the latest server view of the round.
+  const S = { phase: 'idle', round: null, t0: 0, crashMs: null, cashedAt: null, endedAt: 0, shakeUntil: 0, pending: false, onCrash: null };
+  const A = { on: false, mode: 'manual' };
+  let particles = [];
+  const stars = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8 }));
 
-  $('#cgo').addEventListener('click', guard(async () => {
-    if (needLogin()) return;
-    const btn = $('#cgo'); btn.disabled = true;
-    $('#cres').textContent = '';
-    const cm = $('#cm'); cm.className = 'crash-mult';
-    try {
-      const r = await api('/api/games/crash', { method: 'POST', body: { amount: $('#camt').value, cashout: $('#ctarget').value } });
-      setBalance(state.me.balance - Math.round($('#camt').value * 100));
-      // Animate: multiplier grows exponentially, ~ e^(0.08 t) like most crash games.
-      const start = performance.now();
-      let cashed = false;
-      await new Promise((resolve) => {
-        const step = (now) => {
-          const t = (now - start) / 1000;
-          const m = Math.min(Math.floor(Math.exp(0.12 * t) * 100) / 100, r.crashPoint);
-          if (!cashed && r.win && m >= r.cashout) { cashed = true; $('#cres').innerHTML = `<span class="win">Cashed out at ${r.cashout.toFixed(2)}x · +${coins(r.payout)}</span>`; }
-          cm.textContent = m.toFixed(2) + 'x';
-          draw(m, cashed ? '#2fbf71' : '#f5b301');
-          if (m >= r.crashPoint) { cm.classList.add('bust'); cm.textContent = `Crashed @ ${r.crashPoint.toFixed(2)}x`; draw(m, '#e5484d'); resolve(); }
-          else requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      });
-      if (!r.win) $('#cres').innerHTML = `<span class="lose">Crashed before ${r.cashout.toFixed(2)}x</span>`;
-      state.crashHistory.unshift(r.crashPoint); hist();
-      await refreshMe();
-    } finally { btn.disabled = false; }
+  const hist = () => { $('#chist').innerHTML = state.crashHistory.slice(0, 18).map((m) => `<span class="crash-pill ${m >= 10 ? 'hi' : m >= 2 ? 'ok' : 'lo'}">${m.toFixed(2)}x</span>`).join(''); };
+  api('/api/games/crash').then((s) => {
+    G = s.growthPerMs || G;
+    if (!state.crashHistory.length) state.crashHistory = s.history.filter((x) => x != null);
+    hist();
+    if (s.active && S.phase === 'idle') resume(s.active);
+  }).catch(() => hist());
+
+  // ---------------------------------------------------------------- mode + settings
+  v.querySelectorAll('#cmode button').forEach((b) => b.addEventListener('click', () => {
+    if (A.on) return;
+    A.mode = b.dataset.mode;
+    v.querySelectorAll('#cmode button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#cauto').classList.toggle('hidden', A.mode !== 'auto');
+    $('#ctnote').textContent = A.mode === 'auto' ? '(required)' : '(optional)';
+    if (A.mode === 'auto' && !$('#ctarget').value) $('#ctarget').value = '2.00';
+    updateButton();
   }));
+
+  function updateButton() {
+    const r = S.round;
+    const live = S.phase === 'running' && r && r.status === 'active';
+    btn.className = 'crash-btn';
+    if (A.on) { btn.classList.add('stop'); btn.textContent = A.stopping ? 'Stopping…' : 'Stop autobet'; btn.disabled = !!A.stopping; return; }
+    if (live && A.mode === 'manual') {
+      const m = multAt(performance.now() - S.t0);
+      btn.classList.add('cash');
+      btn.innerHTML = `Cash out <b>◎ ${coins(Math.floor((r.amount * Math.round(m * 100)) / 100))}</b>`;
+      btn.disabled = S.pending;
+      return;
+    }
+    btn.textContent = A.mode === 'auto' ? 'Start autobet' : 'Place bet';
+    btn.disabled = S.pending || live;
+  }
+
+  btn.addEventListener('click', guard(async () => {
+    if (needLogin()) return;
+    if (A.on) { A.stopping = true; updateButton(); return; }
+    if (S.phase === 'running' && S.round?.status === 'active') return cashOut();
+    if (A.mode === 'auto') return runAuto();
+    await playRound(Number($('#camt').value), $('#ctarget').value);
+  }));
+
+  // ---------------------------------------------------------------- round flow
+  function beginRound(view, t0) {
+    if (S.phase === 'running' && S.round?.crashPoint) state.crashHistory.unshift(S.round.crashPoint), hist(); // replaced before it landed
+    Object.assign(S, { phase: 'running', round: view, t0, crashMs: null, cashedAt: null, shakeUntil: 0 });
+    particles = [];
+    cres.textContent = '';
+    cm.className = 'crash-mult';
+    csub.textContent = view.autoCashout ? `Auto cash-out at ${view.autoCashout.toFixed(2)}x` : 'Cash out before it crashes';
+    if (view.status === 'settled') settled(view);
+  }
+  function resume(view) {
+    beginRound(view, performance.now() - view.elapsedMs);
+    const done = new Promise((r) => { S.onCrash = r; });
+    watch(view.betId);
+    return done;
+  }
+
+  // Places a bet. Returns promises for the server's verdict (settled) and the end of the flight (landed).
+  async function playRound(amount, target) {
+    S.pending = true; updateButton();
+    let view;
+    try {
+      view = await api('/api/games/crash', { method: 'POST', body: { amount, autoCashout: target || null } });
+    } finally { S.pending = false; }
+    setBalance(state.me.balance - Math.round(amount * 100));
+    const landed = new Promise((r) => { S.onCrash = r; });
+    const settledP = new Promise((r) => { S.onSettled = r; });
+    beginRound(view, performance.now());
+    if (view.status === 'active') watch(view.betId);
+    updateButton();
+    return { landed, settledP };
+  }
+
+  // Long-poll until the server says the round is over (crash or auto cash-out).
+  async function watch(betId) {
+    while (canvas.isConnected && S.round?.betId === betId && S.round.status === 'active') {
+      let r;
+      try { r = await api(`/api/games/crash/${betId}/wait`); } catch (e) { await sleep(1000); continue; }
+      if (S.round?.betId !== betId) return;
+      if (r.status === 'active') { S.t0 = Math.min(S.t0, performance.now() - r.elapsedMs); continue; }
+      settled(r);
+    }
+  }
+
+  async function cashOut() {
+    const r = S.round;
+    S.pending = true; updateButton();
+    try { settled(await api('/api/games/crash/cashout', { method: 'POST', body: { betId: r.betId } })); } finally { S.pending = false; updateButton(); }
+  }
+
+  function settled(view) {
+    if (S.round?.settledSeen) return;
+    S.round = { ...view, settledSeen: true };
+    S.crashMs = view.crashMs;
+    const cb = S.onSettled; S.onSettled = null;
+    if (cb) cb(S.round);
+    if (view.cashedOutAt) {
+      S.cashedAt = view.cashedOutAt;
+      cres.innerHTML = `<span class="win">Cashed out at ${view.cashedOutAt.toFixed(2)}x · won ◎ ${coins(view.payout)}</span>`;
+      csub.textContent = `You cashed out at ${view.cashedOutAt.toFixed(2)}x`;
+      refreshMe();
+    } else {
+      // The server already crashed it: never let the client show a later multiplier.
+      S.t0 = Math.min(S.t0, performance.now() - view.crashMs);
+    }
+    updateButton();
+  }
+
+  function crashNow(now) {
+    const r = S.round;
+    S.phase = 'crashed'; S.endedAt = now; S.shakeUntil = now + 450;
+    cm.className = 'crash-mult bust';
+    cm.innerHTML = `<small>CRASHED</small>${r.crashPoint.toFixed(2)}x`;
+    if (!r.cashedOutAt) { cres.innerHTML = `<span class="lose">Crashed at ${r.crashPoint.toFixed(2)}x · −◎ ${coins(r.amount)}</span>`; csub.textContent = 'Better luck next round'; refreshMe(); }
+    state.crashHistory.unshift(r.crashPoint); hist();
+    S.round = { ...r, crashPoint: null }; // pushed to history once
+    boom();
+    updateButton();
+    const cb = S.onCrash; S.onCrash = null;
+    if (cb) cb(r);
+  }
+
+  // ---------------------------------------------------------------- autobet
+  async function runAuto() {
+    const base = Number($('#camt').value), target = Number($('#ctarget').value);
+    if (!(target >= 1.01)) throw new Error('Set an auto cash-out of at least 1.01x for autobet');
+    const count = Math.max(0, Math.floor(Number($('#acount').value) || 0));
+    const stopW = Number($('#astopw').value) || 0, stopL = Number($('#astopl').value) || 0;
+    const onWin = { mode: $('#awin').value, pct: Number($('#awinp').value) || 0 };
+    const onLoss = { mode: $('#aloss').value, pct: Number($('#alossp').value) || 0 };
+    Object.assign(A, { on: true, stopping: false, played: 0, profit: 0, bet: base });
+    v.querySelectorAll('.crash-panel input, .crash-panel select').forEach((x) => (x.disabled = true));
+    const stats = $('#astats'); stats.classList.remove('hidden');
+    const showStats = () => { stats.innerHTML = `<span>Bets <b>${A.played}${count ? ' / ' + count : ''}</b></span><span>Profit <b class="${A.profit >= 0 ? 'pos' : 'neg'}">${A.profit >= 0 ? '+' : '−'}◎ ${coins(Math.abs(A.profit))}</b></span><span>Next bet <b>◎ ${A.bet.toFixed(2)}</b></span>`; };
+    showStats(); updateButton();
+    let why = 'Autobet stopped';
+    try {
+      while (A.on && !A.stopping && canvas.isConnected) {
+        $('#camt').value = A.bet.toFixed(2);
+        const { landed, settledP } = await playRound(A.bet, target);
+        // Wait for the server's verdict, then give the rocket up to 1.5 s to finish its flight.
+        const r = await settledP;
+        if (!canvas.isConnected) break;
+        await Promise.race([landed, sleep(1500)]);
+        A.played++;
+        A.profit += r.payout - r.amount; // cents
+        const rule = r.payout > 0 ? onWin : onLoss;
+        A.bet = rule.mode === 'reset' ? base : Math.round(A.bet * (1 + rule.pct / 100) * 100) / 100;
+        A.bet = Math.min(Math.max(A.bet, state.cfg.minBet / 100), state.cfg.maxBet / 100);
+        showStats();
+        if (count && A.played >= count) { why = `Autobet finished ${count} bets`; break; }
+        if (stopW && A.profit >= stopW * 100) { why = 'Profit target reached'; break; }
+        if (stopL && -A.profit >= stopL * 100) { why = 'Loss limit reached'; break; }
+        await sleep(600);
+      }
+    } catch (e) {
+      why = `Autobet stopped: ${e.message}`;
+    } finally {
+      A.on = false; A.stopping = false;
+      if (canvas.isConnected) {
+        v.querySelectorAll('.crash-panel input, .crash-panel select').forEach((x) => (x.disabled = false));
+        $('#camt').value = base.toFixed(2);
+        updateButton();
+        toast(why);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- drawing
+  const dpr = () => devicePixelRatio || 1;
+  function resize() {
+    const w = Math.round(canvas.clientWidth * dpr()), h = Math.round(canvas.clientHeight * dpr());
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+  const niceStep = (range, lines, steps) => steps.find((s) => range / s <= lines) || steps[steps.length - 1];
+
+  function boom() {
+    const p = S.tip || { x: 0, y: 0 };
+    const k = dpr();
+    for (let i = 0; i < 90; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (1 + Math.random() * 7) * k;
+      particles.push({ x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, decay: 0.012 + Math.random() * 0.02, size: (2 + Math.random() * 4) * k, color: ['#ffd23f', '#ff8c2b', '#ff4d4d', '#fff3b0'][i % 4] });
+    }
+  }
+
+  function drawRocket(x, y, angle, scale, t) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(angle); ctx.scale(scale, scale);
+    // flame
+    const fl = 14 + Math.sin(t / 40) * 4 + Math.random() * 4;
+    const fg = ctx.createLinearGradient(-12, 0, -12 - fl, 0);
+    fg.addColorStop(0, '#fff6c2'); fg.addColorStop(0.4, '#ffb020'); fg.addColorStop(1, 'rgba(255,60,30,0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.moveTo(-10, -5); ctx.quadraticCurveTo(-12 - fl, 0, -10, 5); ctx.closePath(); ctx.fill();
+    // fins
+    ctx.fillStyle = '#e5484d';
+    ctx.beginPath(); ctx.moveTo(-8, -5); ctx.lineTo(-14, -12); ctx.lineTo(-2, -6); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-8, 5); ctx.lineTo(-14, 12); ctx.lineTo(-2, 6); ctx.closePath(); ctx.fill();
+    // body
+    const bg = ctx.createLinearGradient(0, -7, 0, 7);
+    bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, '#b9c0d4');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.moveTo(-11, -6); ctx.lineTo(8, -6); ctx.quadraticCurveTo(20, 0, 8, 6); ctx.lineTo(-11, 6); ctx.closePath(); ctx.fill();
+    // nose + window
+    ctx.fillStyle = '#e5484d';
+    ctx.beginPath(); ctx.moveTo(8, -6); ctx.quadraticCurveTo(20, 0, 8, 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3ec5ff'; ctx.strokeStyle = '#1b2233'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(1, 0, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function frame(now) {
+    if (!canvas.isConnected) return; // view left: stop the loop
+    requestAnimationFrame(frame);
+    resize();
+    const k = dpr(), W = canvas.width, H = canvas.height;
+    const r = S.round;
+    let elapsed = S.phase === 'idle' ? 0 : S.phase === 'crashed' ? S.crashMs : now - S.t0;
+    if (S.phase === 'running' && S.crashMs != null && elapsed >= S.crashMs) { elapsed = S.crashMs; crashNow(now); }
+    const flying = S.phase === 'running';
+    const exact = Math.exp(G * elapsed);
+    const m = multAt(elapsed);
+
+    ctx.save();
+    if (now < S.shakeUntil) { const s = ((S.shakeUntil - now) / 450) * 8 * k; ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
+
+    // sky
+    const sky = ctx.createRadialGradient(W * 0.8, H * 0.1, 0, W * 0.6, H * 0.4, W);
+    sky.addColorStop(0, S.phase === 'crashed' ? '#3a1420' : '#2a1d55'); sky.addColorStop(1, '#0b0d16');
+    ctx.fillStyle = sky; ctx.fillRect(-20, -20, W + 40, H + 40);
+    // stars drift faster as the multiplier climbs
+    const speed = flying ? Math.min(0.012, 0.0008 + G * exact * 6) : 0.0002;
+    for (const s of stars) {
+      s.x -= speed * s.z; s.y += speed * s.z * 0.55;
+      if (s.x < 0) s.x += 1; if (s.y > 1) s.y -= 1;
+      ctx.fillStyle = `rgba(255,255,255,${0.25 + s.z * 0.6})`;
+      const len = flying ? Math.min(14, speed * 900 * s.z) * k : 0;
+      if (len > 1.5) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = s.z * 1.4 * k; ctx.beginPath(); ctx.moveTo(s.x * W, s.y * H); ctx.lineTo(s.x * W + len, s.y * H - len * 0.55); ctx.stroke(); } else ctx.fillRect(s.x * W, s.y * H, s.z * 1.8 * k, s.z * 1.8 * k);
+    }
+
+    // axes: time on x, multiplier on y, both rescale as the round grows
+    const L = 48 * k, B = 30 * k, T = 20 * k, R = 30 * k;
+    const tMax = Math.max(10000, elapsed * 1.2), mMax = Math.max(2, exact * 1.25);
+    const X = (ms) => L + ((W - L - R) * ms) / tMax;
+    const Y = (mm) => H - B - ((H - B - T) * (mm - 1)) / (mMax - 1);
+    ctx.font = `${11 * k}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(200,205,225,.55)'; ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = k;
+    const ys = niceStep(mMax - 1, 5, [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500]);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let mm = 1; mm <= mMax; mm += ys) { const y = Y(mm); ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(W - R, y); ctx.stroke(); ctx.fillText(`${+mm.toFixed(1)}x`, L - 8 * k, y); }
+    const xs = niceStep(tMax / 1000, 6, [2, 5, 10, 15, 30, 60]);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let s = xs; s * 1000 <= tMax; s += xs) { const x = X(s * 1000); ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, H - B); ctx.stroke(); ctx.fillText(`${s}s`, x, H - B + 8 * k); }
+
+    // curve with glow and filled area
+    const pts = [];
+    for (let i = 0; i <= 90; i++) { const ms = (elapsed * i) / 90; pts.push([X(ms), Y(Math.exp(G * ms))]); }
+    const tip = { x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] };
+    S.tip = tip;
+    const hot = S.phase === 'crashed' ? '#ff4d5e' : S.cashedAt ? '#2fbf71' : '#ffb020';
+    if (elapsed > 0) {
+      const area = ctx.createLinearGradient(0, tip.y, 0, H - B);
+      area.addColorStop(0, hot + '55'); area.addColorStop(1, hot + '00');
+      ctx.beginPath(); ctx.moveTo(X(0), H - B); pts.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.lineTo(tip.x, H - B); ctx.closePath();
+      ctx.fillStyle = area; ctx.fill();
+      const line = ctx.createLinearGradient(X(0), 0, tip.x, 0);
+      line.addColorStop(0, S.phase === 'crashed' ? '#8a2a3a' : '#f5b301'); line.addColorStop(1, hot);
+      ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.strokeStyle = line; ctx.lineWidth = 4 * k; ctx.lineCap = 'round'; ctx.shadowColor = hot; ctx.shadowBlur = 18 * k; ctx.stroke(); ctx.shadowBlur = 0;
+    }
+    // cash-out marker
+    if (S.cashedAt && r) {
+      const cx = X(msTo(S.cashedAt)), cy = Y(S.cashedAt);
+      ctx.fillStyle = '#2fbf71'; ctx.beginPath(); ctx.arc(cx, cy, 6 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * k; ctx.stroke();
+      ctx.font = `700 ${12 * k}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(`${S.cashedAt.toFixed(2)}x · ◎ ${coins(Math.floor((r.amount * Math.round(S.cashedAt * 100)) / 100))}`, cx, cy - 10 * k);
+    }
+    // rocket + exhaust
+    if (S.phase !== 'crashed') {
+      const [px, py] = pts[Math.max(0, pts.length - 4)];
+      const angle = elapsed > 0 ? Math.atan2(tip.y - py, tip.x - px) : -0.5;
+      if (flying) for (let i = 0; i < 2; i++) particles.push({ x: tip.x - Math.cos(angle) * 14 * k, y: tip.y - Math.sin(angle) * 14 * k, vx: -Math.cos(angle) * 2 * k + (Math.random() - 0.5) * k, vy: -Math.sin(angle) * 2 * k + (Math.random() - 0.5) * k, life: 0.8, decay: 0.03, size: (2 + Math.random() * 3) * k, color: Math.random() < 0.5 ? '#ffb020' : '#9aa3c7' });
+      drawRocket(tip.x, tip.y, angle, 1.6 * k, now);
+    }
+    for (const p of particles) {
+      p.x += p.vx; p.y += p.vy; p.vx *= 0.97; p.vy *= 0.97; p.life -= p.decay;
+      ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * Math.max(0.3, p.life), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    particles = particles.filter((p) => p.life > 0);
+    if (S.phase === 'crashed' && now - S.endedAt < 160) { ctx.fillStyle = `rgba(255,80,80,${0.25 * (1 - (now - S.endedAt) / 160)})`; ctx.fillRect(0, 0, W, H); }
+    ctx.restore();
+
+    // HUD
+    if (S.phase !== 'crashed') {
+      cm.textContent = m.toFixed(2) + 'x';
+      cm.className = 'crash-mult' + (S.cashedAt ? ' cashed' : m >= 10 ? ' hot' : m >= 2 ? ' warm' : '');
+      cm.style.transform = flying ? `scale(${1 + Math.min(0.25, Math.log10(exact) * 0.12)})` : '';
+    } else cm.style.transform = '';
+    if (flying && r?.status === 'active') updateButton();
+  }
+  requestAnimationFrame(frame);
+  updateButton();
 }
 
 // ------------------------------------------------------------------ Cards

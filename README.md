@@ -31,7 +31,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 - **Provably fair** (`src/fair.js`): HMAC-SHA256(serverSeed, `clientSeed:nonce:round`). Players see the seed hash before betting, can set their client seed and rotate to reveal the old server seed.
 - **Games** (`src/games/`), all settings in `src/config.js`:
   - Roulette: 15 slots (7 red, 7 black, 1 green). Pays 2x / 2x / 14x (~93.3% RTP). Your spec said 12:1 for green: set `roulette.payout.green` to 12 for that (green RTP then drops to 80%).
-  - Crash: 4% house edge, player sets an auto cash-out before the round.
+  - Crash: 4% house edge. Live rounds timed by the server (multiplier = e^(0.00007 x ms), 2x at ~10 s): cash out live with the button, or set an auto cash-out. The crash point never leaves the server while the round runs; the client long-polls `/api/games/crash/:id/wait`, which answers the moment it crashes. Rounds left running are settled by a 1-second sweep. Autobet (count, on win / on loss reset or increase %, stop on profit / loss) runs in the browser.
   - Blackjack: 3:2 blackjack, dealer stands on all 17s, hit / stand / double.
   - Baccarat: standard punto banco third-card rules; player 2x, banker 1.95x, tie 9x (player/banker push on tie).
 - **Deposits** (`src/wallet.js`, `src/providers/payments.js`): user picks coin and Coins amount, gets an address and exact crypto amount from NOWPayments, and is credited when the signed IPN webhook reports `finished`. Credited exactly once; underpayments credit proportionally.
@@ -58,7 +58,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 
 ## Next steps worth doing
 
-- Shared live rounds for Roulette and Crash over WebSockets (right now each spin/round is per player).
+- Shared multiplayer rounds for Roulette and Crash over WebSockets (right now each spin/round is per player, with its own provably fair seed).
 - Responsible gambling tools and country geo-blocking.
 - PostgreSQL instead of SQLite once there's real traffic; email verification; 2FA for players; login rate limiting.
 - Blackjack split and insurance.

@@ -1,6 +1,7 @@
 const config = require('./config');
 const { openDb } = require('./db');
 const { createApp } = require('./app');
+const crash = require('./games/crash');
 const { MockPaymentProvider, NowPaymentsProvider } = require('./providers/payments');
 
 function fail(msg) { console.error(msg); process.exit(1); }
@@ -17,4 +18,6 @@ const payments = config.MODE === 'play' ? new MockPaymentProvider() : new NowPay
 const db = openDb(config.DB_PATH);
 const app = createApp({ db, payments });
 app.set('trust proxy', 1);
+// Settle crash rounds whose player left mid-round (auto cash-outs pay, the rest lose at the crash point).
+setInterval(() => { try { crash.sweep(db); } catch (e) { console.error('crash sweep:', e); } }, 1000).unref();
 app.listen(config.PORT, () => console.log(`Coins casino [${config.MODE} mode] on http://localhost:${config.PORT}`));

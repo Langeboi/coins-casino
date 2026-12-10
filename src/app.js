@@ -78,12 +78,27 @@ function createApp({ db, payments }) {
   app.post('/api/fair/rotate', wrap((req) => {
     const cs = req.body?.clientSeed;
     if (cs !== undefined && (typeof cs !== 'string' || !/^[\w-]{1,64}$/.test(cs))) throw new AppError('Client seed: 1-64 letters, digits, - or _');
+    crash.settleExpired(db, req.user.id);
     return tx(db, () => fair.rotate(db, req.user.id, cs));
   }));
 
   // Games
   app.post('/api/games/roulette', wrap((req) => roulette.play(db, req.user.id, req.body || {})));
-  app.post('/api/games/crash', wrap((req) => crash.play(db, req.user.id, req.body || {})));
+  app.get('/api/games/crash', wrap((req) => crash.status(db, req.user.id)));
+  app.post('/api/games/crash', wrap((req) => crash.start(db, req.user.id, req.body || {})));
+  app.post('/api/games/crash/cashout', wrap((req) => crash.cashout(db, req.user.id, req.body || {})));
+  app.get('/api/games/crash/:id', wrap((req) => crash.round(db, req.user.id, req.params.id)));
+  // Long-poll: answers the moment the round crashes or auto-cashes (or after 20 s, then the client asks again).
+  app.get('/api/games/crash/:id/wait', (req, res, next) => {
+    try {
+      const bet = crash.getBet(db, req.user.id, req.params.id);
+      const ms = bet.status === 'active' ? Math.min(crash.msUntilDone(db, bet), 20_000) : 0;
+      const t = setTimeout(() => {
+        try { res.json(crash.round(db, req.user.id, req.params.id)); } catch (e) { next(e); }
+      }, ms);
+      res.on('close', () => clearTimeout(t));
+    } catch (e) { next(e); }
+  });
   app.post('/api/games/baccarat', wrap((req) => baccarat.play(db, req.user.id, req.body || {})));
   app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));
   app.post('/api/games/blackjack/start', wrap((req) => blackjack.start(db, req.user.id, req.body || {})));
