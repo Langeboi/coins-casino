@@ -4,6 +4,7 @@
 
 const SLOT_GAMES = {
   jamboree: { title: 'Jelly Jamboree', blurb: '5 reels · 20 lines · Sticky Jam free spins', art: ['jj-king', 'jj-wild', 'jj-squid'], view: (v) => viewJamboree(v) },
+  carnival: { title: 'Midnight Carnival', blurb: 'Shifting reels · up to 15,552 ways · cursed multiplier wilds', art: ['cv-ringmaster', 'cv-wild', 'cv-fortune'], view: (v) => viewCarnival(v) },
   cascade: { title: 'Cosmic Cascade', blurb: 'Pays anywhere · tumbles · star orbs up to 500x', art: ['cc-nova', 'cc-scatter', 'cc-ufo'], view: (v) => viewCascade(v) },
 };
 const SLOT_SPEEDS = { normal: { label: 'Normal', icon: '▶', f: 1 }, fast: { label: 'Fast', icon: '▶▶', f: 0.5 }, turbo: { label: 'Turbo', icon: '⚡', f: 0.2 } };

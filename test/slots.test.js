@@ -14,6 +14,7 @@ const { MockPaymentProvider } = require('../src/providers/payments');
 const { seeded } = require('../src/games/slots/rng');
 const jb = require('../src/games/slots/jamboree-engine');
 const cc = require('../src/games/slots/cascade-engine');
+const cv = require('../src/games/slots/carnival-engine');
 const slots = require('../src/games/slots');
 const rtp = require('../scripts/slots-rtp');
 
@@ -49,11 +50,36 @@ test('Cascade pays anywhere and tumbles until nothing wins', () => {
   }
 });
 
+test('Carnival ways: wild multipliers multiply across a way', () => {
+  const e = cv.createEngine(config.slots.carnival);
+  // ringmaster x1 on reel 1, wild x3 + ringmaster on reel 2 (weight 4), wild x2 on reel 3, then nothing.
+  const grid = [['ringmaster', 'ticket'], [3, 'ringmaster'], [2, 'popcorn'], ['ticket', 'ticket'], ['mask', 'mask'], ['candy', 'candy']];
+  const r = e.evaluate(grid);
+  const w = r.wins.find((x) => x.symbol === 'ringmaster');
+  assert.deepStrictEqual([w.reels, w.ways], [3, 1 * 4 * 2]);
+  assert.strictEqual(w.pay, config.slots.carnival.pays.ringmaster[0] * 8);
+  // Reel 1 never counts a wild.
+  assert.ok(!e.evaluate([[5, 5], ['mask'], ['mask'], ['mask'], ['x'], ['x']]).wins.length);
+  // Free spins: full-height reels, cursed wilds stay put.
+  const next = seeded(4);
+  for (let i = 0; i < 200; i++) {
+    const out = e.play(next, { buy: 'super' });
+    assert.strictEqual(out.startWilds.length, config.slots.carnival.buyTiers.super.startWilds);
+    const stuck = new Map(out.startWilds.map(([rr, y, m]) => [`${rr},${y}`, m]));
+    for (const f of out.freeSpins) {
+      assert.deepStrictEqual(f.grid.map((c) => c.length), config.slots.carnival.maxHeights);
+      for (const [k, m] of stuck) { const [rr, y] = k.split(',').map(Number); assert.strictEqual(f.grid[rr][y], m); }
+      for (const [rr, y] of f.cursed) stuck.set(`${rr},${y}`, f.grid[rr][y]);
+    }
+  }
+});
+
 test('max win cap holds, free spins included', () => {
   const capJ = jb.createEngine({ ...config.slots.jamboree, maxWin: 20 });
   const capC = cc.createEngine({ ...config.slots.cascade, maxWin: 50 });
+  const capV = cv.createEngine({ ...config.slots.carnival, maxWin: 300 });
   const next = seeded(9);
-  let hitJ = false, hitC = false;
+  let hitJ = false, hitC = false, hitV = false;
   for (let i = 0; i < 3000; i++) {
     const a = capJ.play(next);
     assert.ok(a.multiplier <= 20);
@@ -61,8 +87,11 @@ test('max win cap holds, free spins included', () => {
     const b = capC.play(next, { buy: i % 2 === 0 });
     assert.ok(b.multiplier <= 50);
     hitC ||= b.capped;
+    const v = capV.play(next, { buy: i % 3 === 0 ? 'super' : false });
+    assert.ok(v.multiplier <= 300);
+    hitV ||= v.capped;
   }
-  assert.ok(hitJ && hitC, 'cap was reached at least once');
+  assert.ok(hitJ && hitC && hitV, 'cap was reached at least once');
 });
 
 test('every slot mode returns about 94%', () => {
@@ -73,6 +102,9 @@ test('every slot mode returns about 94%', () => {
     assert.ok(Math.abs(r.rtp - 0.94) < tol, `${r.game} ${r.mode}: ${(r.rtp * 100).toFixed(2)}% ±${(r.se * 100).toFixed(2)}`);
   }
   // Jamboree base game is exact, not simulated.
+  // Every Carnival bonus buy tier costs what the person asked for.
+  assert.deepStrictEqual(Object.values(config.slots.carnival.buyTiers).map((t) => t.price), [100, 250, 2000]);
+  assert.strictEqual(config.slots.carnival.maxWin, 66666);
   const b = rtp.jamboreeBase();
   assert.ok(b.lines > 0.6 && b.lines < 0.7 && b.trigger > 1 / 260 && b.trigger < 1 / 160);
 });
@@ -133,11 +165,18 @@ test('slot API: costs, payouts, ledger and provable fairness', async () => {
   assert.deepStrictEqual(bets.map((x) => x.game).sort(), ['cascade', 'cascade', 'jamboree']);
   assert.ok(JSON.stringify(bets).length < 5000, 'bet history keeps a summary, not every grid');
 
-  // Reveal the seed and recompute the bought feature from it.
+  const v = (await c('/api/games/slots/carnival', { method: 'POST', body: { amount: 0.1, buy: 'better' } })).data;
+  assert.strictEqual(v.cost, 2500);
+  assert.strictEqual(v.startWilds.length, 1);
+  assert.strictEqual((await c('/api/games/slots/carnival', { method: 'POST', body: { amount: 1, buy: 'mega' } })).status, 400);
+  assert.strictEqual((await c('/api/games/slots/carnival', { method: 'POST', body: { amount: 1, buy: '__proto__' } })).status, 400);
+  // Reveal the seed and recompute the bought features from it.
   const rev = (await c('/api/fair/rotate', { method: 'POST', body: {} })).data.revealed;
   const again = slots.replay('cascade', fair.floats(rev.serverSeed, rev.clientSeed, b.nonce), { buy: true });
   assert.strictEqual(again.multiplier, b.multiplier);
   assert.deepStrictEqual(again.freeSpins.map((f) => f.win), b.freeSpins.map((f) => f.win));
+  const againV = slots.replay('carnival', fair.floats(rev.serverSeed, rev.clientSeed, v.nonce), { buy: 'better' });
+  assert.strictEqual(againV.multiplier, v.multiplier);
   const againJ = slots.replay('jamboree', fair.floats(rev.serverSeed, rev.clientSeed, j.nonce));
   assert.deepStrictEqual(againJ.grid, j.grid);
 });

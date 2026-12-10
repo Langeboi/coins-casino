@@ -7,6 +7,7 @@ const config = require('../src/config');
 const { seeded } = require('../src/games/slots/rng');
 const jbEngine = require('../src/games/slots/jamboree-engine');
 const ccEngine = require('../src/games/slots/cascade-engine');
+const cvEngine = require('../src/games/slots/carnival-engine');
 
 const meanSe = (sum, sq, n) => ({ mean: sum / n, se: Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2) / n) });
 
@@ -69,6 +70,31 @@ function cascadeBase(spins, seed, ante, cfg = config.slots.cascade) {
   return { ...meanSe(sum, sq, spins), trigger: trig / spins, hitRate: hits / spins };
 }
 
+// Midnight Carnival: base game alone, then the feature for each number of free spins it can award,
+// then every bonus buy tier.
+function carnivalBase(spins, seed, cfg = config.slots.carnival) {
+  const e = cvEngine.createEngine({ ...cfg, freeSpins: {} });
+  const next = seeded(seed);
+  let sum = 0, sq = 0, hits = 0;
+  const triggers = {};
+  for (let i = 0; i < spins; i++) {
+    const r = e.play(next);
+    sum += r.baseWin; sq += r.baseWin ** 2;
+    if (r.baseWin > 0) hits++;
+    const award = cfg.freeSpins[Math.min(r.scatters, 6)];
+    if (award) triggers[award] = (triggers[award] || 0) + 1 / spins;
+  }
+  return { ...meanSe(sum, sq, spins), triggers, hitRate: hits / spins };
+}
+// tier: a buyTiers entry, or { spins: n, startWilds: 0 } for a naturally triggered feature.
+function carnivalFeature(tier, features, seed, cfg = config.slots.carnival) {
+  const e = cvEngine.createEngine({ ...cfg, buyTiers: { t: tier } });
+  const next = seeded(seed);
+  let sum = 0, sq = 0, max = 0;
+  for (let i = 0; i < features; i++) { const m = e.play(next, { buy: 't' }).multiplier; sum += m; sq += m * m; if (m > max) max = m; }
+  return { ...meanSe(sum, sq, features), max };
+}
+
 function report({ spins = 1_000_000, features = 100_000, seed = 7 } = {}) {
   const out = [];
   const jb = jamboreeBase();
@@ -81,6 +107,18 @@ function report({ spins = 1_000_000, features = 100_000, seed = 7 } = {}) {
     const b = cascadeBase(spins, seed + (ante ? 3 : 2), ante);
     out.push({ game: 'cascade', mode, rtp: (b.mean + b.trigger * cf.mean) / cost, se: Math.hypot(b.se, b.trigger * cf.se) / cost, base: b.mean / cost, trigger: b.trigger, feature: cf.mean, hitRate: b.hitRate });
   }
+  const m = config.slots.carnival;
+  for (const [name, tier] of Object.entries(m.buyTiers)) {
+    const f = carnivalFeature(tier, Math.round(features / 2), seed + 20 + tier.price);
+    out.push({ game: 'carnival', mode: `buy ${name} ${tier.price}x`, rtp: f.mean / tier.price, se: f.se / tier.price, base: 0, trigger: 1, feature: f.mean, max: f.max });
+  }
+  const mb = carnivalBase(spins, seed + 4);
+  let feat = 0, featSe2 = 0, trig = 0;
+  for (const [k, p] of Object.entries(mb.triggers)) {
+    const f = carnivalFeature({ spins: Number(k), startWilds: 0 }, Math.round(features / 2), seed + 10 + Number(k));
+    feat += p * f.mean; featSe2 += (p * f.se) ** 2; trig += p;
+  }
+  out.push({ game: 'carnival', mode: 'normal', rtp: mb.mean + feat, se: Math.sqrt(mb.se ** 2 + featSe2), base: mb.mean, trigger: trig, feature: feat / trig, hitRate: mb.hitRate });
   return out;
 }
 
@@ -91,4 +129,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { report, jamboreeBase, jamboreeFeature, cascadeFeature, cascadeBase };
+module.exports = { report, jamboreeBase, jamboreeFeature, cascadeFeature, cascadeBase, carnivalBase, carnivalFeature };

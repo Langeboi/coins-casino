@@ -140,6 +140,35 @@ module.exports = {
       anteCost: 1.25, // "Bonus chance" bet: 1.25x stake, more scatters
       buyPrice: 100, // bonus buy: x bet, starts the free spins directly
     },
+    carnival: {
+      maxWin: 66666,
+      maxHeights: [4, 6, 6, 6, 6, 3],
+      // Chance of each reel height per spin (free spins always use full height).
+      heights: [
+        { 2: 3, 3: 4, 4: 3 }, { 2: 2, 3: 3, 4: 3, 5: 2, 6: 1 }, { 2: 2, 3: 3, 4: 3, 5: 2, 6: 1 },
+        { 2: 2, 3: 3, 4: 3, 5: 2, 6: 1 }, { 2: 2, 3: 3, 4: 3, 5: 2, 6: 1 }, { 2: 1, 3: 1 },
+      ],
+      // Pay per way for 3 / 4 / 5 / 6 reels in a row (x bet). A way's pay is multiplied by its wild multipliers.
+      pays: {
+        ringmaster: [0.275, 0.6875, 1.375, 4.125], strongman: [0.22, 0.55, 1.1, 2.75], fortune: [0.165, 0.4125, 0.825, 2.2], mask: [0.1375, 0.33, 0.6875, 1.65],
+        candy: [0.055, 0.11, 0.22, 0.55], balloon: [0.055, 0.11, 0.22, 0.55], popcorn: [0.0412, 0.0825, 0.165, 0.4125], ticket: [0.0412, 0.0825, 0.165, 0.4125],
+      },
+      symbols: {
+        base: [0, 1, 2, 3, 4, 5].map((r) => ({ ticket: 30, popcorn: 30, balloon: 27, candy: 27, mask: 18, fortune: 15, strongman: 12, ringmaster: 10, curse: r >= 1 && r <= 4 ? 4 : 0, scatter: 2.94 })),
+        free: [0, 1, 2, 3, 4, 5].map((r) => ({ ticket: 30, popcorn: 30, balloon: 27, candy: 27, mask: 18, fortune: 15, strongman: 12, ringmaster: 10, curse: r >= 1 && r <= 4 ? 0.9 : 0, scatter: 1.5 })),
+      },
+      // Multiplier a cursed card reveals, with weights.
+      curse: { base: { 2: 50, 3: 25, 4: 12, 5: 8, 10: 5 }, free: { 2: 50, 3: 25, 4: 12, 5: 8, 10: 5 } },
+      freeSpins: { 3: 8, 4: 10, 5: 12, 6: 15 },
+      retrigger: { scatters: 3, spins: 3 },
+      maxFreeSpins: 60,
+      // Bonus buys (price x bet). Higher tiers start the free spins with cursed wilds already stuck on the reels.
+      buyTiers: {
+        normal: { price: 100, spins: 10, startWilds: 0 },
+        better: { price: 250, spins: 10, startWilds: 1, startCurse: { 2: 60, 3: 25, 4: 10, 5: 5 } },
+        super: { price: 2000, spins: 10, startWilds: 3, startCurse: { 2: 32, 3: 31, 4: 19, 5: 18 } },
+      },
+    },
   },
 
   welcomeBonus: {
@@ -150,7 +179,7 @@ module.exports = {
     maxBetWhileActive: 10_00, // 10 Coins
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1, jamboree: 1, cascade: 1 },
+    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1, jamboree: 1, cascade: 1, carnival: 1 },
   },
 
   responsibleGambling: {

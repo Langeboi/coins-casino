@@ -8,20 +8,26 @@ const { parseAmount, placeBet, recordBet } = require('../common');
 const bonus = require('../../bonus');
 const jamboreeEngine = require('./jamboree-engine');
 const cascadeEngine = require('./cascade-engine');
+const carnivalEngine = require('./carnival-engine');
 
 const engines = {
   jamboree: jamboreeEngine.createEngine(config.slots.jamboree),
   cascade: cascadeEngine.createEngine(config.slots.cascade),
+  carnival: carnivalEngine.createEngine(config.slots.carnival),
 };
 
 // Bet + mode -> what the player pays. Payouts are always multiples of the base bet.
 function cost(game, amount, body) {
-  if (game !== 'cascade') {
-    if (body.buy || body.ante) throw new AppError('This slot has no bonus buy or bonus chance bet');
-    return { cost: amount, opts: {} };
+  const c = config.slots[game];
+  const ante = body.ante === true;
+  if (c.buyTiers && body.buy) {
+    // Tiered bonus buy: buy is a tier name, or true for the first tier.
+    const tier = body.buy === true ? Object.keys(c.buyTiers)[0] : body.buy;
+    if (typeof tier !== 'string' || !Object.hasOwn(c.buyTiers, tier)) throw new AppError(`Bonus buy must be one of ${Object.keys(c.buyTiers).join(', ')}`);
+    return { cost: Math.round(amount * c.buyTiers[tier].price), opts: { buy: tier } };
   }
-  const c = config.slots.cascade;
-  const buy = body.buy === true, ante = body.ante === true;
+  const buy = body.buy === true;
+  if ((buy && !c.buyPrice) || (ante && !c.anteCost)) throw new AppError(buy ? 'This slot has no bonus buy' : 'This slot has no bonus chance bet');
   if (buy) return { cost: Math.round(amount * c.buyPrice), opts: { buy } };
   if (ante) return { cost: Math.round(amount * c.anteCost), opts: { ante } };
   return { cost: amount, opts: {} };
@@ -51,10 +57,11 @@ function play(db, userId, game, body) {
 
 // Paytables and rules for the front end.
 function info() {
-  const j = config.slots.jamboree, c = config.slots.cascade;
+  const j = config.slots.jamboree, c = config.slots.cascade, m = config.slots.carnival;
   return {
     jamboree: { maxWin: j.maxWin, pays: j.pays, lineCount: jamboreeEngine.LINES.length, lines: jamboreeEngine.LINES, scatterPays: j.scatterPays, freeSpins: j.freeSpins, retrigger: j.retrigger },
     cascade: { maxWin: c.maxWin, tiers: c.tiers, pays: c.pays, scatterPays: c.scatterPays, trigger: c.trigger, freeSpins: c.freeSpins, retrigger: c.retrigger, anteCost: c.anteCost, buyPrice: c.buyPrice, orbValues: Object.keys(c.orbs).map(Number) },
+    carnival: { maxWin: m.maxWin, maxHeights: m.maxHeights, pays: m.pays, freeSpins: m.freeSpins, retrigger: m.retrigger, buyTiers: m.buyTiers, curseValues: Object.keys(m.curse.base).map(Number) },
     betSizes: config.slots.betSizes,
   };
 }

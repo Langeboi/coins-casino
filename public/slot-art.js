@@ -47,6 +47,9 @@
     ${grad('cc-g-ufo', '#b9ff9e', '#1fae5a')}${lin('cc-g-ufodisc', [[0, '#e6ecff'], [1, '#7480a8']])}
     ${grad('cc-g-nova', '#ffffff', '#ffcc00')}${grad('cc-g-hole', '#000000', '#3a0b6b')}
     ${lin('cc-g-swirl', [[0, '#ff4dff'], [0.5, '#7a5cff'], [1, '#00e5ff']], 1, 1)}
+    ${grad('cv-g-red', '#ff6b6b', '#8a0f22')}${grad('cv-g-gold', '#fff3a0', '#c98a00')}${grad('cv-g-teal', '#7dfff0', '#0b6e6a')}
+    ${grad('cv-g-ball', '#e6d0ff', '#4a148c')}${grad('cv-g-card', '#3a1030', '#12040f')}${lin('cv-g-wild', [[0, '#ffe27a'], [0.5, '#ff4d6d'], [1, '#7a2fe0']])}
+    ${lin('cv-g-tent', [[0, '#ff3d5a'], [1, '#8a0f22']], 1, 0)}${lin('cv-g-steel', [[0, '#f0f3fa'], [1, '#6a7390']])}
   </defs>
   <symbol id="jj-drop" viewBox="0 0 100 100"><path d="M50 6 C62 30 84 46 84 64 A34 32 0 0 1 16 64 C16 46 38 30 50 6Z" fill="url(#jj-g-drop)" stroke="#0d4f9e" stroke-width="3"/>${shine(36, 48)}${eyes(39, 61, 62, 6.5)}${smile(50, 76, 8)}</symbol>
   <symbol id="jj-cube" viewBox="0 0 100 100"><rect x="12" y="16" width="76" height="72" rx="20" fill="url(#jj-g-cube)" stroke="#1b6e24" stroke-width="3"/><rect x="22" y="22" width="56" height="10" rx="5" fill="#fff" opacity=".35"/>${eyes(37, 63, 50, 7)}${smile(50, 68, 10)}</symbol>
@@ -102,6 +105,46 @@
     <circle cx="50" cy="46" r="7" fill="#000" stroke="#fff" stroke-width="1.5"/>
     <rect x="14" y="76" width="72" height="20" rx="10" fill="#7a5cff" stroke="#fff" stroke-width="2.5"/>
     <text x="50" y="91" text-anchor="middle" font-family="Arial Black,Impact,sans-serif" font-weight="900" font-size="13" fill="#fff">BONUS</text></symbol>
+
+  <symbol id="cv-ticket" viewBox="0 0 100 100"><path d="M10 30 H90 V44 A8 8 0 0 0 90 60 V74 H10 V60 A8 8 0 0 0 10 44Z" fill="url(#cv-g-red)" stroke="#ffd36a" stroke-width="3" transform="rotate(-12 50 52)"/>
+    <g transform="rotate(-12 50 52)"><path d="M28 34 V70" stroke="#ffd36a" stroke-width="2" stroke-dasharray="4 4"/><text x="60" y="58" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="15" fill="#ffd36a">ADMIT</text>
+    <path d="M18 52 l3 -6 l3 6 l-6 -4 h6z" fill="#ffd36a"/></g></symbol>
+  <symbol id="cv-popcorn" viewBox="0 0 100 100">
+    ${[[30, 28], [44, 20], [58, 22], [70, 30], [38, 34], [54, 32], [64, 38], [26, 38]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="11" fill="#fff6d6" stroke="#e8c66a" stroke-width="2"/>`).join('')}
+    <path d="M18 40 H82 L74 94 H26Z" fill="#fff" stroke="#8a0f22" stroke-width="3"/>
+    ${[0, 1, 2].map((i) => `<path d="M${30 + i * 16} 40 L${32 + i * 14} 94 H${40 + i * 14} L${38 + i * 16} 40Z" fill="#e5484d"/>`).join('')}
+    <rect x="34" y="56" width="32" height="16" rx="3" fill="#ffd36a" stroke="#8a0f22" stroke-width="2"/></symbol>
+  <symbol id="cv-balloon" viewBox="0 0 100 100"><path d="M50 72 C50 82 44 86 48 96" stroke="#ddd" stroke-width="2" fill="none"/>
+    <ellipse cx="50" cy="40" rx="28" ry="33" fill="url(#cv-g-teal)" stroke="#063f3c" stroke-width="2.5"/><path d="M46 72 h8 l-4 -5z" fill="#0b6e6a"/>${shine(40, 26, 7, 11, 20)}</symbol>
+  <symbol id="cv-candy" viewBox="0 0 100 100"><path d="M42 56 L50 96 L58 56Z" fill="#e8c66a" stroke="#a36500" stroke-width="2"/>
+    ${[[50, 30, 24], [34, 40, 16], [66, 40, 16], [50, 48, 18], [40, 22, 14], [62, 22, 14]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#ff8ad8"/>`).join('')}
+    ${[[44, 24], [58, 34], [38, 44], [56, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#ffc8ef"/>`).join('')}</symbol>
+  <symbol id="cv-mask" viewBox="0 0 100 100"><path d="M8 40 C20 26 40 30 50 40 C60 30 80 26 92 40 C92 62 74 70 60 62 L50 54 L40 62 C26 70 8 62 8 40Z" fill="url(#cv-g-teal)" stroke="#ffd36a" stroke-width="3"/>
+    <ellipse cx="30" cy="46" rx="10" ry="6" fill="#0a0410"/><ellipse cx="70" cy="46" rx="10" ry="6" fill="#0a0410"/>
+    <path d="M12 38 C4 22 14 10 22 20 M88 38 C96 22 86 10 78 20" stroke="#ff4d6d" stroke-width="4" fill="none"/><circle cx="50" cy="38" r="4" fill="#ffd36a"/></symbol>
+  <symbol id="cv-fortune" viewBox="0 0 100 100"><path d="M26 82 H74 L68 94 H32Z" fill="url(#cv-g-gold)" stroke="#7a4a00" stroke-width="2"/>
+    <circle cx="50" cy="48" r="34" fill="url(#cv-g-ball)" stroke="#d7a8ff" stroke-width="2"/>
+    <g class="swirl" style="transform-origin:50px 48px"><path d="M30 50 Q50 20 70 46" stroke="#ff9dff" stroke-width="3" fill="none" opacity=".7"/><path d="M34 60 Q52 74 68 56" stroke="#7dfff0" stroke-width="3" fill="none" opacity=".6"/></g>
+    <ellipse cx="50" cy="48" rx="12" ry="7" fill="#fff"/><circle cx="50" cy="48" r="5" fill="#2a0f4d"/>${shine(38, 30, 9, 5)}</symbol>
+  <symbol id="cv-strongman" viewBox="0 0 100 100"><rect x="16" y="46" width="68" height="8" rx="4" fill="url(#cv-g-steel)" stroke="#3a4466" stroke-width="2"/>
+    <circle cx="20" cy="50" r="17" fill="#2b2f3a" stroke="#ffd36a" stroke-width="3"/><circle cx="80" cy="50" r="17" fill="#2b2f3a" stroke="#ffd36a" stroke-width="3"/>
+    <text x="20" y="56" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="15" fill="#ffd36a">1T</text><text x="80" y="56" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="15" fill="#ffd36a">1T</text>
+    <path d="M38 72 Q50 64 62 72 Q56 70 50 76 Q44 70 38 72Z" fill="#3b1a0a"/></symbol>
+  <symbol id="cv-ringmaster" viewBox="0 0 100 100"><ellipse cx="50" cy="78" rx="40" ry="10" fill="#12040f" stroke="#ffd36a" stroke-width="2.5"/>
+    <path d="M28 76 V22 Q28 14 36 14 H64 Q72 14 72 22 V76Z" fill="#1a0a14" stroke="#ffd36a" stroke-width="2.5"/>
+    <rect x="28" y="58" width="44" height="10" fill="url(#cv-g-red)"/><path d="M34 22 V54" stroke="#ffffff22" stroke-width="5"/>
+    <path d="M78 30 C92 40 90 60 80 70" stroke="#c98a00" stroke-width="3" fill="none"/><circle cx="78" cy="30" r="3" fill="#ffd36a"/></symbol>
+  <symbol id="cv-curse" viewBox="0 0 100 100"><rect x="12" y="4" width="76" height="92" rx="8" fill="url(#cv-g-card)" stroke="#ffd36a" stroke-width="3"/>
+    <rect x="19" y="11" width="62" height="78" rx="5" fill="none" stroke="#ff4d6d" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <path d="M50 22 L60 50 L50 78 L40 50Z" fill="none" stroke="#ffd36a" stroke-width="2"/><ellipse cx="50" cy="50" rx="16" ry="9" fill="#ffd36a"/><circle cx="50" cy="50" r="5" fill="#12040f"/>
+    <text x="50" y="30" text-anchor="middle" font-size="10" fill="#ff4d6d">✶</text><text x="50" y="80" text-anchor="middle" font-size="10" fill="#ff4d6d">✶</text></symbol>
+  <symbol id="cv-wild" viewBox="0 0 100 100"><rect x="12" y="4" width="76" height="92" rx="8" fill="url(#cv-g-wild)" stroke="#fff3a0" stroke-width="3"/>
+    <rect x="18" y="10" width="64" height="80" rx="5" fill="#12040f" opacity=".35"/>
+    <text x="50" y="40" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="18" fill="#fff3a0" stroke="#5a0f22" stroke-width=".8">WILD</text></symbol>
+  <symbol id="cv-scatter" viewBox="0 0 100 100"><path d="M50 4 L56 14 L50 12Z" fill="#ffd36a"/><path d="M50 10 L92 64 H8Z" fill="url(#cv-g-tent)" stroke="#ffd36a" stroke-width="2.5"/>
+    ${[0, 1, 2, 3].map((i) => `<path d="M50 10 L${20 + i * 20} 64 L${30 + i * 20} 64Z" fill="#fff" opacity=".85"/>`).join('')}
+    <rect x="12" y="62" width="76" height="20" fill="#8a0f22" stroke="#ffd36a" stroke-width="2.5"/><path d="M42 82 Q50 64 58 82Z" fill="#12040f"/>
+    <rect x="14" y="80" width="72" height="16" rx="8" fill="#ffd36a"/><text x="50" y="92" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="11" fill="#5a0f22">BONUS</text></symbol>
   </svg>`;
   document.body.insertAdjacentHTML('afterbegin', svg);
 })();
