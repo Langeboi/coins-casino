@@ -38,6 +38,15 @@ module.exports = {
     // Total return multipliers (stake included). 2x/14x gives ~93.3% RTP on every bet.
     // Spec said "12:1 for green": set green to 12 for that, which lowers green RTP to 80%.
     payout: { red: 2, black: 2, green: 14 },
+    // Shared wheel: everyone bets in the same window, then it spins.
+    bettingSeconds: 20,
+    spinSeconds: 8, // 6s spin animation + 2s showing the result
+    jackpot: {
+      streak: 3, // green this many rounds in a row pays the jackpot to that round's green bets
+      seed: 100_00, // pool restarts here after a payout (100 Coins)
+      contributionPercent: 1, // share of every roulette bet added to the pool (paid by the house)
+      dripPerRound: 5, // 0.05 Coins added every round so the pool keeps counting up; 0 to turn off
+    },
   },
   crash: { houseEdge: 0.04, maxMultiplier: 1000 },
   blackjack: { blackjackPays: 2.5, dealerHitsSoft17: false },

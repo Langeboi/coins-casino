@@ -65,3 +65,51 @@ test('KYC file sniffing ignores the claimed type', () => {
   assert.strictEqual(sniff(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0])), 'image/jpeg');
   assert.strictEqual(sniff(Buffer.from('<html><script>')), null);
 });
+
+test('shared roulette: rounds, payouts, jackpot on green streak', () => {
+  const os = require('node:os'), path = require('node:path'), fs = require('node:fs');
+  const config = require('../src/config');
+  const { openDb } = require('../src/db');
+  const ledger = require('../src/ledger');
+  const { createRoulette, rollRound } = require('../src/games/roulette');
+  const db = openDb(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'roul-')), 'r.db'));
+  const mk = (email) => Number(db.prepare(`INSERT INTO users (email, password_hash, first_name, last_name, date_of_birth, address_line1, city, postal_code, country, balance)
+    VALUES (?, 'x', 'Bo', 'Lund', '1990-01-01', 'a', 'b', 'c', 'DK', 100000)`).run(email).lastInsertRowid);
+  const a = mk('a@x'), b = mk('b@x');
+  let t = 1_000_000;
+  const R = createRoulette(db, { now: () => t });
+  const cfg = config.roulette;
+  const step = () => { t += cfg.bettingSeconds * 1000; R.tick(); t += cfg.spinSeconds * 1000; R.tick(); };
+  R.tick();
+  assert.strictEqual(R.state().round.phase, 'betting');
+
+  // Force three greens in a row by rewriting the upcoming rounds' seeds.
+  const greenSeed = () => { for (let i = 0; ; i++) { const s = `g${i}`; const id = R.state().round.id; if (rollRound(s, id) === 0) return s; } };
+  const setSeed = (s) => db.prepare('UPDATE roulette_rounds SET server_seed = ? WHERE id = ?').run(s, R.state().round.id);
+  setSeed(greenSeed()); step();
+  setSeed(greenSeed()); step();
+  assert.strictEqual(R.state().jackpot.streak, 2);
+  const pool = R.state().jackpot.amount;
+  R.placeBet(a, { color: 'green', amount: 3 });
+  R.placeBet(b, { color: 'green', amount: 1 });
+  R.placeBet(a, { color: 'red', amount: 1 });
+  R.placeBet(a, { color: 'green', amount: 0 + 1 }); // stacks onto the same green bet
+  assert.throws(() => R.placeBet(a, { color: 'blue', amount: 1 }));
+  const total = pool + Math.floor(5 * 100 * cfg.jackpot.contributionPercent / 100) + Math.floor(100 * cfg.jackpot.contributionPercent / 100) + cfg.jackpot.dripPerRound;
+  setSeed(greenSeed());
+  t += cfg.bettingSeconds * 1000; R.tick();
+  assert.throws(() => R.placeBet(a, { color: 'red', amount: 1 }), /closed/);
+  const st = R.state(a);
+  assert.strictEqual(st.round.color, 'green');
+  const mineGreen = st.bets.green.find((x) => x.mine);
+  assert.strictEqual(mineGreen.amount, 400);
+  assert.strictEqual(mineGreen.payout, 400 * cfg.payout.green);
+  assert.strictEqual(mineGreen.jackpot, Math.floor(total * 4 / 5));
+  assert.strictEqual(st.jackpot.streak, 0);
+  assert.strictEqual(st.jackpot.amount, cfg.jackpot.seed);
+  assert.strictEqual(ledger.balance(db, a), 100000 - 500 + 400 * cfg.payout.green + Math.floor(total * 4 / 5));
+  const sum = db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(a).s;
+  assert.strictEqual(100000 + sum, ledger.balance(db, a));
+  t += cfg.spinSeconds * 1000; R.tick();
+  assert.strictEqual(R.state().round.phase, 'betting');
+});

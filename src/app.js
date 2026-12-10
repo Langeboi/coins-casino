@@ -20,6 +20,9 @@ function createApp({ db, payments }) {
   const app = express();
   const wallet = createWallet(db, payments);
   const kyc = createKyc(db);
+  const rouletteTable = roulette.createRoulette(db);
+  rouletteTable.start();
+  app.locals.roulette = rouletteTable;
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1 } });
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -70,6 +73,8 @@ function createApp({ db, payments }) {
     res.clearCookie('sid');
   }));
 
+  // Public: the shared roulette table (names shown as "Ann T."). Marks your own bets when logged in.
+  app.get('/api/games/roulette/state', wrap((req) => rouletteTable.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
   app.use('/api', requireUser);
   app.get('/api/me', wrap((req) => ({ ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active })));
 
@@ -82,7 +87,7 @@ function createApp({ db, payments }) {
   }));
 
   // Games
-  app.post('/api/games/roulette', wrap((req) => roulette.play(db, req.user.id, req.body || {})));
+  app.post('/api/games/roulette/bet', wrap((req) => rouletteTable.placeBet(req.user.id, req.body || {})));
   app.post('/api/games/crash', wrap((req) => crash.play(db, req.user.id, req.body || {})));
   app.post('/api/games/baccarat', wrap((req) => baccarat.play(db, req.user.id, req.body || {})));
   app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));

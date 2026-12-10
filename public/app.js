@@ -4,7 +4,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const coins = (cents) => (cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const state = { me: null, cfg: null, rouletteHistory: [], crashHistory: [] };
+const state = { me: null, cfg: null, crashHistory: [] };
 
 async function api(path, { method = 'GET', body, form } = {}) {
   const opts = { method, headers: {} };
@@ -58,60 +58,7 @@ function wireAmount(id) {
 }
 const needLogin = () => { if (!state.me) { location.hash = '#/login'; return true; } return false; };
 
-// ------------------------------------------------------------------ Roulette
-const SLOT_COLORS = Array.from({ length: 15 }, (_, i) => (i === 0 ? 'green' : i <= 7 ? 'red' : 'black'));
-// Visual order of the wheel: alternate red/black with green in the middle.
-const WHEEL = [1, 8, 2, 9, 3, 10, 4, 0, 11, 5, 12, 6, 13, 7, 14];
-
-function viewRoulette(v) {
-  const p = state.cfg.roulette.payout;
-  v.innerHTML = `
-    <div class="card"><h1>Roulette</h1>
-      <div class="reel-wrap"><div class="pointer"></div><div class="reel" id="reel"></div></div>
-      <div class="history" id="rhist"></div>
-    </div>
-    <div class="card">
-      <div class="row">${amountInput('ramt')}</div>
-      <div class="bet-buttons">
-        <button class="btn-red" data-c="red">Red · ${p.red}x</button>
-        <button class="btn-green" data-c="green">Green · ${p.green}x</button>
-        <button class="btn-black" data-c="black">Black · ${p.black}x</button>
-      </div>
-      <div class="result" id="rres"></div>
-    </div>`;
-  wireAmount('ramt');
-  const reel = $('#reel');
-  const tiles = [];
-  for (let r = 0; r < 8; r++) for (const s of WHEEL) tiles.push(`<div class="tile ${SLOT_COLORS[s]}">${s}</div>`);
-  reel.innerHTML = tiles.join('');
-  const TILE = 76;
-  const center = () => reel.parentElement.clientWidth / 2 - TILE / 2 + 3;
-  reel.style.transform = `translateX(${center() - TILE * WHEEL.length}px)`;
-  drawHistory();
-
-  v.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', guard(async () => {
-    if (needLogin()) return;
-    v.querySelectorAll('[data-c]').forEach((x) => (x.disabled = true));
-    $('#rres').textContent = '';
-    try {
-      const r = await api('/api/games/roulette', { method: 'POST', body: { color: b.dataset.c, amount: $('#ramt').value } });
-      setBalance(state.me.balance - Math.round($('#ramt').value * 100));
-      const idx = WHEEL.length * 6 + WHEEL.indexOf(r.slot);
-      const jitter = (Math.random() - 0.5) * (TILE - 16);
-      reel.style.transition = 'none';
-      reel.style.transform = `translateX(${center() - TILE * WHEEL.length}px)`;
-      reel.offsetWidth; // reflow
-      reel.style.transition = 'transform 4.5s cubic-bezier(.12,.75,.2,1)';
-      reel.style.transform = `translateX(${center() - TILE * idx + jitter}px)`;
-      await sleep(4600);
-      state.rouletteHistory.unshift(r.color);
-      drawHistory();
-      $('#rres').innerHTML = r.win ? `<span class="win">${r.color.toUpperCase()} · won ${coins(r.payout)}</span>` : `<span class="lose">${r.color.toUpperCase()} · lost</span>`;
-      await refreshMe();
-    } finally { v.querySelectorAll('[data-c]').forEach((x) => (x.disabled = false)); }
-  })));
-  function drawHistory() { $('#rhist').innerHTML = state.rouletteHistory.slice(0, 20).map((c) => `<span class="dot ${c}"></span>`).join(''); }
-}
+// Roulette lives in roulette.js.
 
 // ------------------------------------------------------------------ Crash
 function viewCrash(v) {

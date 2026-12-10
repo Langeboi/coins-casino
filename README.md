@@ -30,6 +30,9 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 - **Provably fair** (`src/fair.js`): HMAC-SHA256(serverSeed, `clientSeed:nonce:round`). Players see the seed hash before betting, can set their client seed and rotate to reveal the old server seed.
 - **Games** (`src/games/`), all settings in `src/config.js`:
   - Roulette: 15 slots (7 red, 7 black, 1 green). Pays 2x / 2x / 14x (~93.3% RTP). Your spec said 12:1 for green: set `roulette.payout.green` to 12 for that (green RTP then drops to 80%).
+    One shared wheel for everyone: 20s betting window, then the spin. Players can stack bets on several colors per round, and everyone's bets show under each color by first name and last initial. Each round has its own server seed (hash shown while betting, seed revealed after); result is HMAC-SHA256(serverSeed, `roulette:<roundId>:0`).
+    Green jackpot: green 3 rounds in a row pays the pool to that round's green bets, split by stake. The pool starts at 100 Coins and grows by 1% of every roulette bet plus 0.05 Coins per round (all in `roulette.jackpot`). While a welcome bonus is active, red and black in the same round is blocked and the max bet applies to the whole round.
+    The round loop runs inside the Node process, so run a single instance (no pm2 cluster mode).
   - Crash: 4% house edge, player sets an auto cash-out before the round.
   - Blackjack: 3:2 blackjack, dealer stands on all 17s, hit / stand / double.
   - Baccarat: standard punto banco third-card rules; player 2x, banker 1.95x, tie 9x (player/banker push on tie).
