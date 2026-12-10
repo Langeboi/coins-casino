@@ -185,3 +185,40 @@ test('dice and plinko', async () => {
   const bets = (await c('/api/bets')).data;
   assert.deepStrictEqual(bets.map((b) => b.game).sort(), ['dice', 'plinko', 'plinko', 'plinko']);
 });
+
+test('blackjack splits and side bets keep the ledger straight', async () => {
+  const c = client();
+  await c('/api/signup', { method: 'POST', body: person('split@x.dk') });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 200 } });
+  await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
+  const rules = (await c('/api/games/blackjack/rules')).data;
+  assert.strictEqual(rules.sideBets.perfectPairs.perfect, 25);
+  assert.strictEqual(rules.sideBets.twentyOnePlus3.suitedTrips, 100);
+
+  assert.strictEqual((await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1, perfectPairs: 0.01 } })).status, 400);
+  let splits = 0, sideBets = 0;
+  for (let i = 0; i < 300 && splits < 2; i++) {
+    let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 0.1, perfectPairs: 0.1, twentyOnePlus3: 0.1 } })).data;
+    assert.ok(bj.side.perfectPairs && bj.side.twentyOnePlus3, JSON.stringify(bj));
+    sideBets++;
+    if (bj.canSplit) {
+      bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: 'split' } })).data;
+      assert.strictEqual(bj.hands.length, 2);
+      assert.strictEqual(bj.amount, 40);
+      assert.strictEqual((await c('/api/games/blackjack/action', { method: 'POST', body: { action: 'split' } })).status, bj.status === 'active' ? 400 : 404);
+      splits++;
+    }
+    while (bj.status === 'active') bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: bj.canDouble ? 'double' : 'stand' } })).data;
+    assert.ok(bj.outcome);
+    const handsPay = bj.hands.reduce((s, h) => s + h.payout, 0);
+    const sidePay = (bj.side.perfectPairs?.payout || 0) + (bj.side.twentyOnePlus3?.payout || 0);
+    assert.strictEqual(bj.payout, handsPay + sidePay);
+  }
+  assert.ok(splits > 0, 'expected at least one pair in 300 hands');
+  const me = (await c('/api/me')).data;
+  assert.strictEqual(db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(me.id).s, me.balance);
+  const bets = db.prepare("SELECT SUM(amount) AS a, SUM(payout) AS p FROM bets WHERE user_id = ? AND game = 'blackjack'").get(me.id);
+  const tx = db.prepare("SELECT SUM(CASE WHEN type = 'bet' THEN -amount ELSE 0 END) AS a, SUM(CASE WHEN type = 'win' THEN amount ELSE 0 END) AS p FROM transactions WHERE user_id = ?").get(me.id);
+  assert.deepStrictEqual([bets.a, bets.p], [tx.a, tx.p]);
+  assert.ok(sideBets > 0);
+});

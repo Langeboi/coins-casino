@@ -181,3 +181,20 @@ test('baccarat bet parsing', () => {
   assert.throws(() => parseBets({ bets: { dragon: 1 } }));
   assert.throws(() => parseBets({ bets: {} }));
 });
+
+test('blackjack side bets: Perfect Pairs and 21+3', () => {
+  const { perfectPairs, twentyOnePlus3 } = require('../src/games/blackjack');
+  const c = (rank, suit) => ({ rank, suit });
+  assert.strictEqual(perfectPairs([c('8', '♠'), c('8', '♠')]), 'perfect');
+  assert.strictEqual(perfectPairs([c('8', '♥'), c('8', '♦')]), 'coloured');
+  assert.strictEqual(perfectPairs([c('8', '♥'), c('8', '♣')]), 'mixed');
+  assert.strictEqual(perfectPairs([c('K', '♥'), c('Q', '♥')]), null);
+  assert.strictEqual(twentyOnePlus3([c('7', '♦'), c('7', '♦'), c('7', '♦')]), 'suitedTrips');
+  assert.strictEqual(twentyOnePlus3([c('9', '♣'), c('J', '♣'), c('10', '♣')]), 'straightFlush');
+  assert.strictEqual(twentyOnePlus3([c('7', '♦'), c('7', '♠'), c('7', '♦')]), 'threeOfAKind');
+  assert.strictEqual(twentyOnePlus3([c('Q', '♦'), c('A', '♠'), c('K', '♥')]), 'straight');
+  assert.strictEqual(twentyOnePlus3([c('A', '♦'), c('2', '♠'), c('3', '♥')]), 'straight');
+  assert.strictEqual(twentyOnePlus3([c('K', '♦'), c('A', '♠'), c('2', '♥')]), null);
+  assert.strictEqual(twentyOnePlus3([c('2', '♥'), c('9', '♥'), c('K', '♥')]), 'flush');
+  assert.strictEqual(twentyOnePlus3([c('2', '♥'), c('9', '♠'), c('K', '♥')]), null);
+});
