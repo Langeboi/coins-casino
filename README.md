@@ -1,6 +1,6 @@
 # FeatureSpins
 
-A crypto casino where every balance is shown in **Coins** (1 USD = 12 Coins, set by `COINS_PER_USD` in `src/config.js`). Games: Roulette (red / black / green), Crash, Plinko, Dice, Blackjack vs dealer, Baccarat. All results are provably fair.
+A crypto casino where every balance is shown in **Coins** (1 USD = 12 Coins, set by `COINS_PER_USD` in `src/config.js`). Games: Roulette (red / black / green), Crash, Plinko, Dice, Mines, Limbo, Towers, Blackjack vs dealer, Baccarat. All results are provably fair.
 
 ## Run it
 
@@ -42,13 +42,18 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   - Crash: 6% house edge. Shared rounds like roulette: the moment a round crashes the next one opens for bets, with the crashed screen and one 12 s countdown (`config.crash.bettingSeconds`), then the rocket launches (multiplier = e^(0.00007 x ms), 2x at ~10 s). One bet per player per round; cash out live with the button or set an auto cash-out, which the server pays at its target. Each round has its own server seed, hashed while betting and revealed after the crash (crash point = HMAC-SHA256(seed, "crash:<roundId>:0")). The crash point never leaves the server while the round runs; the client long-polls `/api/games/crash/state?v=<version>`, which answers on every bet, cash-out, launch and crash. Autobet (count, on win / on loss reset or increase %, stop on profit / loss) runs in the browser.
   - Plinko: 8, 12 or 16 rows with easy / normal / hard risk, plus an Extreme mode (16 rows, 10,000x on each edge, 1 in 65,536). Every table is ~94% RTP (6% edge); tables live in `src/config.js`.
   - Dice: roll 0.00-99.99, bet over or under a target. Multiplier = 94 / win chance (6% edge), win chance 0.01%-98%.
+  - Mines (`src/games/mines.js`): 5x5 grid with 1-24 mines. Each gem raises the multiplier, cash out any time. Multiplier after k gems = 0.94 / P(k gems in a row), rounded down to 0.01x. Mine positions: float i picks one of the still-free tiles (`floor(f x remaining)`), drawn when the round starts.
+  - Towers (`src/games/towers.js`): climb 9 rows, one pick per row. Easy 3 of 4 safe, Medium 2 of 3, Hard 1 of 2, Expert 1 of 3, Master 1 of 4. Multiplier after k rows = 0.94 / (safe / tiles)^k. Skulls are drawn per row the same way as mines.
+  - Limbo (`src/games/limbo.js`): pick a target from 1.01x to 1,000,000x; result = 0.94 / (1 - f), rounded down to 0.01x. Win chance = 94% / target.
+  - Mines and Towers keep one open round per game (`GET /api/games/{mines,towers}`, `POST .../start`, `.../pick`, `.../cashout`); autobet plays a whole round per request with `POST .../auto` and a list of picks. The shared round engine is `src/games/steps.js`. Multipliers are capped at 1,000,000x (`maxMultiplier` in `src/config.js`); reaching the cap cashes out.
   - Blackjack: standard payouts (wins 1:1, blackjack 3:2), dealer stands on all 17s, hit / stand / double / split once. Side bets: Perfect Pairs 25:1 / 12:1 / 4:1, 21+3 100:1 / 40:1 / 20:1 / 10:1 / 5:1.
   - Baccarat: standard punto banco third-card rules; player 1.89x, banker 1.84x, tie 9x (player/banker push on tie). Side bets: Player/Banker Pair 11:1, Either Pair 5:1, Perfect Pair 22:1 (150:1 both hands), Player/Banker Bonus (natural 1:1, win by 9 up to 30:1; a Player win by 4 pushes). Payouts live in `config.baccarat`; they're tuned for the infinite-deck card draw so every bet keeps a house edge.
 - **House edge** is ~6% on every bet except the blackjack main bet. `npm run house-edge` recomputes each game's edge from `src/config.js` (exact math for the infinite-deck card games, not a simulation):
 
   | Game | Bet | House edge |
   |---|---|---|
-  | Crash, Dice | any | 6.0% |
+  | Crash, Dice, Limbo | any | 6.0% |
+| Mines, Towers | any cash-out point | 6.0% (a hair more from rounding down to 0.01x) |
   | Plinko | every board | 5.8% to 6.2% |
   | Roulette | red / black / green | 6.7% (6.2% after jackpot contribution) |
   | Blackjack | main bet, perfect basic strategy | 0.6% (standard 1:1 / 3:2 payouts kept on purpose) |

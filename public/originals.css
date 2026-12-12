@@ -1,0 +1,65 @@
+/* Mines, Limbo and Towers (public/originals.js). Uses the shared .game-layout / .bet-panel from styles.css. */
+.og-stage { position: relative; display: flex; flex-direction: column; align-items: center; }
+.og-stage h1 { align-self: flex-start; }
+.og-info { font-size: 13px; margin: 22px 0 0; max-width: 560px; text-align: center; }
+.og-panel .dice-auto { grid-template-columns: 1fr; margin: 0; }
+.og-panel > label { font-size: 12px; font-weight: 600; }
+.og-random { width: 100%; background: var(--bg); color: var(--muted); font-weight: 600; }
+.og-random:hover { color: var(--text); }
+.panel-go.cash { background: var(--green); color: #06210f; }
+.og-chip { padding: 3px 8px; border-radius: 6px; font: 700 12.5px var(--font-num, Inter), sans-serif; background: var(--bg); }
+.og-chip.win { color: var(--green); } .og-chip.lose { color: var(--muted); }
+
+/* Cash-out pop over the board */
+.og-pop { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: var(--panel2); border: 3px solid var(--green); border-radius: 14px; padding: 14px 26px; box-shadow: 0 10px 30px #0009; animation: og-pop .25s ease-out; pointer-events: none; }
+.og-pop b { color: var(--green); font-size: 28px; font-family: var(--font-num, Inter), sans-serif; }
+.og-pop span { color: var(--text); font-weight: 700; }
+@keyframes og-pop { from { transform: translate(-50%, -50%) scale(.7); opacity: 0; } }
+
+/* Mines */
+.mines-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; width: min(100%, 520px); margin-top: 8px; }
+.mtile { aspect-ratio: 1; padding: 0; border-radius: 10px; background: var(--panel3); box-shadow: inset 0 -5px 0 #0003; display: flex; align-items: center; justify-content: center; transition: transform .12s, background .12s; }
+.mtile:not(:disabled):hover { background: #34435a; transform: translateY(-2px); }
+.mtile:disabled { cursor: default; opacity: 1; filter: none; }
+.mtile svg { width: 56%; height: 56%; }
+.mtile.gem, .mtile.mine { background: var(--bg); box-shadow: none; animation: og-flip .22s ease-out; }
+.mtile.gem:not(.dim) { box-shadow: inset 0 0 0 2px #35c27d55; }
+.mtile.hit { background: #3a1419; box-shadow: inset 0 0 0 2px var(--red); }
+.mtile.dim svg { opacity: .35; width: 42%; height: 42%; }
+.mtile.sel { box-shadow: inset 0 0 0 3px var(--primary); background: #24344d; }
+@keyframes og-flip { from { transform: scale(.6); } }
+
+/* Limbo */
+.limbo-stage { min-height: 360px; }
+.limbo-hist { align-self: flex-end; margin: 0; flex-wrap: wrap; justify-content: flex-end; }
+.limbo-big { font: 800 92px/1 var(--font-num, Inter), sans-serif; margin: 64px 0 12px; letter-spacing: -1px; }
+.limbo-big.idle { color: var(--muted); }
+.limbo-big.win { color: var(--green); } .limbo-big.lose { color: var(--red); }
+.limbo-target { font-weight: 600; }
+
+/* Towers */
+.tower { display: flex; flex-direction: column; gap: 8px; width: min(100%, 520px); margin-top: 4px; }
+.trow { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: center; opacity: .75; }
+.trow.current, .trow.passed { opacity: 1; }
+.tmul { font-size: 13px; font-weight: 700; color: var(--muted); text-align: right; }
+.trow.current .tmul { color: var(--accent); }
+.tcells { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 8px; }
+.ttile { height: 40px; padding: 0; border-radius: 8px; background: var(--panel3); box-shadow: inset 0 -4px 0 #0003; display: flex; align-items: center; justify-content: center; }
+.ttile:disabled { cursor: default; opacity: 1; filter: none; }
+.trow.current .ttile { background: #3a4a62; box-shadow: inset 0 0 0 2px var(--accent), inset 0 -4px 0 #0003; }
+.trow.current .ttile:hover { background: #46597a; }
+.ttile svg { width: 26px; height: 26px; }
+.ttile.safe, .ttile.skull { background: var(--bg) !important; box-shadow: none !important; animation: og-flip .2s ease-out; }
+.ttile.safe:not(.dim) { box-shadow: inset 0 0 0 2px #f2b63266 !important; }
+.ttile.hit { background: #3a1419 !important; box-shadow: inset 0 0 0 2px var(--red) !important; }
+.ttile.dim svg { opacity: .35; width: 20px; height: 20px; }
+.ttile.sel { box-shadow: inset 0 0 0 3px var(--primary) !important; background: #24344d; }
+.ttile:not(:disabled):not(.safe):not(.skull):hover { background: #34435a; }
+
+@media (max-width: 560px) {
+  .mines-grid { gap: 6px; }
+  .limbo-big { font-size: 64px; margin-top: 36px; }
+  .trow { grid-template-columns: 58px 1fr; gap: 6px; }
+  .ttile { height: 34px; }
+}
