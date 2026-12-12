@@ -74,24 +74,24 @@ function fairFloats(serverSeed, clientSeed, nonce, n) {
 const FAIR_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const FAIR_SUITS = ['♠', '♥', '♦', '♣'];
 const fairCard = (f) => { const i = Math.floor(f * 52); return { rank: FAIR_RANKS[i % 13], suit: FAIR_SUITS[Math.floor(i / 13)] }; };
-const bacValue = (c) => (c.rank === 'A' ? 1 : ['10', 'J', 'Q', 'K'].includes(c.rank) ? 0 : Number(c.rank));
-const bacTotal = (h) => h.reduce((s, c) => s + bacValue(c), 0) % 10;
-function bacDeal(floats) {
+const fvBacValue = (c) => (c.rank === 'A' ? 1 : ['10', 'J', 'Q', 'K'].includes(c.rank) ? 0 : Number(c.rank));
+const fvBacTotal = (h) => h.reduce((s, c) => s + fvBacValue(c), 0) % 10;
+function fvBacDeal(floats) {
   let i = 0;
   const next = () => fairCard(floats[i++]);
   const player = [next(), next()], banker = [next(), next()];
-  let p = bacTotal(player), b = bacTotal(banker);
+  let p = fvBacTotal(player), b = fvBacTotal(banker);
   if (p < 8 && b < 8) {
     let third = null;
     if (p <= 5) { third = next(); player.push(third); }
     let draws;
     if (!third) draws = b <= 5;
     else {
-      const t = bacValue(third);
+      const t = fvBacValue(third);
       draws = b <= 2 || (b === 3 && t !== 8) || (b === 4 && t >= 2 && t <= 7) || (b === 5 && t >= 4 && t <= 7) || (b === 6 && (t === 6 || t === 7));
     }
     if (draws) banker.push(next());
-    p = bacTotal(player); b = bacTotal(banker);
+    p = fvBacTotal(player); b = fvBacTotal(banker);
   }
   return { player, banker, playerTotal: p, bankerTotal: b, winner: p > b ? 'player' : b > p ? 'banker' : 'tie' };
 }
@@ -129,7 +129,7 @@ const FAIR_GAMES = {
   baccarat: {
     label: 'Baccarat', kind: 'player', inputs: [], floats: () => 6,
     render(f) {
-      const r = bacDeal(f);
+      const r = fvBacDeal(f);
       return {
         big: r.winner === 'tie' ? 'Tie' : `${r.winner[0].toUpperCase() + r.winner.slice(1)} wins`,
         sub: `Player ${r.playerTotal} · Banker ${r.bankerTotal}`,

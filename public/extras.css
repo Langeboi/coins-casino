@@ -68,7 +68,7 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 
 /* ---------------------------------------------------------------- Help & support */
 .help-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.help-search { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; height: 46px; margin-bottom: 16px; color: #6f7d92; }
+.help-search { display: flex; flex-direction: row; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; height: 46px; margin-bottom: 16px; color: #6f7d92; }
 .help-search input { flex: 1; border: 0; background: transparent; padding: 0; }
 .help-search:focus-within { border-color: var(--primary); }
 .faq-sec h2 { margin-top: 0; }
@@ -120,4 +120,10 @@ textarea:focus { outline: none; border-color: var(--primary); }
   .bh-barcol { display: none; }
   .fv-big { font-size: 32px; }
   .set-row input[type=range] { width: 100%; }
+  .bh-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .bh-filters > * { min-width: 0; }
+  .bh-filters select, .bh-filters input { width: 100%; }
+  .bh-range { grid-column: 1 / -1; }
+  .bh-range .dseg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .bh-range .dseg button { white-space: nowrap; padding: 7px 6px; }
 }

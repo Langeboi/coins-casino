@@ -151,8 +151,8 @@ test('support tickets: player and staff conversation', async () => {
 test('browser verifier (public/fairness.js) matches the server', () => {
   const ctx = { TextEncoder, state: { cfg: { crash: config.crash, roulette: config.roulette } }, console };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'fairness.js'), 'utf8') + '\n;this.api = { fairFloats, sha256Hex, crashFromFloat, bacDeal };', ctx);
-  const { fairFloats, sha256Hex, crashFromFloat, bacDeal } = ctx.api;
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'fairness.js'), 'utf8') + '\n;this.api = { fairFloats, sha256Hex, crashFromFloat, fvBacDeal };', ctx);
+  const { fairFloats, sha256Hex, crashFromFloat, fvBacDeal } = ctx.api;
   const crash = require('../src/games/crash');
   const baccarat = require('../src/games/baccarat');
   for (let i = 0; i < 25; i++) {
@@ -162,7 +162,7 @@ test('browser verifier (public/fairness.js) matches the server', () => {
     const browser = Array.from(fairFloats(ss, cs, i * 7, 20).floats);
     assert.deepStrictEqual(browser, fair.take(ss, cs, i * 7, 20));
     assert.strictEqual(crashFromFloat(browser[0]), crash.crashPoint(browser[0]));
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(bacDeal(browser))), baccarat.deal(browser));
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(fvBacDeal(browser))), baccarat.deal(browser));
   }
   assert.strictEqual(sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
 });

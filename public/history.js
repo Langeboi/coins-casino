@@ -85,11 +85,12 @@ async function viewBets(v) {
 // One line per game describing what happened, from the stored result.
 function betSummary(b) {
   const r = b.result || {};
+  const has = (...k) => k.every((x) => r[x] !== undefined && r[x] !== null);
   switch (b.game) {
-    case 'dice': return `Rolled ${Number(r.roll).toFixed(2)} · ${r.direction} ${r.target}`;
-    case 'plinko': return `${r.mode === 'extreme' ? 'Extreme' : `${r.rows} rows, ${r.risk}`} · slot ${r.slot}`;
-    case 'roulette': return `Round ${r.round} · bet ${r.bet}, landed ${r.color} ${r.slot}${r.jackpot ? ' · jackpot!' : ''}`;
-    case 'crash': return `Round ${r.round} · ${r.cashedOutAt ? `cashed at ${Number(r.cashedOutAt).toFixed(2)}x` : 'no cash-out'} · crashed ${Number(r.crashPoint).toFixed(2)}x`;
+    case 'dice': return !has('roll') ? '' : `Rolled ${Number(r.roll).toFixed(2)} · ${r.direction} ${r.target}`;
+    case 'plinko': return !has('slot') ? '' : `${r.mode === 'extreme' ? 'Extreme' : `${r.rows} rows, ${r.risk}`} · slot ${r.slot}`;
+    case 'roulette': return !has('round', 'color') ? '' : `Round ${r.round} · bet ${r.bet}, landed ${r.color} ${r.slot}${r.jackpot ? ' · jackpot!' : ''}`;
+    case 'crash': return !has('round', 'crashPoint') ? '' : `Round ${r.round} · ${r.cashedOutAt ? `cashed at ${Number(r.cashedOutAt).toFixed(2)}x` : 'no cash-out'} · crashed ${Number(r.crashPoint).toFixed(2)}x`;
     case 'baccarat': return r.winner ? `${r.winner === 'tie' ? 'Tie' : `${r.winner[0].toUpperCase()}${r.winner.slice(1)} won`} ${r.playerTotal}–${r.bankerTotal}` : '';
     case 'blackjack': return r.hands ? `${r.hands.length > 1 ? `${r.hands.length} hands` : 'One hand'}${r.dealer ? ` · dealer ${r.dealer.length} cards` : ''}` : '';
     default: return '';
@@ -131,7 +132,7 @@ function profitChart(el, series, view) {
   const n = series.length;
   const x = (i) => pad.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw);
   const y = (val) => pad.t + ((hi - val) / (hi - lo)) * ih;
-  const ticks = niceTicks(lo, hi, 4);
+  const ticks = bhTicks(lo, hi, 4);
   const short = (c) => { const a = Math.abs(c / 100); return (c < 0 ? '−' : '') + (a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}k` : a.toFixed(a < 10 ? 2 : 0)); };
   const dayLabel = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const xTicks = n <= 6 ? series.map((_, i) => i) : [0, Math.round((n - 1) / 3), Math.round((2 * (n - 1)) / 3), n - 1];
@@ -177,7 +178,7 @@ function profitChart(el, series, view) {
   hit.addEventListener('mouseleave', () => { tip.classList.add('hidden'); cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
 }
 
-function niceTicks(lo, hi, count) {
+function bhTicks(lo, hi, count) {
   const raw = (hi - lo) / count;
   const mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) || raw;
