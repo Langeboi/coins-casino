@@ -301,13 +301,19 @@ function slotColor(i, n) {
 
 function viewPlinko(v) {
   const p = state.plinko ||= { mode: 'normal', risk: 'normal', rows: 16, history: [], balls: 1 };
+  // Milliseconds a ball takes to fall one row.
+  const SPEEDS = { slow: 300, normal: 200, fast: 110 };
+  p.speed ||= 'normal';
   const maxBalls = state.cfg.plinko.maxBalls || 100;
   const boards = state.cfg.plinko;
   v.innerHTML = `
     <div class="card"><h1>Plinko</h1>
-      <div class="tabs">
-        <button data-mode="normal">Normal</button>
-        <button data-mode="extreme">Extreme · 10,000x</button>
+      <div class="row" style="justify-content:space-between">
+        <div class="tabs">
+          <button data-mode="normal">Normal</button>
+          <button data-mode="extreme">Extreme · 10,000x</button>
+        </div>
+        <div class="dseg" id="pspeed" title="Ball speed">${Object.keys(SPEEDS).map((k) => `<button data-speed="${k}" class="${k === p.speed ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
       </div>
       <div class="plinko-wrap"><canvas id="pc"></canvas><div class="plinko-slots" id="pslots"></div></div>
       <div class="history" id="phist"></div>
@@ -351,11 +357,10 @@ function viewPlinko(v) {
     for (let r = 0; r < n; r++) for (let j = 0; j <= r + 2; j++) {
       ctx.beginPath(); ctx.arc(cx + (j - (r + 2) / 2) * s, top + r * s, Math.max(2, s * 0.1), 0, Math.PI * 2); ctx.fill();
     }
-    const STEP = 110;
     let landed = false;
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i];
-      const t = (now - b.start) / STEP;
+      const t = (now - b.start) / b.step;
       if (t < 0) continue; // queued, not dropped yet
       const r = Math.min(Math.floor(t), n);
       const f = Math.min(t - r, 1);
@@ -382,6 +387,11 @@ function viewPlinko(v) {
       : 'Harder risk moves the value to the edges: bigger multipliers further out, smaller ones in the middle.';
     layout(); draw(performance.now());
   }
+  // Speed applies to the next drop; balls already falling keep their speed.
+  v.querySelectorAll('#pspeed button').forEach((b) => b.addEventListener('click', () => {
+    p.speed = b.dataset.speed;
+    v.querySelectorAll('#pspeed button').forEach((x) => x.classList.toggle('on', x === b));
+  }));
   $('#prisk').value = p.risk; $('#prows').value = p.rows;
   $('#prisk').addEventListener('change', (e) => { p.risk = e.target.value; layout(); draw(performance.now()); });
   $('#prows').addEventListener('change', (e) => { p.rows = Number(e.target.value); layout(); draw(performance.now()); });
@@ -415,12 +425,13 @@ function viewPlinko(v) {
     // Lock board settings while balls are in flight so the board matches the result.
     lock(true);
     inFlight += r.drops.length;
-    // Stagger the drops: quick for big batches so 100 balls still finish in a few seconds.
-    const gap = Math.max(40, Math.min(160, 3000 / r.drops.length));
+    // Stagger the drops: quicker for big batches so 100 balls don't take forever. Scales with ball speed.
+    const step = SPEEDS[p.speed] || SPEEDS.normal;
+    const gap = Math.max(40, Math.min(160, 3000 / r.drops.length)) * (step / SPEEDS.fast);
     const now = performance.now();
     let paid = 0, landedN = 0;
     const landings = r.drops.map((dr, i) => new Promise((done) => {
-      balls.push({ path: dr.path, start: now + i * gap, extreme: dr.mode === 'extreme', done });
+      balls.push({ path: dr.path, start: now + i * gap, step, extreme: dr.mode === 'extreme', done });
     }).then(() => {
       inFlight--; landedN++; paid += dr.payout;
       setBalance(state.me.balance + dr.payout);
