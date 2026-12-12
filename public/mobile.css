@@ -1,0 +1,43 @@
+/* Phone fixes, loaded after responsive.css.
+   1. The page never scrolls sideways: the top bar fits a 360px phone with a big balance, and anything that still
+      sticks out is clipped instead of widening the page.
+   2. Double-tap no longer zooms (pinch zoom still works, so text can still be enlarged).
+   3. Full-height pieces use the visible height on iOS, and fixed bottom bits clear the home indicator. */
+
+/* overflow-x: clip (unlike hidden) keeps position: sticky working for the top bar and bet buttons. */
+html, body { max-width: 100%; overflow-x: clip; }
+/* Double-tap zoom off everywhere; touch-action is not inherited through scroll boxes, so it goes on every element. */
+*, *::before, *::after { touch-action: manipulation; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.content { min-width: 0; }
+@supports (height: 100dvh) {
+  body, .shell { min-height: 100dvh; }
+  .sidebar { height: 100dvh; }
+}
+
+@media (max-width: 600px) {
+  /* Top bar: menu | balance + Wallet | chat | avatar. Sound moves to Settings (it is there already). */
+  .topbar { padding: 0 8px; gap: 6px; }
+  .top-left, .top-right { flex: none; gap: 4px; }
+  #sound-toggle { display: none; }
+  #account { flex: 1 1 auto; min-width: 0; justify-content: center; }
+  .wallet-group { min-width: 0; max-width: 100%; }
+  .wallet-group .balance { min-width: 0; padding: 0 8px; gap: 6px; font-size: 14px; overflow: hidden; }
+  .wallet-group button { padding: 0 11px; font-size: 14px; }
+  .menu-btn, .icon-btn { width: 36px; height: 36px; }
+  #account-right { gap: 4px; }
+  .footer { padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+
+  /* Wallet currency calculator: the grid column may shrink below the currency picker's natural width. */
+  .fx-calc { grid-template-columns: minmax(0, 1fr); }
+  .fx-pick { min-width: 0; max-width: 100%; }
+  .fx-pick select { min-width: 0; }
+
+  /* Blackjack: Deal sits right under the table, the bet amounts below it. */
+  .bj-deal { order: -1; }
+}
+@media (max-width: 380px) {
+  .wallet-group .caret { display: none; }
+  .wallet-group .balance { font-size: 13px; padding: 0 6px; }
+  .wallet-group button { padding: 0 9px; }
+}
