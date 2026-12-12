@@ -36,37 +36,38 @@ test('level-up and tier-up rewards: share of the edge, paid at the new level, cl
   const id = addUser(db, 'v@x.dk');
   tx(db, () => ledger.post(db, id, 'admin_adjustment', 100_000_00, 'test'));
   const t = Date.UTC(2026, 11, 8);
-  // 100 Coins on dice: level 0, not there yet (level 1 = 120). 6 Coins edge -> 5% = 0.30 level-up, 0.30 tier-up building.
+  // 100 Coins on dice: level 0, not there yet (level 1 = 120). 6 Coins edge -> 0.5% = 0.03 level-up, 1% = 0.06 tier-up building.
   tx(db, () => vip.onWager(db, id, 100_00, 'dice', t));
   let s = vip.status(db, id, t);
   assert.strictEqual(s.level, 0);
-  assert.deepStrictEqual([s.rewards.available, s.rewards.pendingLevel, s.rewards.pendingTier], [0, 30, 30]);
-  // 20 more: level 1, Bronze. Level-up pays 5% of 7.20 edge = 0.36, tier-up pays 5% of 7.20 = 0.36.
+  assert.deepStrictEqual([s.rewards.available, s.rewards.pendingLevel, s.rewards.pendingTier], [0, 3, 6]);
+  // 20 more: level 1, Bronze. Edge so far 7.20: level-up 0.5% = 0.036, tier-up 1% = 0.072 (paid in whole cents when claimed).
   tx(db, () => vip.onWager(db, id, 20_00, 'dice', t));
   s = vip.status(db, id, t);
   assert.strictEqual(s.level, 1);
   assert.strictEqual(s.tier.name, 'Bronze');
-  assert.strictEqual(s.rewards.available, 72);
-  assert.deepStrictEqual(s.rewards.recent.map((r) => [r.kind, r.level, r.amount]), [['tier', 1, 36], ['level', 1, 36]]);
-  // Up to Silver (level 10 = 12,000 Coins): rakeback share on Silver gets +1 point.
+  assert.strictEqual(s.rewards.available, 10); // 0.108
+  assert.deepStrictEqual(s.rewards.recent.map((r) => [r.kind, r.level, r.amount]), [['tier', 1, 7], ['level', 1, 3]]);
+  // Up to Silver (level 10 = 12,000 Coins) in one bet: level-up = 0.5% and tier-up = 1% of 11,880 x 6% edge.
   tx(db, () => vip.onWager(db, id, 11_880_00, 'dice', t));
   s = vip.status(db, id, t);
   assert.strictEqual(s.tier.name, 'Silver');
   assert.strictEqual(s.perks.rakebackBoost, 1);
   assert.strictEqual(s.rakeback.share, s.rakeback.baseShare + 1);
-  // One bet crossing level 2..10: level-up = 5% of the 11,880 x 6% edge, tier-up = 5% of the edge since Bronze.
-  assert.strictEqual(s.rewards.recent[0].kind, 'tier');
-  assert.strictEqual(s.rewards.recent[0].amount, Math.floor(11_880_00 * 0.06 * 0.05));
-  assert.strictEqual(s.rewards.available, 72 + 2 * Math.floor(11_880_00 * 0.06 * 0.05));
+  assert.deepStrictEqual(s.rewards.recent.slice(0, 2).map((r) => [r.kind, r.amount]), [['tier', 712], ['level', 356]]);
+  assert.strictEqual(s.rewards.available, 1080);
   // Silver rakeback on the next bet: 12,000 wagered this week puts the base on 7.5%, plus Silver's 1 point = 8.5%.
   assert.strictEqual(s.rakeback.share, 8.5);
   const rbBefore = s.rakeback.available;
   tx(db, () => vip.onWager(db, id, 100_00, 'dice', t));
   assert.strictEqual(vip.status(db, id, t).rakeback.available - rbBefore, 51);
-  // Blackjack (0.5% edge) builds rewards 12x slower.
-  const pl = vip.status(db, id, t).rewards.pendingLevel;
-  tx(db, () => vip.onWager(db, id, 100_00, 'blackjack', t));
-  assert.strictEqual(vip.status(db, id, t).rewards.pendingLevel - pl, 3);
+  // Blackjack (0.5% edge) builds rewards 12x slower: 1,200 Coins there = 100 Coins on a 6% game.
+  const row = () => db.prepare('SELECT levelup_milli FROM user_vip WHERE user_id = ?').get(id).levelup_milli;
+  const m0 = row();
+  tx(db, () => vip.onWager(db, id, 1_200_00, 'blackjack', t));
+  const m1 = row();
+  tx(db, () => vip.onWager(db, id, 100_00, 'dice', t));
+  assert.strictEqual(m1 - m0, row() - m1);
 
   const before = ledger.balance(db, id);
   const avail = vip.status(db, id, t).rewards.available;
