@@ -187,3 +187,17 @@
   .jp-rv .pvp-av { width: 40px; height: 40px; }
 }
 .pvp-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 200; }
+/* Coinflip: flips playing inside their row, several at once */
+.cf-row.live { overflow: visible; z-index: 1; }
+.cf-row.live:not(.done) { box-shadow: inset 0 0 0 1px #f2b63240, 0 0 24px #f2b63214; }
+.cf-mini-coin { width: 56px; height: 56px; position: relative; display: flex; align-items: center; justify-content: center; }
+.cf-mini-coin .cf-arena { position: absolute; left: 50%; top: 50%; margin: -70px 0 0 -70px; transform: scale(.4); }
+.cf-p .pvp-av { transition: box-shadow .12s, transform .12s, opacity .3s; }
+.cf-p.lean .pvp-av { box-shadow: 0 0 0 3px #fff, 0 0 18px #ffffff88; transform: scale(1.08); }
+.cf-p.won .pvp-av { box-shadow: 0 0 0 3px var(--green), 0 0 18px #35c27d88; }
+.cf-p.lost { opacity: .45; }
+.cf-row.done .cf-amt b { color: var(--green); }
+.cf-row.done .cf-amt b.lose { color: var(--red); }
+.cf-state .win { color: var(--green); font-weight: 700; } .cf-state .lose { color: var(--red); font-weight: 700; }
+.cf-row.live.done { animation: cfrowland .35s ease-out; }
+@keyframes cfrowland { 30% { transform: scale(1.01); } }
