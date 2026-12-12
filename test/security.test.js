@@ -9,6 +9,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'casino-sec-'));
 process.env.KYC_STORAGE_DIR = path.join(tmp, 'kyc');
 const { openDb, tx } = require('../src/db');
 const { createApp } = require('../src/app');
+const config = require('../src/config');
 const ledger = require('../src/ledger');
 const audit = require('../src/audit');
 const auth = require('../src/auth');
@@ -187,6 +188,7 @@ test('parallel withdrawals cannot spend the same Coins twice', async () => {
 });
 
 test('payout with unknown result goes to review, never auto-refunds; reject refunds once', async () => {
+  config.withdrawals.payouts = 'provider'; // these cover the NOWPayments payout path
   const c = client();
   const u = await newUser(c);
   db.prepare("UPDATE users SET kyc_status = 'approved' WHERE id = ?").run(u.id);
@@ -214,11 +216,13 @@ test('payout with unknown result goes to review, never auto-refunds; reject refu
     const log = audit.recent(db).filter((x) => x.action === 'withdrawal_rejected');
     assert.ok(log.length >= 1 && log[0].actor_id === admin.id);
   } finally {
+    config.withdrawals.payouts = 'manual';
     payments.payout = async ({ withdrawalId }) => ({ ref: `p-${withdrawalId}`, status: 'sent' });
   }
 });
 
 test('double-clicked admin approval sends a payout only once', async () => {
+  config.withdrawals.payouts = 'provider'; // these cover the NOWPayments payout path
   const c = client();
   const u = await newUser(c);
   db.prepare("UPDATE users SET kyc_status = 'approved' WHERE id = ?").run(u.id);
@@ -237,6 +241,7 @@ test('double-clicked admin approval sends a payout only once', async () => {
     assert.deepStrictEqual(rs.map((r) => r.status).sort(), [200, 409, 409]);
     assert.strictEqual(sends, 1);
   } finally {
+    config.withdrawals.payouts = 'manual';
     payments.payout = async ({ withdrawalId }) => ({ ref: `p-${withdrawalId}`, status: 'sent' });
   }
 });

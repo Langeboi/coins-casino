@@ -101,6 +101,17 @@ CREATE TABLE IF NOT EXISTS deposits (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   credited_at TEXT
 );
+-- One permanent deposit address per user and coin. Every payment to it becomes its own row in deposits (kind = 'address').
+CREATE TABLE IF NOT EXISTS deposit_addresses (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  currency TEXT NOT NULL,
+  address TEXT NOT NULL,
+  extra_id TEXT, -- memo / destination tag, for coins that need one
+  provider_ref TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, currency)
+);
 CREATE TABLE IF NOT EXISTS withdrawals (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
@@ -205,7 +216,13 @@ const COLUMNS = {
     failed_logins: 'INTEGER NOT NULL DEFAULT 0',
     locked_until: 'INTEGER NOT NULL DEFAULT 0',
   },
-  withdrawals: { reviewed_by: 'INTEGER', updated_at: 'TEXT' },
+  withdrawals: { reviewed_by: 'INTEGER', updated_at: 'TEXT', tx_hash: 'TEXT' },
+  // kind: invoice (fixed amount, old flow) | address (permanent address). Statuses added for address deposits:
+  // confirming (seen on chain) | held (arrived during a break / over a deposit limit: waits for an admin) | returned
+  deposits: {
+    kind: "TEXT NOT NULL DEFAULT 'invoice'", address_id: 'INTEGER', crypto_paid: 'TEXT', rate_usd: 'REAL',
+    tx_hash: 'TEXT', confirmations: 'INTEGER', note: 'TEXT', reviewed_by: 'INTEGER', updated_at: 'TEXT',
+  },
 };
 
 function migrate(db) {
