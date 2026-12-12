@@ -32,6 +32,13 @@ function filters(userId, q = {}) {
 // revealed in the result; everything else uses the player's own seed pair, revealed when they rotate it.
 function fairInfo(b) {
   const result = typeof b.result === 'string' ? JSON.parse(b.result) : b.result;
+  // Coinflip: both players' client seeds, nonce = game id. Jackpot: the entries hash, nonce = round id.
+  if (b.game === 'coinflip' && result?.serverSeed) {
+    return { kind: 'round', serverSeed: result.serverSeed, clientSeed: `${result.creatorSeed}:${result.joinerSeed}`, nonce: result.game, serverSeedHash: result.serverSeedHash, revealed: true };
+  }
+  if (b.game === 'jackpot' && result?.serverSeed) {
+    return { kind: 'round', serverSeed: result.serverSeed, clientSeed: result.entriesHash, nonce: result.round, serverSeedHash: result.serverSeedHash, revealed: true };
+  }
   if (result && result.serverSeed && result.round !== undefined) {
     return { kind: 'round', serverSeed: result.serverSeed, clientSeed: b.game, nonce: result.round, revealed: true };
   }
@@ -94,7 +101,7 @@ function stats(db, userId, q = {}) {
 function seeds(db, userId, fair) {
   const active = fair.publicSeed(db, userId);
   const previous = db.prepare(`SELECT s.id, s.server_seed, s.server_seed_hash, s.client_seed, s.nonce, s.revealed_at,
-      (SELECT COUNT(*) FROM bets b WHERE b.seed_id = s.id AND b.game NOT IN ('roulette', 'crash')) AS bets
+      (SELECT COUNT(*) FROM bets b WHERE b.seed_id = s.id AND b.game NOT IN ('roulette', 'crash', 'mega', 'coinflip', 'jackpot')) AS bets
     FROM seeds s WHERE s.user_id = ? AND s.active = 0 ORDER BY s.id DESC LIMIT 20`).all(userId)
     .map((s) => ({ id: s.id, serverSeed: s.server_seed, serverSeedHash: s.server_seed_hash, clientSeed: s.client_seed, nonces: s.nonce, revealedAt: s.revealed_at, bets: s.bets }));
   return { active, previous };

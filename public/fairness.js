@@ -100,6 +100,15 @@ function crashFromFloat(f) {
   const { houseEdge, maxMultiplier } = state.cfg.crash;
   return Math.min(Math.max(1, Math.floor((100 * (1 - houseEdge)) / (1 - f)) / 100), maxMultiplier);
 }
+// Mirrors src/games/steps.js drawDistinct: float i picks one of the values still free.
+function fvDrawDistinct(floats, n, k) {
+  const pool = Array.from({ length: n }, (_, i) => i);
+  const out = [];
+  for (let i = 0; i < k; i++) out.push(pool.splice(Math.floor(floats[i] * pool.length), 1)[0]);
+  return out;
+}
+const fvPicks = (p) => String(p.picks || '').split(',').filter((x) => x !== '').map(Number);
+const MEGA_LABEL = { 0: 'Dead', 1: '1x', 2: '2x', 5: '5x', 50: '50x' };
 const cardsHtml = (cards) => `<div class="fv-cards">${cards.map((c) => cardHtml(c)).join('')}</div>`; // cardHtml: app.js
 
 const FAIR_GAMES = {
@@ -151,6 +160,43 @@ const FAIR_GAMES = {
       };
     },
   },
+  limbo: {
+    label: 'Limbo', kind: 'player', inputs: [['target', 'Target multiplier', 'number', '2.00']], floats: () => 1,
+    render(f, p) {
+      const { houseEdge, maxTarget } = state.cfg.limbo;
+      const r = Math.min(maxTarget, Math.max(1, Math.floor(((1 - houseEdge) / (1 - f[0])) * 100 + 1e-7) / 100));
+      const t = Number(p.target);
+      return { big: `${r.toFixed(2)}x`, sub: t ? `Target ${t.toFixed(2)}x: <b class="${r >= t ? 'pos' : 'neg'}">${r >= t ? 'win' : 'loss'}</b>` : '', steps: [`result = floor(${1 - houseEdge} / (1 − ${f[0].toFixed(10)}) × 100) / 100, at least 1.00x, at most ${maxTarget.toLocaleString('en-US')}x`] };
+    },
+  },
+  mines: {
+    label: 'Mines', kind: 'player', inputs: [['mines', 'Mines', 'number', '3']],
+    floats: (p) => Math.min(state.cfg.mines.tiles - 1, Math.max(1, Math.floor(Number(p.mines)) || 1)),
+    render(f, p) {
+      const n = state.cfg.mines.tiles, side = Math.round(Math.sqrt(n));
+      const mines = fvDrawDistinct(f, n, f.length).sort((a, b) => a - b);
+      const picks = fvPicks(p);
+      return {
+        big: `${mines.length} ${mines.length === 1 ? 'mine' : 'mines'}`, sub: `Tiles ${mines.join(', ')} (numbered 0–${n - 1}, row by row from the top left)`,
+        html: `<div class="fv-grid-tiles" style="grid-template-columns:repeat(${side},1fr)">${Array.from({ length: n }, (_, i) => `<span class="${mines.includes(i) ? 'bomb' : 'safe'}${picks.includes(i) ? ' picked' : ''}" title="Tile ${i}">${mines.includes(i) ? '✹' : ''}</span>`).join('')}</div>${picks.length ? '<div class="muted small">Outlined tiles are the ones you opened.</div>' : ''}`,
+        steps: [`Start with tiles 0–${n - 1}. Each float picks one of the tiles still free: index = floor(float × tiles left)`],
+      };
+    },
+  },
+  towers: {
+    label: 'Towers', kind: 'player', inputs: [['difficulty', 'Difficulty', 'select', () => Object.keys(state.cfg.towers.difficulties).map((d) => [d, d[0].toUpperCase() + d.slice(1)])]],
+    floats: (p) => state.cfg.towers.rows * (state.cfg.towers.difficulties[p.difficulty] || Object.values(state.cfg.towers.difficulties)[0]).bombs,
+    render(f, p) {
+      const d = state.cfg.towers.difficulties[p.difficulty] || Object.values(state.cfg.towers.difficulties)[0];
+      const rows = Array.from({ length: state.cfg.towers.rows }, (_, r) => fvDrawDistinct(f.slice(r * d.bombs, (r + 1) * d.bombs), d.tiles, d.bombs).sort((a, b) => a - b));
+      const picks = fvPicks(p);
+      return {
+        big: `${state.cfg.towers.rows} rows`, sub: `${d.tiles} tiles a row, ${d.bombs} ${d.bombs === 1 ? 'skull' : 'skulls'} in each`,
+        html: `<div class="fv-tower">${rows.map((row, r) => `<div class="fv-trow" style="grid-template-columns:repeat(${d.tiles},1fr)"><em>${r + 1}</em>${Array.from({ length: d.tiles }, (_, c) => `<span class="${row.includes(c) ? 'bomb' : 'safe'}${picks[r] === c ? ' picked' : ''}">${row.includes(c) ? '☠' : ''}</span>`).join('')}</div>`).reverse().join('')}</div>${picks.length ? '<div class="muted small">Outlined tiles are the ones you picked.</div>' : ''}`,
+        steps: [`Row 1 is the bottom row. Each row uses the next ${d.bombs} ${d.bombs === 1 ? 'float' : 'floats'}: index = floor(float × tiles still free in that row)`],
+      };
+    },
+  },
   roulette: {
     label: 'Roulette', kind: 'round', inputs: [], floats: () => 1,
     render(f) {
@@ -165,6 +211,38 @@ const FAIR_GAMES = {
       const m = crashFromFloat(f[0]);
       const edge = state.cfg.crash.houseEdge;
       return { big: `${m.toFixed(2)}x`, sub: 'Crash point', steps: [`crash = floor(100 × ${1 - edge} / (1 − ${f[0].toFixed(10)})) / 100, at least 1.00x, at most ${state.cfg.crash.maxMultiplier}x`] };
+    },
+  },
+  mega: {
+    label: 'Mega Roulette', kind: 'round', inputs: [], floats: () => 1,
+    render(f) {
+      const wheel = state.cfg.megaWheel || [];
+      const i = Math.floor(f[0] * wheel.length);
+      const pick = wheel[i];
+      return { big: `<span class="fv-mega m${pick}">${MEGA_LABEL[pick] || pick}</span>`, sub: `Segment ${i} of ${wheel.length} (0 is the 50x at the top, counting clockwise)`, steps: [`segment = floor(${f[0].toFixed(10)} × ${wheel.length}) = ${i}`] };
+    },
+  },
+  coinflip: {
+    label: 'Coinflip', kind: 'round', csLabel: 'Client seed (creator:joiner)', nLabel: 'Game number',
+    inputs: [['creatorSeed', 'Creator\'s client seed', 'text', ''], ['joinerSeed', 'Joiner\'s client seed ("house" for the bot)', 'text', '']],
+    clientSeed: (p) => (p.creatorSeed || p.joinerSeed ? `${p.creatorSeed || ''}:${p.joinerSeed || ''}` : null),
+    floats: () => 1,
+    render(f) {
+      const side = f[0] < 0.5 ? 'heads' : 'tails';
+      return { big: `<span class="fv-coin ${side}">${side === 'heads' ? 'H' : 'T'}</span> ${side[0].toUpperCase() + side.slice(1)}`, sub: 'Heads below 0.5, tails from 0.5 up', steps: ['Client seed = creator\'s client seed + ":" + joiner\'s client seed, nonce = game number', `${f[0].toFixed(10)} ${f[0] < 0.5 ? '<' : '≥'} 0.5 → ${side}`] };
+    },
+  },
+  jackpot: {
+    label: 'Jackpot', kind: 'round', csLabel: 'Entries hash (the client seed)', nLabel: 'Round number',
+    inputs: [['pot', 'Pot (Coins)', 'number', '']], floats: () => 1,
+    render(f, p) {
+      const pot = Math.round(Number(p.pot) * 100);
+      const ticket = pot > 0 ? Math.floor(f[0] * pot) : null;
+      return {
+        big: ticket === null ? f[0].toFixed(6) : `Ticket ${ticket.toLocaleString()}`,
+        sub: ticket === null ? 'Enter the pot to find the winning ticket' : `of ${pot.toLocaleString()} (every 0.01 Coin in the pot is one ticket; entries own them in the order they joined)`,
+        steps: ['Entries hash = SHA-256 of "entryId:userId:amount:clientSeed" for every entry in order, joined by "|". It is shown on the round once it is drawn.', ticket === null ? 'winning ticket = floor(float × pot in hundredths)' : `winning ticket = floor(${f[0].toFixed(10)} × ${pot}) = ${ticket}`],
+      };
     },
   },
 };
@@ -193,9 +271,14 @@ async function renderVerifier(el, params) {
       const r = bet.result || {};
       if (bet.game === 'dice') Object.assign(pre, { direction: r.direction, target: r.target });
       if (bet.game === 'plinko') Object.assign(pre, { mode: r.mode, risk: r.risk === 'extreme' ? 'normal' : r.risk, rows: r.rows });
+      if (bet.game === 'limbo') pre.target = r.target;
+      if (bet.game === 'mines') Object.assign(pre, { mines: r.mines, picks: (r.picks || []).join(',') });
+      if (bet.game === 'towers') Object.assign(pre, { difficulty: r.difficulty, picks: (r.picks || []).join(',') });
+      if (bet.game === 'coinflip') Object.assign(pre, { creatorSeed: r.creatorSeed, joinerSeed: r.joinerSeed });
+      if (bet.game === 'jackpot') pre.pot = (r.pot / 100).toFixed(2);
     }
   }
-  for (const k of ['direction', 'target', 'mode', 'risk', 'rows', 'cards']) if (params.get(k)) pre[k] = params.get(k);
+  for (const k of ['direction', 'target', 'mode', 'risk', 'rows', 'cards', 'mines', 'difficulty', 'picks', 'creatorSeed', 'joinerSeed', 'pot']) if (params.get(k)) pre[k] = params.get(k);
   if (!FAIR_GAMES[pre.game]) pre.game = 'dice';
 
   el.innerHTML = `
@@ -224,13 +307,16 @@ async function renderVerifier(el, params) {
         const list = typeof opts === 'function' ? opts() : opts;
         return `<label>${label}<select data-fv="${key}">${list.map(([val, l]) => `<option value="${esc(val)}" ${String(pre[key] ?? '') === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
       }
-      return `<label>${label}<input data-fv="${key}" type="number" step="0.01" value="${esc(pre[key] ?? opts)}"></label>`;
+      if (type === 'text') return `<label>${label}<input data-fv="${key}" class="mono" spellcheck="false" autocomplete="off" value="${esc(pre[key] ?? opts)}"></label>`;
+      return `<label>${label}<input data-fv="${key}" type="number" step="${key === 'mines' ? 1 : 0.01}" value="${esc(pre[key] ?? opts)}"></label>`;
     }).join('');
     const round = g.kind === 'round';
-    $('#fvcslabel').textContent = round ? 'Client seed (the game name)' : 'Client seed';
-    $('#fvnlabel').textContent = round ? 'Round number' : 'Nonce';
-    if (round && !$('#fvcs').value) $('#fvcs').value = $('#fvgame').value;
-    $('#fvnote').innerHTML = round
+    $('#fvcslabel').textContent = g.csLabel || (round ? 'Client seed (the game name)' : 'Client seed');
+    $('#fvnlabel').textContent = g.nLabel || (round ? 'Round number' : 'Nonce');
+    if (round && !g.csLabel && !$('#fvcs').value) $('#fvcs').value = $('#fvgame').value;
+    $('#fvnote').innerHTML = g.csLabel
+      ? 'Player-against-player games get their own server seed, with its hash shown from the moment the game opens. Everything you need is in the bet details under My bets.'
+      : round
       ? 'Shared tables use a new server seed every round. The round number and its seed are in your bet history, and each seed is shown on the table as soon as the round is over.'
       : 'Your bets use your own seed pair. The nonce counts up by one with every bet. You can see your current seed hash and rotate it under <a class="link" href="#/fairness/seeds">My seeds</a>.';
     $('#fvextra').querySelectorAll('[data-fv]').forEach((i) => i.addEventListener('input', compute));
@@ -239,7 +325,10 @@ async function renderVerifier(el, params) {
   function compute() {
     const g = FAIR_GAMES[$('#fvgame').value];
     const p = {};
+    if (pre.picks && $('#fvgame').value === pre.game) p.picks = pre.picks;
     $('#fvextra').querySelectorAll('[data-fv]').forEach((i) => { p[i.dataset.fv] = i.value; });
+    const built = g.clientSeed?.(p);
+    if (built !== null && built !== undefined) $('#fvcs').value = built;
     const ss = $('#fvss').value.trim(), cs = $('#fvcs').value.trim(), nonce = $('#fvnonce').value.trim(), hash = $('#fvhash').value.trim().toLowerCase();
     const out = $('#fvout');
     if (!ss) { out.innerHTML = `<div class="fv-empty"><div class="fv-big muted">?</div><p class="muted">Enter a server seed to see the result.</p></div>`; return; }
@@ -259,7 +348,7 @@ async function renderVerifier(el, params) {
           ${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}
         </ol></details>`;
   }
-  $('#fvgame').addEventListener('change', () => { if (FAIR_GAMES[$('#fvgame').value].kind === 'round') $('#fvcs').value = $('#fvgame').value; extra(); });
+  $('#fvgame').addEventListener('change', () => { const g = FAIR_GAMES[$('#fvgame').value]; if (g.kind === 'round') $('#fvcs').value = g.csLabel ? '' : $('#fvgame').value; extra(); });
   ['#fvss', '#fvcs', '#fvnonce', '#fvhash'].forEach((s) => $(s).addEventListener('input', compute));
   extra();
 }
@@ -314,7 +403,8 @@ function renderFairHow(el) {
       <li><b>When you rotate</b>, the old server seed is revealed. Hash it and compare with what you were shown, then recompute any bet on the <a class="link" href="#/fairness/verify">verifier</a> or with your own code.</li>
     </ol>
     <h2>Shared tables</h2>
-    <p class="muted">Roulette and Crash have one result for everybody, so each round gets its own server seed. Its hash is on the table while bets are open, and the seed is shown when the round ends. The client seed is the game name (<span class="mono">roulette</span> or <span class="mono">crash</span>) and the nonce is the round number.</p>
+    <p class="muted">Roulette, Mega Roulette and Crash have one result for everybody, so each round gets its own server seed. Its hash is on the table while bets are open, and the seed is shown when the round ends. The client seed is the game name (<span class="mono">roulette</span>, <span class="mono">mega</span> or <span class="mono">crash</span>) and the nonce is the round number.</p>
+    <p class="muted">Coinflip and Jackpot are player against player. Each game or round has its own server seed with its hash shown from the start. Coinflip mixes in both players' client seeds; Jackpot uses a hash of all the entries, so nobody can know the winner while people are still joining.</p>
     <h2>Turning numbers into results</h2>
     <table class="list"><tr><th>Game</th><th>Rule</th></tr>
       <tr><td>Dice</td><td>roll = floor(float × 10000) / 100, giving 0.00–99.99</td></tr>
@@ -322,6 +412,11 @@ function renderFairHow(el) {
       <tr><td>Roulette</td><td>slot = floor(float × ${state.cfg.roulette.slots}); 0 green, 1–7 red, 8–14 black</td></tr>
       <tr><td>Crash</td><td>floor(100 × ${1 - state.cfg.crash.houseEdge} / (1 − float)) / 100, between 1.00x and ${state.cfg.crash.maxMultiplier}x</td></tr>
       <tr><td>Blackjack, Baccarat</td><td>each card = floor(float × 52) from an infinite deck, dealt in order</td></tr>
+      <tr><td>Limbo</td><td>floor(${1 - state.cfg.limbo.houseEdge} / (1 − float) × 100) / 100, you win if it reaches your target</td></tr>
+      <tr><td>Mines, Towers</td><td>each float picks one of the tiles still free (floor(float × tiles left)) until all mines or skulls are placed</td></tr>
+      <tr><td>Mega Roulette</td><td>segment = floor(float × ${(state.cfg.megaWheel || []).length}) on the fixed wheel; client seed <span class="mono">mega</span>, nonce = round</td></tr>
+      <tr><td>Coinflip</td><td>client seed = creator's seed + ":" + joiner's seed, nonce = game number; heads below 0.5</td></tr>
+      <tr><td>Jackpot</td><td>client seed = the entries hash, nonce = round; winning ticket = floor(float × pot in hundredths)</td></tr>
     </table>
     <h2>Check it with your own code</h2>
     <pre class="fv-code">const crypto = require('crypto');
