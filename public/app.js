@@ -581,7 +581,21 @@ async function viewAdmin(v) {
 const routes = { lobby: viewLobby, roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
-  $('#menu-btn').addEventListener('click', () => document.body.classList.toggle('side-open'));
+  // Desktop: the menu button collapses the sidebar to an icon rail (remembered). Phones: it opens the drawer.
+  const SIDE_KEY = 'side-collapsed', menuBtn = $('#menu-btn');
+  const setCollapsed = (on) => {
+    document.body.classList.toggle('side-collapsed', on);
+    menuBtn.setAttribute('aria-expanded', on ? 'false' : 'true');
+    menuBtn.title = on ? 'Expand menu' : 'Collapse menu';
+    localStorage.setItem(SIDE_KEY, on ? '1' : '0');
+  };
+  setCollapsed(localStorage.getItem(SIDE_KEY) === '1');
+  // Labels become tooltips when only the icons show.
+  document.querySelectorAll('.side-nav a').forEach((a) => { a.title = a.textContent.trim(); });
+  menuBtn.addEventListener('click', () => {
+    if (innerWidth <= 900) document.body.classList.toggle('side-open');
+    else setCollapsed(!document.body.classList.contains('side-collapsed'));
+  });
   $('#side-scrim').addEventListener('click', () => document.body.classList.remove('side-open'));
   const search = $('#game-search');
   const go = () => {

@@ -1,5 +1,6 @@
 // Live chat panel. Everything a player typed is inserted with textContent, never innerHTML.
-const CHAT_KEY = 'chat-open';
+// v2 key: the chat now starts hidden for everyone until they open it.
+const CHAT_KEY = 'chat-open-v2';
 
 function startChat() {
   const panel = document.createElement('aside');
@@ -30,7 +31,7 @@ function startChat() {
   const saved = localStorage.getItem(CHAT_KEY);
   // On phones the panel covers the page, so it always starts closed there.
   if (innerWidth < 900) document.body.classList.remove('chat-open');
-  else setOpen(saved ? saved === '1' : innerWidth >= 1200);
+  else setOpen(saved === '1');
   toggle.addEventListener('click', () => setOpen(!document.body.classList.contains('chat-open')));
   $('.chat-close', panel).addEventListener('click', () => setOpen(false));
 
