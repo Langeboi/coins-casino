@@ -24,6 +24,7 @@ const { createKyc } = require('./kyc');
 const { createStats, toCsv } = require('./stats');
 const { createChat } = require('./chat');
 const { createTips } = require('./tips');
+const fxLib = require('./fx');
 const roulette = require('./games/roulette');
 const crash = require('./games/crash');
 const baccarat = require('./games/baccarat');
@@ -31,7 +32,7 @@ const blackjack = require('./games/blackjack');
 const dice = require('./games/dice');
 const plinko = require('./games/plinko');
 
-function createApp({ db, payments }) {
+function createApp({ db, payments, fx = fxLib.createFx() }) {
   const app = express();
   const wallet = createWallet(db, payments);
   app.locals.wallet = wallet;
@@ -164,6 +165,14 @@ function createApp({ db, payments }) {
 
   // Profile: avatar, stats, account settings
   const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.avatar.maxBytes, files: 1 } });
+  // Fiat currencies for the deposit page (display only: balances stay in Coins).
+  app.get('/api/fx', wrap(() => fx.table()));
+  app.post('/api/profile/currency', wrap((req) => {
+    const code = String(req.body?.currency || '').toUpperCase();
+    if (!fxLib.isSupported(code)) throw new AppError('Unsupported currency', 400);
+    db.prepare('UPDATE users SET display_currency = ? WHERE id = ?').run(code, req.user.id);
+    return { displayCurrency: code };
+  }));
   app.get('/api/profile/stats', wrap((req) => profile.stats(db, req.user.id)));
   app.post('/api/profile/avatar/preset', wrap((req) => profile.setAvatarPreset(db, req.user.id, req.body?.preset)));
   app.post('/api/profile/avatar', avatarUpload.single('file'), wrap((req) => profile.uploadAvatar(db, req.user.id, req.file)));

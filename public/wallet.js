@@ -17,6 +17,32 @@ const fmtCrypto = (v) => {
   if (!Number.isFinite(n)) return '';
   return n >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(parseFloat(n.toFixed(8)));
 };
+// ---- Player's own currency (EUR, DKK, ...): display only, balances stay in Coins.
+let fxCache = null;
+async function loadFx() {
+  if (fxCache && Date.now() - fxCache.got < 5 * 60_000) return fxCache.t;
+  const t = await api('/api/fx');
+  fxCache = { t, got: Date.now() };
+  return t;
+}
+const fiatOf = (fx, code) => fx.currencies.find((c) => c.code === code) || fx.currencies[0];
+const myFiat = (fx) => fiatOf(fx, state.me?.displayCurrency || 'USD');
+const fmtFiat = (amount, f, whole = false) => {
+  const d = whole && Number.isInteger(amount) ? 0 : f.decimals;
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: f.code, minimumFractionDigits: d, maximumFractionDigits: d }).format(amount); } catch { return `${f.symbol} ${Number(amount).toFixed(f.decimals)}`; }
+};
+// Coins per 1 unit of the player's currency.
+const coinsPerFiat = (f) => perUsd() / f.perUsd;
+// A round amount near `usd` in currency f: 20 USD -> 20 EUR, 150 DKK, 200 SEK, 3,000 JPY.
+const niceAmount = (usd, f) => {
+  const x = usd * f.perUsd, m = 10 ** Math.floor(Math.log10(x));
+  return [1, 1.5, 2, 2.5, 3, 5, 7.5, 10].map((k) => k * m).reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+};
+const fiatOptions = (fx, sel) => fx.currencies.map((c) => `<option value="${esc(c.code)}" ${c.code === sel ? 'selected' : ''}>${esc(c.code)} · ${esc(c.name)}</option>`).join('');
+async function saveFiat(code) {
+  state.me.displayCurrency = code;
+  await api('/api/profile/currency', { method: 'POST', body: { currency: code } });
+}
 const fmtWhen = (s) => (s ? String(s).slice(0, 16).replace('T', ' ') : '');
 const shortHash = (h) => (h && h.length > 20 ? `${h.slice(0, 10)}…${h.slice(-8)}` : h || '');
 const txLink = (code, hash) => (hash ? (curOf(code).explorerTx && /^[A-Za-z0-9]+$/.test(hash.replace(/^0x/, ''))
@@ -43,20 +69,23 @@ async function viewWallet(v, sub) {
   if (needLogin()) return;
   clearInterval(walletPoll);
   const tab = WALLET_TABS.some(([k]) => k === sub) ? sub : 'deposit';
+  const fx = await loadFx().catch(() => null);
+  const rateLine = () => (fx && myFiat(fx).code !== 'USD' ? `1 ${myFiat(fx).code} ≈ ${coins(Math.round(coinsPerFiat(myFiat(fx)) * 100))} Coins (1 USD ≈ ${perUsd()} Coins)` : `1 USD ≈ ${perUsd()} Coins`);
   v.innerHTML = `<div class="wallet">
-    <div class="wallet-head"><div><h1>Wallet</h1><div class="muted">1 USD ≈ ${state.cfg.coinsPerUsd || 1} Coins. Deposits are credited automatically; withdrawals are checked by hand.</div></div>
+    <div class="wallet-head"><div><h1>Wallet</h1><div class="muted"><span id="wrate">${rateLine()}</span>. Deposits are credited automatically; withdrawals are checked by hand.</div></div>
       <div class="wallet-bal"><span class="muted small">Balance</span><b><span class="c">◎</span> ${coins(state.me.balance)}</b></div></div>
     <nav class="subtabs">${WALLET_TABS.map(([k, label]) => `<a href="#/wallet/${k}" class="${k === tab ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <div id="wtab"></div></div>`;
   const el = $('#wtab');
-  if (tab === 'deposit') return walletDeposit(el, v);
-  if (tab === 'withdraw') return walletWithdraw(el, v);
+  const ctx = { fx, onFiat: () => { $('#wrate').textContent = rateLine(); } };
+  if (tab === 'deposit') return walletDeposit(el, v, ctx);
+  if (tab === 'withdraw') return walletWithdraw(el, v, ctx);
   return walletHistory(el);
 }
 // Stop polling when the player leaves the wallet.
 addEventListener('hashchange', () => { if (!location.hash.startsWith('#/wallet')) clearInterval(walletPoll); });
 
-async function walletDeposit(el, v) {
+async function walletDeposit(el, v, { fx, onFiat } = {}) {
   const [w, b] = await Promise.all([api('/api/wallet'), api('/api/bonus')]);
   const pick = localStorage.getItem('depositCoin');
   let code = state.cfg.currencies.some((c) => c.code === pick) ? pick : state.cfg.currencies[0].code;
@@ -90,12 +119,20 @@ async function walletDeposit(el, v) {
           ${a.extraId ? `<label style="margin-top:8px">Memo / tag (required)</label><div class="addr-row"><span class="mono">${esc(a.extraId)}</span><button id="copymemo">Copy</button></div>` : ''}
           <div class="warn-box">Only send <b>${esc(code.replace('-ERC20', ''))}</b> on the <b>${esc(c.network)}</b> network to this address. Other coins or networks will be lost.</div>
           <dl class="dep-facts">
-            <div><dt>Rate</dt><dd>${a.rateUsd ? `1 ${esc(code.replace('-ERC20', ''))} ≈ ${coins(Math.round(a.rateUsd * perUsd() * 100))} Coins` : 'Updating…'}</dd></div>
+            <div><dt>Rate</dt><dd>${a.rateUsd ? `1 ${esc(code.replace('-ERC20', ''))} ≈ ${coins(Math.round(a.rateUsd * perUsd() * 100))} Coins<span class="muted fx-alt" data-fx-usd="${a.rateUsd}"></span>` : 'Updating…'}</dd></div>
             <div><dt>Credited after</dt><dd>${a.confirmations} confirmation${a.confirmations === 1 ? '' : 's'}</dd></div>
-            <div><dt>Minimum</dt><dd>${coins(a.minCoins)} Coins</dd></div>
+            <div><dt>Minimum</dt><dd>${coins(a.minCoins)} Coins<span class="muted fx-alt" data-fx-usd="${a.minCoins / 100 / perUsd()}"></span></dd></div>
             ${lim ? `<div><dt>Your ${esc(lim.period)} limit left</dt><dd>${coins(lim.remaining)} Coins</dd></div>` : ''}
           </dl>
-          ${a.rateUsd ? `<div class="calc-row"><label>You send<input id="calc-crypto" type="number" min="0" step="any" placeholder="0.00"></label><span class="calc-eq">≈</span><label>You get (Coins)<input id="calc-coins" type="number" min="0" step="any" placeholder="0.00"></label></div>` : ''}
+          ${a.rateUsd ? `<div class="fx-calc">
+            <div class="fx-head"><b>How much to send</b>${fx ? `<label class="fx-pick"><span>Your currency</span><select id="fxcur">${fiatOptions(fx, myFiat(fx).code)}</select></label>` : ''}</div>
+            ${fx ? '<div class="fx-chips" id="fxchips"></div>' : ''}
+            <div class="calc-row">
+              ${fx ? `<label><span>You pay (<span id="fxcode"></span>)</span><input id="calc-fiat" type="number" min="0" step="any" placeholder="0.00"></label><span class="calc-eq">=</span>` : ''}
+              <label>You send (${esc(code.replace('-ERC20', ''))})<input id="calc-crypto" type="number" min="0" step="any" placeholder="0.00"></label><span class="calc-eq">≈</span>
+              <label>You get (Coins)<input id="calc-coins" type="number" min="0" step="any" placeholder="0.00"></label></div>
+            ${fx ? `<div class="muted small" id="fxnote"></div>` : ''}
+          </div>` : ''}
           <p class="muted small" style="margin:10px 0 0">This address is yours and doesn't change: you can use it again any time. Payments show up here within about a minute of being sent, and the Coins value is set at the rate when the payment confirms.</p>
           ${state.cfg.mode === 'play' && state.me.isAdmin ? `<div class="sim-box"><span class="small"><b>Admin test tool (play mode):</b> pretend a payment arrives</span><div class="row"><input id="simcoins" type="number" value="${100 * perUsd()}" min="1" style="width:110px"><button class="btn-green" id="simgo">Simulate ${esc(code.replace('-ERC20', ''))} payment</button></div></div>` : ''}
         </div>
@@ -103,9 +140,34 @@ async function walletDeposit(el, v) {
     $('#copyaddr').addEventListener('click', (e) => copyText(a.address, e.target));
     if ($('#copymemo')) $('#copymemo').addEventListener('click', (e) => copyText(a.extraId, e.target));
     if (a.rateUsd) {
-      const cc = $('#calc-crypto'), co = $('#calc-coins');
-      cc.addEventListener('input', () => { co.value = cc.value ? (Number(cc.value) * a.rateUsd * perUsd()).toFixed(2) : ''; });
-      co.addEventListener('input', () => { cc.value = co.value ? (Number(co.value) / perUsd() / a.rateUsd).toFixed(8).replace(/\.?0+$/, '') : ''; });
+      const cc = $('#calc-crypto'), co = $('#calc-coins'), cf = $('#calc-fiat');
+      const sym = code.replace('-ERC20', '');
+      const cryptoStr = (usd) => (usd / a.rateUsd).toFixed(8).replace(/\.?0+$/, '');
+      // Everything goes through USD: fiat -> USD -> crypto and Coins.
+      const fill = (usd, from) => {
+        if (from !== 'crypto') cc.value = usd === null ? '' : cryptoStr(usd);
+        if (from !== 'coins') co.value = usd === null ? '' : (usd * perUsd()).toFixed(2);
+        if (cf && from !== 'fiat') cf.value = usd === null ? '' : (usd * myFiat(fx).perUsd).toFixed(myFiat(fx).decimals);
+      };
+      cc.addEventListener('input', () => fill(cc.value ? Number(cc.value) * a.rateUsd : null, 'crypto'));
+      co.addEventListener('input', () => fill(co.value ? Number(co.value) / perUsd() : null, 'coins'));
+      if (cf) {
+        cf.addEventListener('input', () => fill(cf.value ? Number(cf.value) / myFiat(fx).perUsd : null, 'fiat'));
+        const paintFiat = () => {
+          const f = myFiat(fx);
+          $('#fxcode').textContent = f.code;
+          box.querySelectorAll('[data-fx-usd]').forEach((x) => { x.textContent = ` · ${fmtFiat(Number(x.dataset.fxUsd) * f.perUsd, f)}`; });
+          $('#fxchips').innerHTML = [20, 50, 100, 250, 500].map((usd) => {
+            const amt = niceAmount(usd, f), u = amt / f.perUsd;
+            return `<button type="button" class="fx-chip" data-fxamt="${amt}"><b>${esc(fmtFiat(amt, f, true))}</b><span>${esc(String(Number((u / a.rateUsd).toPrecision(4))))} ${esc(sym)}</span><span class="c">◎ ${coins(Math.round(u * perUsd() * 100))}</span></button>`;
+          }).join('');
+          $('#fxchips').querySelectorAll('[data-fxamt]').forEach((b) => b.addEventListener('click', () => { cf.value = b.dataset.fxamt; fill(Number(b.dataset.fxamt) / f.perUsd, 'fiat'); }));
+          $('#fxnote').textContent = `1 ${f.code} ≈ ${coins(Math.round(coinsPerFiat(f) * 100))} Coins · ${fx.live ? `exchange rate from ${fmtWhen(fx.updatedAt)} UTC` : 'approximate exchange rate (live rates unavailable)'}. You're credited in Coins at the ${sym} price when the payment confirms.`;
+          if (co.value) fill(Number(co.value) / perUsd(), 'coins');
+        };
+        $('#fxcur').addEventListener('change', guard(async (e) => { await saveFiat(e.target.value); paintFiat(); if (onFiat) onFiat(); }));
+        paintFiat();
+      }
     }
     const sim = $('#simgo');
     if (sim) sim.addEventListener('click', guard(async () => {
@@ -143,7 +205,7 @@ function depositRows(deps) {
     }).join('')}</table></div>`;
 }
 
-async function walletWithdraw(el, v) {
+async function walletWithdraw(el, v, { fx } = {}) {
   const [w, b, wg] = await Promise.all([api('/api/wallet'), api('/api/bonus'), api('/api/wagering')]);
   const dep = wg.deposit;
   state.me.bonus = wg.bonus; state.me.wagering = wg.deposit;
@@ -184,7 +246,8 @@ async function walletWithdraw(el, v) {
   const est = () => {
     const code = $('#wcur').value, c = curOf(code), r = rates[code], n = Number($('#wcoins').value);
     $('#wnet').textContent = `${code.replace('-ERC20', '')} (${c.network})`;
-    $('#west').innerHTML = r && n > 0 ? `You get about <b>${esc(fmtCrypto(n / perUsd() / r))} ${esc(code.replace('-ERC20', ''))}</b> at today's rate` : '&nbsp;';
+    const f = fx && myFiat(fx);
+    $('#west').innerHTML = r && n > 0 ? `You get about <b>${esc(fmtCrypto(n / perUsd() / r))} ${esc(code.replace('-ERC20', ''))}</b>${f ? ` (≈ ${esc(fmtFiat((n / perUsd()) * f.perUsd, f))})` : ''} at today's rate` : '&nbsp;';
   };
   // Early-withdrawal fee: quoted live as the amount changes, and the button turns into an explicit confirm.
   let quote = null, qSeq = 0;
