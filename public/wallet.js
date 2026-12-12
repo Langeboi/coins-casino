@@ -208,11 +208,11 @@ function withdrawalRows(rows, cancel) {
 
 async function walletHistory(el) {
   const w = await api('/api/wallet');
-  const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win' };
+  const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win', tip_sent: 'Tip sent', tip_received: 'Tip received' };
   el.innerHTML = `<div class="card"><h2>Deposits</h2>${depositRows(w.deposits)}</div>
     <div class="card"><h2>Withdrawals</h2>${withdrawalRows(w.withdrawals, true)}</div>
     <div class="card"><h2>Balance changes</h2>${w.transactions.length ? `<div class="tscroll"><table class="list wallet-table"><tr><th>Date (UTC)</th><th>Type</th><th>Coins</th><th>Balance</th></tr>
-      ${w.transactions.map((t) => `<tr><td>${esc(fmtWhen(t.created_at))}</td><td>${esc(TYPE[t.type] || t.type)}</td><td class="${t.amount >= 0 ? 'pos' : 'neg'}">${t.amount >= 0 ? '+' : ''}${coins(t.amount)}</td><td>${coins(t.balance_after)}</td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing yet.</p>'}</div>`;
+      ${w.transactions.map((t) => `<tr><td>${esc(fmtWhen(t.created_at))}</td><td>${esc(TYPE[t.type] || t.type)}${t.counterpart ? ` <span class="muted">${t.type === 'tip_sent' ? 'to' : 'from'} ${esc(t.counterpart)}</span>` : ''}</td><td class="${t.amount >= 0 ? 'pos' : 'neg'}">${t.amount >= 0 ? '+' : ''}${coins(t.amount)}</td><td>${coins(t.balance_after)}</td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing yet.</p>'}</div>`;
   wireCancel(el, $('#view'));
 }
 

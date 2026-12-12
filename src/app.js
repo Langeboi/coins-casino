@@ -20,6 +20,7 @@ const { byCode } = require('./providers/payments');
 const { createKyc } = require('./kyc');
 const { createStats, toCsv } = require('./stats');
 const { createChat } = require('./chat');
+const { createTips } = require('./tips');
 const roulette = require('./games/roulette');
 const crash = require('./games/crash');
 const baccarat = require('./games/baccarat');
@@ -40,6 +41,7 @@ function createApp({ db, payments }) {
   // Live chat. Bots and announcements hook in through app.locals.chat.postAs() / onMessage() (README: Adding bots).
   const chat = createChat(db);
   app.locals.chat = chat;
+  const tips = createTips(db, chat);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1, fields: 5, fieldSize: 1024, parts: 8 } });
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
@@ -82,7 +84,7 @@ function createApp({ db, payments }) {
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
     minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
-    chat: { maxLength: config.chat.maxLength }, vip: vip.publicConfig(),
+    chat: { maxLength: config.chat.maxLength }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
   }));
 
   app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
@@ -141,6 +143,12 @@ function createApp({ db, payments }) {
   app.get('/api/bets/live', (req, res) => res.json({ all: liveAll.all().map(liveRow), big: liveBig.all().map(liveRow) }));
   app.use('/api', requireUser, limit('api-user', 300, MIN, byUser));
   app.post('/api/chat', limit('chat-ip', 30, MIN), wrap((req) => chat.post(req.user, req.body?.text)));
+  // Gift Coins to another player: { messageId } from the Tip button or { name } from /tip, plus { amount } in Coins.
+  app.post('/api/tips', limit('tip', 30, MIN, byUser), wrap((req) => {
+    const r = tips.send(req.user, req.body || {});
+    logAudit(req, 'tip_sent', `tip:${r.id}`, { amount: r.amount });
+    return r;
+  }));
   app.get('/api/me', wrap((req) => ({
     ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active,
     avatar: profile.avatarInfo(db, req.user.id), exclusion: limits.activeExclusion(db, req.user.id),
@@ -219,7 +227,7 @@ function createApp({ db, payments }) {
     .map((b) => ({ ...b, result: JSON.parse(b.result) }))));
 
   // Wallet
-  app.get('/api/wallet', wrap((req) => ({ transactions: ledger.history(db, req.user.id), deposits: wallet.listDeposits(req.user.id), withdrawals: wallet.listWithdrawals(req.user.id) })));
+  app.get('/api/wallet', wrap((req) => ({ transactions: tips.describe(ledger.history(db, req.user.id)), deposits: wallet.listDeposits(req.user.id), withdrawals: wallet.listWithdrawals(req.user.id) })));
   app.get('/api/wallet/rates', wrap(() => wallet.rates()));
   app.get('/api/wallet/address/:currency', limit('deposit-address', 60, HOUR, byUser), wrap((req) => wallet.depositAddress(req.user.id, req.params.currency)));
   app.post('/api/wallet/withdrawals/:id/cancel', wrap((req) => {
