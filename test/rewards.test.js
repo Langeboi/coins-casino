@@ -228,17 +228,17 @@ test('promo codes: admin creates, players redeem once, limits and expiry hold, b
 });
 
 test('reloads: amount by level, capped by recent house edge, once per day and week', async () => {
-  const p = await player('Rex', { level: 10, recentWager: 600 });
+  const p = await player('Rex', { level: 10, recentWager: 1000 });
   const st = (await p.c('/api/rewards')).data;
-  assert.strictEqual(st.reload.daily.base, 12_00);
-  assert.strictEqual(st.reload.daily.cap, Math.floor(600_00 * 0.06 * 0.5)); // 18 Coins
-  assert.strictEqual(st.reload.daily.amount, 12_00);
+  assert.strictEqual(st.reload.daily.base, 2_00);
+  assert.strictEqual(st.reload.daily.cap, Math.floor(1000_00 * 0.06 * 0.1)); // 6 Coins
+  assert.strictEqual(st.reload.daily.amount, 2_00);
   const r = await p.c('/api/rewards/reload/daily', { method: 'POST' });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
-  assert.strictEqual(bal(p.id), 12_00);
+  assert.strictEqual(bal(p.id), 2_00);
   assert.strictEqual((await p.c('/api/rewards/reload/daily', { method: 'POST' })).status, 409);
   const wk = await p.c('/api/rewards/reload/weekly', { method: 'POST' });
-  assert.strictEqual(wk.data.amount, 18_00, 'weekly 60 Coins capped at 50% of 6% of 600');
+  assert.strictEqual(wk.data.amount, 6_00, 'weekly 12 Coins capped at 10% of 6% of 1,000');
 
   const low = await player('Low', { level: 2 });
   const l = await low.c('/api/rewards/reload/daily', { method: 'POST' });
