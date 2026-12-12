@@ -1,8 +1,7 @@
 // Mega Roulette: one shared wheel with a fixed pointer at the top. Loaded before app.js and uses its
 // helpers ($, api, esc, coins, toast, panelAmount…) at call time.
 // The server decides the segment when betting closes (src/games/mega.js). The browser only animates the wheel
-// to that segment. The animation is for show: every spin ends on the real result, and the way it gets
-// there (slow crawl, overshoot and rock back, crawling past 50x) never changes what was rolled.
+// to that segment with one smooth slowdown; the pointer never moves. Every spin ends on the real result.
 const MEGA_PICKS = ['1', '2', '5', '50'];
 // Four clearly different hues so a segment reads at a glance without a label. Misses are near-black.
 const MEGA_COLORS = { 0: '#1c2430', 1: '#3d8bfd', 2: '#22c47a', 5: '#ff4d6d', 50: '#ffc23d' };
@@ -66,18 +65,17 @@ function viewMega(v) {
   v.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => { amt.value = (Number(amt.value || 0) + Number(b.dataset.add)).toFixed(2); }));
   v.querySelector('[data-clear]').addEventListener('click', () => { amt.value = '0.00'; });
 
-  const canvas = $('#mwheel'), ctx = canvas.getContext('2d'), box = $('#mbox'), ptr = $('#mptr');
+  const canvas = $('#mwheel'), ctx = canvas.getContext('2d'), box = $('#mbox');
   const L = {
     st: null, offset: 0, wheel: null, face: null, size: 0, dpr: 1,
     angle: 0, // degrees, clockwise. The wheel coordinate under the pointer is (-angle) mod 360.
     anim: null, animatedRound: null, resultFor: null, resultHtml: '', poll: null, raf: null,
-    kick: 0, lastSeg: null, lastAngle: 0, lastT: 0, glow: 0, win: null, burst: [],
+    win: null, burst: [],
   };
   const alive = () => document.body.contains(v) && v.contains(canvas);
   const serverNow = () => Date.now() + L.offset;
   const segDeg = () => 360 / L.wheel.length;
   const mod = (a, n) => ((a % n) + n) % n;
-  const underPointer = (angle) => Math.floor(mod(-angle, 360) / segDeg());
   // Angle that puts fraction f (0..1, clockwise inside the segment) of segment i under the pointer.
   const angleFor = (i, f) => -(i + f) * segDeg();
 
@@ -147,12 +145,6 @@ function viewMega(v) {
     const S = canvas.width, c = S / 2, dpr = L.dpr, R = S / 2 - 2 * dpr;
     ctx.clearRect(0, 0, S, S);
     ctx.save(); ctx.translate(c, c); ctx.rotate((L.angle * Math.PI) / 180); ctx.drawImage(L.face, -c, -c);
-    // 50x heartbeat while the wheel is slow and the gold segment is close to the pointer.
-    if (L.glow > 0.01) {
-      ctx.save(); ctx.globalAlpha = L.glow * (0.45 + 0.4 * Math.sin(t / 90));
-      ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 30 * dpr;
-      segPath(ctx, R, L.wheel.indexOf('50')); ctx.fillStyle = '#fff3c4'; ctx.fill(); ctx.restore();
-    }
     // Once the wheel stops, every other segment dims so the winner stands out.
     if (L.win) {
       const k = Math.min(1, (t - L.win.at) / 350);
@@ -183,25 +175,6 @@ function viewMega(v) {
     }
   }
 
-  // Pointer: leans back while the wheel races, and flicks each time a segment edge passes once it's slow.
-  function movePointer(t) {
-    const dt = Math.max(1, t - L.lastT);
-    const speed = Math.abs(L.angle - L.lastAngle) / dt * 1000; // deg/s
-    L.lastAngle = L.angle; L.lastT = t;
-    const seg = underPointer(L.angle);
-    if (L.lastSeg !== null && seg !== L.lastSeg && speed < 260) L.kick = Math.min(26, 10 + speed * 0.06);
-    L.lastSeg = seg;
-    L.kick *= 0.86;
-    const lean = speed >= 260 ? Math.min(16, 6 + speed / 120) : 0;
-    ptr.style.transform = `translateX(-50%) rotate(${(-(lean + L.kick)).toFixed(2)}deg)`;
-    // The 50x glow: only when the wheel is crawling and 50x is within a few segments either side.
-    const top = L.wheel.indexOf('50');
-    const d = Math.min(mod(seg - top, L.wheel.length), mod(top - seg, L.wheel.length));
-    const want = L.anim && speed < 220 && d <= 3 ? 1 - d / 4 : 0;
-    L.glow += (want - L.glow) * 0.12;
-    $('#mwrap').classList.toggle('m-tense', want > 0.4);
-  }
-
   // ---------------------------------------------------------------- spin
   // A small seeded RNG from the round hash, so everyone watching sees the same tease.
   function rngFrom(hex) {
@@ -209,46 +182,23 @@ function viewMega(v) {
     return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 2 ** 32; };
   }
 
+  // One plain deceleration onto the rolled segment. Where it comes to rest inside the segment is seeded
+  // from the round hash: about half the spins only just creep over the edge into the final colour,
+  // the rest stop somewhere in the middle. Nothing depends on which multiplier the segment is.
   function plan(r, fromAngle) {
-    const n = L.wheel.length;
     const rnd = rngFrom(r.hash);
-    const top = L.wheel.indexOf('50');
-    // The pointer meets segments in falling index order (the wheel turns clockwise).
-    // ahead = segments still to come before 50x; behind = segments since 50x passed.
-    const ahead = mod(r.segment - top, n); // 50x is this many segments past the stop
-    const behind = mod(top - r.segment, n); // 50x passed this many segments before the stop
-    let f, style;
-    if (r.segment === top) { f = 0.82 + rnd() * 0.12; style = 'crawl'; } // just tips over onto 50x
-    else if (ahead >= 1 && ahead <= 3) { f = 0.03 + rnd() * 0.08; style = 'crawl'; } // stops short of 50x
-    else if (behind >= 1 && behind <= 4) { f = 0.55 + rnd() * 0.4; style = 'crawl'; } // crawls past 50x
-    else {
-      const k = rnd();
-      if (k < 0.38) { style = 'rock'; f = 0.25 + rnd() * 0.4; }
-      else if (k < 0.72) { style = 'crawl'; f = 0.03 + rnd() * 0.09; } // nearly tips into the next segment
-      else { style = 'crawl'; f = 0.3 + rnd() * 0.45; }
-    }
+    // The pointer meets each segment at f = 1 and leaves it at f = 0 (the wheel turns clockwise).
+    const f = rnd() < 0.5 ? 0.86 + rnd() * 0.11 : 0.2 + rnd() * 0.6;
     const end = angleFor(r.segment, f);
     const turns = 6 + Math.floor(rnd() * 2);
-    let travel = mod(end - fromAngle, 360) + turns * 360;
-    let over = 0;
-    if (style === 'rock') over = (f + 0.25 + rnd() * 0.35) * segDeg(); // overshoot into the next segment, then rock back
-    return { from: fromAngle, travel: travel + over, over, rockMs: style === 'rock' ? 1300 : 0 };
+    return { from: fromAngle, travel: mod(end - fromAngle, 360) + turns * 360 };
   }
 
-  // Position along the spin. The main phase is a long ease-out with a slow crawl at the end;
-  // a "rock" spin then eases back over the segment edge it overshot.
+  // Long ease-out: fast at first, then a slow crawl over the last segment or two.
   function angleAt(p, ms) {
-    const mainMs = MEGA_SPIN_MS - p.rockMs;
     if (ms <= 0) return p.from;
-    if (ms < mainMs) {
-      const u = ms / mainMs;
-      return p.from + p.travel * (1 - Math.pow(1 - u, 3.4));
-    }
-    const end = p.from + p.travel;
-    if (!p.rockMs || ms >= MEGA_SPIN_MS) return end - p.over;
-    const u = (ms - mainMs) / p.rockMs;
-    const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-    return end - p.over * e;
+    if (ms >= MEGA_SPIN_MS) return p.from + p.travel;
+    return p.from + p.travel * (1 - Math.pow(1 - ms / MEGA_SPIN_MS, 3.4));
   }
 
   function startSpin(r) {
@@ -280,7 +230,6 @@ function viewMega(v) {
         L.angle = angleAt(L.anim.plan, ms);
         if (ms >= MEGA_SPIN_MS) finishSpin(L.anim.round, t);
       }
-      movePointer(t);
       draw(t);
       tickClock();
     }
@@ -312,7 +261,6 @@ function viewMega(v) {
       // First paint: park on the last result. Joining mid-spin picks the animation up where it is.
       const last = st.history[0];
       L.angle = last ? angleFor(last.segment, 0.5) : angleFor(L.wheel.indexOf('50'), 0.5);
-      L.lastAngle = L.angle;
     }
     if (r?.phase === 'spinning' && L.animatedRound !== r.id) {
       if (serverNow() - (r.spinsAt ?? r.bettingEndsAt) < MEGA_SPIN_MS) startSpin(r);
