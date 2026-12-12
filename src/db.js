@@ -159,6 +159,20 @@ CREATE TABLE IF NOT EXISTS exclusions (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS exclusions_user ON exclusions(user_id, until);
+-- Levels and rakeback (src/vip.js). wagered counts every stake ever placed; rakeback is kept in
+-- thousandths of a cent so tiny bets still add up, and is paid out in whole cents when claimed.
+CREATE TABLE IF NOT EXISTS user_vip (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  wagered INTEGER NOT NULL DEFAULT 0,
+  rakeback_milli INTEGER NOT NULL DEFAULT 0,
+  rakeback_claimed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS vip_weekly (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  week TEXT NOT NULL, -- Monday of the week, YYYY-MM-DD (UTC)
+  wagered INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, week)
+);
 -- Indexes for the admin stats queries
 CREATE INDEX IF NOT EXISTS bets_created ON bets(created_at);
 CREATE INDEX IF NOT EXISTS bets_game_created ON bets(game, created_at);
@@ -204,8 +218,11 @@ function migrate(db) {
 function openDb(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
+  const hadVip = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'user_vip'").get();
   db.exec(SCHEMA);
   migrate(db);
+  // First start with levels: everyone keeps the level their past bets earned.
+  if (!hadVip) db.exec("INSERT INTO user_vip (user_id, wagered) SELECT user_id, SUM(amount) FROM bets WHERE status = 'settled' GROUP BY user_id");
   db.exec(GUARDS);
   return db;
 }

@@ -11,6 +11,7 @@
 // Bots / feeds hook in with postAs() and onMessage(): see "Adding bots" in README.md.
 const config = require('./config');
 const security = require('./security');
+const vip = require('./vip');
 const { AppError } = require('./errors');
 
 const SCHEMA = `
@@ -72,6 +73,7 @@ function createChat(db, { now = () => Date.now() } = {}) {
   const view = (m, admin) => ({
     id: m.id, kind: m.kind, name: m.name, avatar: m.avatar, text: m.text, at: m.created_at,
     ...(m.kind === 'user' && m.user_admin ? { staff: true } : {}),
+    ...(m.kind === 'user' && m.user_id ? { level: vip.levelFor(m.user_wagered || 0) } : {}),
     ...(admin && m.user_id ? { userId: m.user_id } : {}),
   });
 
@@ -92,7 +94,7 @@ function createChat(db, { now = () => Date.now() } = {}) {
   }
 
   function get(id) {
-    return db.prepare(`SELECT m.*, u.is_admin AS user_admin FROM chat_messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?`).get(id);
+    return db.prepare(`SELECT m.*, u.is_admin AS user_admin, v.wagered AS user_wagered FROM chat_messages m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN user_vip v ON v.user_id = m.user_id WHERE m.id = ?`).get(id);
   }
 
   function mutedUntil(userId) {
@@ -138,7 +140,7 @@ function createChat(db, { now = () => Date.now() } = {}) {
 
   // Latest messages, oldest first. Admins also get user ids (for mute / delete).
   function state({ admin = false } = {}) {
-    const rows = db.prepare(`SELECT m.*, u.is_admin AS user_admin FROM chat_messages m LEFT JOIN users u ON u.id = m.user_id
+    const rows = db.prepare(`SELECT m.*, u.is_admin AS user_admin, v.wagered AS user_wagered FROM chat_messages m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN user_vip v ON v.user_id = m.user_id
       WHERE m.deleted_by IS NULL ORDER BY m.id DESC LIMIT ?`).all(c().history).reverse();
     return { version, online: online(), messages: rows.map((m) => view(m, admin)) };
   }

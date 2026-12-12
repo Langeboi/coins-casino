@@ -1,6 +1,7 @@
 const config = require('../config');
 const ledger = require('../ledger');
 const bonus = require('../bonus');
+const vip = require('../vip');
 const { tx } = require('../db');
 const { AppError } = require('../errors');
 const fair = require('../fair');
@@ -228,6 +229,7 @@ function charge(db, userId, bet, amount, ref) {
   bonus.checkBet(db, userId, bet.amount + amount); // max bet while a bonus is active covers the whole hand
   ledger.post(db, userId, 'bet', -amount, `blackjack:${bet.id}:${ref}`);
   bonus.onWager(db, userId, amount, 'blackjack');
+  vip.onWager(db, userId, amount, 'blackjack');
   db.prepare('UPDATE bets SET amount = amount + ? WHERE id = ?').run(amount, bet.id);
   return { ...bet, amount: bet.amount + amount };
 }

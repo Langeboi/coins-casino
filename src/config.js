@@ -116,6 +116,31 @@ module.exports = {
     maxMuteMinutes: 7 * 24 * 60,
   },
 
+  // Player levels. Everyone starts at level 0 and levels up from the total amount they have wagered.
+  // Reaching level L takes levelBase x L² wagered in total, so each level costs 20 Coins more than the last:
+  // level 1 = 10 Coins, 10 = 1,000, 100 = 100,000, 500 = 2.5M, 1000 = 10M, 2000 = 40M. There is no top level.
+  // Levels are a badge only (profile, top bar, chat); rakeback below does not depend on them.
+  vip: {
+    levelBase: 10_00,
+    // [first level, name, colour]. The colour tints the level badge.
+    tiers: [
+      [0, 'Unranked', '#93a0b4'], [1, 'Bronze', '#d08b4f'], [10, 'Silver', '#c3ccd9'], [50, 'Gold', '#f2b632'],
+      [150, 'Platinum', '#4fd6c4'], [400, 'Diamond', '#6aa9ff'], [1000, 'Obsidian', '#a77bff'], [2000, 'Legend', '#ff5d8f'],
+    ],
+  },
+  // Rakeback: a share of the house edge on every bet is paid back, claimable any time from the balance menu.
+  // The share grows with how much the player has wagered this week (weeks start Monday 00:00 UTC).
+  // Rakeback = stake x the game's house edge x the share, so it is always a slice of the expected profit:
+  // at 6% edge, 5% -> 0.30% of the stake, 20% -> 1.20%. The house keeps 80-95% of its edge.
+  rakeback: {
+    // [weekly wager in cents needed, share of the house edge in %]
+    weekly: [[0, 5], [500_00, 7.5], [2_500_00, 10], [10_000_00, 12.5], [50_000_00, 15], [250_000_00, 20]],
+    // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
+    // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus).
+    edge: { roulette: 0.06, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, blackjack: 0.005 },
+    minClaim: 1, // cents (0.01 Coins)
+  },
+
   welcomeBonus: {
     matchPercent: 100, // 100% match of first deposit
     maxBonus: 100_00, // up to 100 Coins

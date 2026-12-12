@@ -37,13 +37,15 @@ function renderAccount() {
   document.body.classList.toggle('signed-in', !!state.me);
   document.body.classList.toggle('is-admin', !!state.me?.isAdmin);
   if (!state.me) {
+    closeBalanceMenu();
     el.innerHTML = '';
     right.innerHTML = `<a href="#/login" class="btn-ghost top-login">Log in</a><a href="#/signup"><button class="btn-primary">Sign up</button></a>`;
     return;
   }
-  el.innerHTML = `<div class="wallet-group"><span class="balance"><span class="coin-dot"></span>${coins(state.me.balance)}</span><a href="#/wallet"><button class="btn-primary">Wallet</button></a></div>`;
+  el.innerHTML = `<div class="wallet-group"><button class="balance bal-btn" id="bal-btn" aria-haspopup="dialog" aria-expanded="${balanceMenu.el ? 'true' : 'false'}" title="Level and rakeback"><span class="coin-dot"></span>${coins(state.me.balance)}<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><a href="#/wallet"><button class="btn-primary">Wallet</button></a></div>`;
+  $('#bal-btn').addEventListener('click', toggleBalanceMenu);
   right.innerHTML = `<a href="#/bonuses" class="icon-btn" title="Bonuses" aria-label="Bonuses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg></a>
-    <a href="#/profile" class="profile-btn" title="Profile">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span></a>`;
+    <a href="#/profile" class="profile-btn" title="Profile">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span>${levelBadge(state.me.level?.level)}</a>`;
 }
 
 function amountInput(id, value = '1.00') {
