@@ -29,7 +29,7 @@ a { color: inherit; text-decoration: none; }
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 24px; height: 64px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .top-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .top-right { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; }
-.menu-btn { display: none; width: 40px; height: 40px; padding: 0; background: var(--panel2); color: var(--muted); align-items: center; justify-content: center; }
+.menu-btn { display: inline-flex; flex: none; width: 40px; height: 40px; padding: 0; background: var(--panel2); color: var(--muted); align-items: center; justify-content: center; }
 .top-logo { display: none; }
 .game-search { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; height: 40px; width: 260px; max-width: 100%; color: #6f7d92; }
 .game-search input { flex: 1; min-width: 0; background: transparent; border: 0; padding: 0; color: var(--text); }
@@ -234,7 +234,7 @@ table.list td, table.list th { padding: 8px; border-bottom: 1px solid var(--line
 .viz-bar-val { font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
 /* Live chat: fixed panel on the right, full height. The page makes room for it while it is open. */
-:root { --chat-w: 300px; }
+:root { --chat-w: 272px; }
 .chat { position: fixed; top: 0; right: 0; bottom: 0; width: var(--chat-w); background: var(--panel); border-left: 1px solid var(--line); display: none; flex-direction: column; z-index: 50; }
 body.chat-open .chat { display: flex; }
 body.chat-open { padding-right: var(--chat-w); }
@@ -268,6 +268,19 @@ body.chat-open { padding-right: var(--chat-w); }
   .chat { width: 100%; }
 }
 
+/* Collapsed sidebar (desktop): an icon-only rail. Toggled by the menu button, remembered in localStorage. */
+.sidebar { transition: width .18s ease; }
+.menu-btn:hover { color: var(--text); }
+.logo-text { white-space: nowrap; }
+@media (min-width: 901px) {
+  body.side-collapsed { --side-w: 68px; }
+  body.side-collapsed .sidebar { padding: 14px 10px; overflow-x: hidden; }
+  body.side-collapsed .logo { padding: 4px 11px 18px; }
+  body.side-collapsed .logo-text, body.side-collapsed .side-nav a span, body.side-collapsed .side-foot { display: none; }
+  body.side-collapsed .side-label { font-size: 0; padding: 0; margin: 10px 8px; border-top: 1px solid var(--line); }
+  body.side-collapsed .side-nav a { justify-content: center; padding: 11px 0; }
+}
+
 /* Shell extras */
 .coin-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: inset 0 0 0 3px #c58f17; flex: none; display: inline-block; }
 .top-login { padding: 9px 14px; border-radius: 8px; font-weight: 700; }
@@ -279,7 +292,6 @@ body.signed-in .side-nav a[data-auth], body.is-admin .side-nav a[data-admin] { d
   .sidebar { position: fixed; left: 0; top: 0; bottom: 0; transform: translateX(-100%); transition: transform .2s; box-shadow: 0 0 40px #000a; z-index: 60; }
   body.side-open .sidebar { transform: none; }
   body.side-open .side-scrim { display: block; position: fixed; inset: 0; background: #0008; z-index: 55; }
-  .menu-btn { display: inline-flex; }
   .top-logo { display: inline-flex; }
   .game-search { display: none; }
   .topbar { padding: 0 12px; gap: 8px; }
