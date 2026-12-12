@@ -90,25 +90,28 @@ test('shared crash: betting window, cash-outs, auto cash-outs, crash, next round
   t = C.state().round.startedAt + msToReach(3) - 1; C.tick();
   assert.strictEqual(C.state().round.phase, 'running');
   t += 1; C.tick();
+  // The crash opens the next round's betting window at once; the crashed round shows as lastCrash.
+  const crashedAt = t;
   st = C.state(c);
-  assert.strictEqual(st.round.phase, 'crashed');
-  assert.strictEqual(st.round.crashPoint, 3);
-  assert.strictEqual(st.round.serverSeed, seed);
-  assert.strictEqual(st.me.payout, 0);
-  assert.throws(() => C.cashout(c), /crashed/);
+  assert.strictEqual(st.round.phase, 'betting');
+  assert.notStrictEqual(st.round.id, id);
+  assert.strictEqual(st.round.bettingEndsAt, crashedAt + cfg.bettingSeconds * 1000);
+  assert.strictEqual(st.lastCrash.id, id);
+  assert.strictEqual(st.lastCrash.crashPoint, 3);
+  assert.strictEqual(st.lastCrash.crashedAt, crashedAt);
+  assert.strictEqual(st.lastCrash.serverSeed, seed);
+  assert.deepStrictEqual(st.lastCrash.me, { amount: 100, cashedOutAt: null, payout: 0, autoCashout: 3.01 });
+  assert.strictEqual(C.state().lastCrash.me, null, 'no user, no personal result');
+  assert.strictEqual(st.me, null);
+  assert.throws(() => C.cashout(c), /not started/);
   assert.strictEqual(JSON.parse(db.prepare("SELECT result FROM bets WHERE user_id = ? AND game = 'crash'").get(a).result).crashPoint, 3);
   assert.strictEqual(ledger.balance(db, a), 100000 - 100 + 200);
   assert.strictEqual(ledger.balance(db, b), 100000 - 200 + 500);
   assert.strictEqual(ledger.balance(db, c), 100000 - 100);
   for (const u of [a, b, c]) assert.strictEqual(100000 + db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(u).s, ledger.balance(db, u));
-
-  // The crashed screen stays for crashedSeconds, then a new betting window opens.
-  t = st.round.crashedAt + cfg.crashedSeconds * 1000 - 1; C.tick();
-  assert.strictEqual(C.state().round.id, id);
-  t += 1; C.tick();
-  st = C.state();
-  assert.strictEqual(st.round.phase, 'betting');
-  assert.strictEqual(st.round.bettingEndsAt, t + cfg.bettingSeconds * 1000);
+  C.placeBet(a, { amount: 1 }); // bets are open on the crashed screen
+  t = st.round.bettingEndsAt; C.tick();
+  assert.strictEqual(C.state().round.phase, 'running');
   assert.strictEqual(st.history[0].crashPoint, 3);
 });
 
