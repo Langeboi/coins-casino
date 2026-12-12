@@ -85,8 +85,11 @@ function closeBalanceMenu() {
 }
 
 function placeBalanceMenu() {
-  const m = balanceMenu.el, a = $('#bal-btn');
-  if (!m || !a) return;
+  // Also runs on resize, which can fire while the page is still loading (before app.js defines $).
+  const m = balanceMenu.el;
+  if (!m) return;
+  const a = $('#bal-btn');
+  if (!a) return;
   const r = a.getBoundingClientRect();
   const w = m.offsetWidth;
   m.style.top = `${r.bottom + 8}px`;
