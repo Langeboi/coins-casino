@@ -1,8 +1,9 @@
-// Blackjack front end: a casino-style table with chip betting spots, insurance, splits, side bets
-// and an optional basic strategy hint. Loaded before app.js; only uses app.js helpers ($, api, coins, ...) at call time.
+// Blackjack front end: animated one-by-one dealing, splits, side bets, insurance and an optional basic strategy guide.
+// Loaded before app.js; only uses app.js helpers ($, api, coins, ...) at call time.
 
 const BJ_DEAL_MS = 360;
 const BJ_STAKE_KEY = 'bj.stake';
+const BJ_GUIDE_KEY = 'bj.guide';
 
 function bjScore(cards) {
   let t = 0, aces = 0;
@@ -54,6 +55,13 @@ function bjAdvice(cards, up, canDouble, canSplit) {
   return { table, row, col, code, action: BJ_ACTION[code] };
 }
 
+function bjChart(title, key, rows) {
+  return `<div class="bj-chart" data-chart="${key}"><div class="bj-chart-title">${title}</div>
+    <table><tr><th></th>${BJ_COLS.map((c) => `<th>${c}</th>`).join('')}</tr>
+    ${rows.map(([label, codes], r) => `<tr><th>${label === '8' && key === 'hard' ? '≤8' : label === '17' ? '17+' : label}</th>${[...codes].map((c, i) => `<td class="s-${c}" data-r="${r}" data-c="${i}">${c === 'X' ? 'Ds' : c}</td>`).join('')}</tr>`).join('')}
+    </table></div>`;
+}
+
 // ------------------------------------------------------------ Cards
 const bjRed = (c) => ['♥', '♦'].includes(c.suit);
 function bjCardEl(c) {
@@ -70,169 +78,72 @@ function bjSetFace(el, c) {
   front.innerHTML = `<div class="bj-corner"><b>${esc(c.rank)}</b><i>${esc(c.suit)}</i></div><div class="bj-pip">${esc(c.suit)}</div><div class="bj-corner br"><b>${esc(c.rank)}</b><i>${esc(c.suit)}</i></div>`;
 }
 
-
-// ------------------------------------------------------------ Chips
-// Denominations in cents, with the colours of a real chip set.
-const BJ_CHIPS = [
-  { v: 10, cls: 'c-white' }, { v: 50, cls: 'c-pink' }, { v: 100, cls: 'c-blue' }, { v: 500, cls: 'c-red' },
-  { v: 2500, cls: 'c-green' }, { v: 10000, cls: 'c-black' }, { v: 50000, cls: 'c-purple' },
-];
-const BJ_SPOTS = ['pp', 'main', 't3'];
-const BJ_HINT_KEY = 'bj.hints';
-const bjChipLabel = (v) => (v >= 100000 ? `${v / 100000}K` : v >= 100 ? String(v / 100) : `.${String(v).padStart(2, '0').replace(/0$/, '')}`);
-function bjChipHtml(v, extra = '') {
-  const c = BJ_CHIPS.find((x) => x.v === v) || BJ_CHIPS[0];
-  return `<span class="bj-chipface ${c.cls} ${extra}"><span>${bjChipLabel(v)}</span></span>`;
-}
-// Splits an amount into the largest chips (top of the stack last), capped so a stack stays readable.
-function bjChipStack(cents) {
-  const out = [];
-  for (let i = BJ_CHIPS.length - 1; i >= 0 && out.length < 8; i--) {
-    while (cents >= BJ_CHIPS[i].v && out.length < 8) { out.push(BJ_CHIPS[i].v); cents -= BJ_CHIPS[i].v; }
-  }
-  return out;
-}
-
 // ------------------------------------------------------------ View
 function viewBlackjack(v) {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(BJ_STAKE_KEY) || '{}'); } catch {}
-  // Older versions stored Coins as strings ({ amount, pp, t3 }); spots are now whole cents.
-  const cents = (x) => Math.max(0, Math.round(Number(x) || 0));
-  const bets = saved.spots ? { pp: cents(saved.spots.pp), main: cents(saved.spots.main), t3: cents(saved.spots.t3) }
-    : { pp: cents(Number(saved.pp) * 100), main: cents(Number(saved.amount ?? 1) * 100), t3: cents(Number(saved.t3) * 100) };
-  let chip = BJ_CHIPS.some((c) => c.v === saved.chip) ? saved.chip : 100;
-  let hints = localStorage.getItem(BJ_HINT_KEY) === '1';
-  const history = []; // undo stack of { spot, amount }
-
+  const saved = JSON.parse(localStorage.getItem(BJ_STAKE_KEY) || '{}');
   v.innerHTML = `
     <div class="bj">
-      <div class="bj-bar">
-        <button class="bj-pill" id="bjhints" title="Show the basic strategy play for each hand">💡 Hints <b></b></button>
-        <button class="bj-pill" id="bjrules">ⓘ Rules &amp; payouts</button>
-      </div>
-      <div class="bj-table" id="bjt">
-        <div class="bj-felt">
-          <div class="bj-tray"></div>
+      <div class="bj-main">
+        <div class="bj-table" id="bjt">
           <div class="bj-shoe" id="bjshoe"><div></div><div></div><div></div></div>
           <div class="bj-zone bj-dealer"><div class="bj-seat" id="bjdealer"><div class="bj-total hidden"></div><div class="bj-hand"></div></div></div>
-          <svg class="bj-print" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
-            <path id="bjarc1" d="M 150 40 Q 500 250 850 40" fill="none" />
-            <path id="bjarc2" d="M 110 80 Q 500 320 890 80" fill="none" />
-            <path id="bjarc3" d="M 80 128 Q 500 380 920 128" fill="none" />
-            <text class="t1"><textPath href="#bjarc1" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3 TO 2</textPath></text>
-            <path class="band" d="M 104 70 Q 500 300 896 70 L 884 100 Q 500 336 116 100 Z" />
-            <text class="t2"><textPath href="#bjarc2" startOffset="50%" text-anchor="middle">INSURANCE PAYS 2 TO 1</textPath></text>
-            <text class="t3"><textPath href="#bjarc3" startOffset="50%" text-anchor="middle">DEALER MUST DRAW TO 16 AND STAND ON ALL 17s</textPath></text>
-          </svg>
+          <div class="bj-felt"><div class="bj-arc">BLACKJACK PAYS 3 TO 2</div><div class="bj-arc2">Dealer stands on all 17s · Split once · Double on any two cards</div></div>
           <div class="bj-zone bj-players" id="bjplayers"></div>
+          <div class="bj-sides" id="bjsides"></div>
+          <div class="bj-tools"><button class="bj-pill" id="bjguidebtn">💡 Strategy</button><button class="bj-pill" id="bjrules">ⓘ Rules</button></div>
           <div class="bj-actions hidden" id="bjactions">
-            <button data-a="hit" class="bj-act">Hit</button>
-            <button data-a="stand" class="bj-act">Stand</button>
-            <button data-a="double" class="bj-act">Double</button>
-            <button data-a="split" class="bj-act">Split</button>
+            <button data-a="hit" class="bj-act">Hit <kbd>H</kbd></button>
+            <button data-a="stand" class="bj-act">Stand <kbd>S</kbd></button>
+            <button data-a="double" class="bj-act">Double <kbd>D</kbd></button>
+            <button data-a="split" class="bj-act">Split <kbd>P</kbd></button>
           </div>
-          <div class="bj-hint hidden" id="bjhint"></div>
           <div class="bj-insure hidden" id="bjinsure">
             <div class="bj-insure-q" id="bjinsureq">Insurance?</div>
             <div class="bj-insure-sub" id="bjinsuresub"></div>
-            <div class="bj-insure-btns"><button data-a="insurance" class="bj-act yes">Yes</button><button data-a="noinsurance" class="bj-act no">No</button></div>
-          </div>
-          <div class="bj-place" id="bjplace">Place your bets</div>
-          <div class="bj-spots" id="bjspots">
-            <div class="bj-spot side" data-spot="pp"><div class="bj-ring"><div class="bj-stack"></div><span class="bj-spot-name">PERFECT<br>PAIRS</span></div><div class="bj-amt"></div><div class="bj-res"></div></div>
-            <div class="bj-spot main" data-spot="main"><div class="bj-ring"><div class="bj-stack"></div><span class="bj-spot-name">BET</span></div><div class="bj-amt"></div></div>
-            <div class="bj-spot side" data-spot="t3"><div class="bj-ring"><div class="bj-stack"></div><span class="bj-spot-name">21+3</span></div><div class="bj-amt"></div><div class="bj-res"></div></div>
+            <div class="bj-insure-btns"><button data-a="insurance" class="bj-act yes">Yes <kbd>Y</kbd></button><button data-a="noinsurance" class="bj-act no">No <kbd>N</kbd></button></div>
           </div>
           <div class="bj-banner hidden" id="bjbanner"></div>
         </div>
-      </div>
-      <div class="bj-rack card" id="bjrack">
-        <div class="bj-chips" id="bjchips">${BJ_CHIPS.map((c) => `<button class="bj-chipbtn" data-chip="${c.v}" title="${coins(c.v)} Coins">${bjChipHtml(c.v)}</button>`).join('')}</div>
-        <div class="bj-rack-tools">
-          <button class="btn-ghost" id="bjundo" title="Undo last chip">↶ Undo</button>
-          <button class="btn-ghost" id="bjclear">Clear</button>
-          <button class="btn-ghost" id="bjx2">2×</button>
+        <div class="card bj-controls">
+          <div class="bj-bets" id="bjbets">
+            ${amountInput('bamt', saved.amount || '1.00')}
+            <label>Perfect Pairs<input id="bjpp" type="number" step="0.01" min="0" value="${esc(saved.pp || '0')}" style="width:110px"></label>
+            <label>21+3<input id="bjt3" type="number" step="0.01" min="0" value="${esc(saved.t3 || '0')}" style="width:110px"></label>
+            <button class="btn-primary bj-deal" id="bjdeal">Deal</button>
+          </div>
         </div>
-        <div class="bj-rack-total"><small>Total bet</small><b id="bjtotal"></b></div>
-        <button class="btn-primary bj-deal" id="bjdeal">Deal</button>
       </div>
+      <aside class="card bj-guide hidden" id="bjguide">
+        <div class="bj-guide-head"><b>Basic strategy</b><button class="bj-x" id="bjguideclose" aria-label="Hide strategy">×</button></div>
+        <div class="bj-advice" id="bjadvice">Deal a hand to see the recommended play.</div>
+        ${bjChart('Hard totals', 'hard', BJ_HARD)}${bjChart('Soft totals', 'soft', BJ_SOFT)}${bjChart('Pairs', 'pairs', BJ_PAIRS)}
+        <div class="bj-legend"><span class="s-H">H</span> Hit <span class="s-S">S</span> Stand <span class="s-D">D</span> Double <span class="s-P">P</span> Split</div>
+      </aside>
       <div class="bj-modal hidden" id="bjmodal"><div class="card bj-modal-box"><button class="bj-x" id="bjclose" aria-label="Close">×</button><div id="bjpayouts"><p class="muted">Loading…</p></div></div></div>
     </div>`;
 
   const root = v.querySelector('.bj');
-  const ui = { dealer: [], hands: [], busy: false, hand: null, lastSettled: null };
+  const ui = { dealer: [], hands: [], busy: false, hand: null };
   const players = $('#bjplayers'), dealerSeat = $('#bjdealer');
-  const inRound = () => !!(ui.hand && ui.hand.status === 'active');
 
-  // ---------------------------------------------------------- Betting spots
-  const saveStake = () => localStorage.setItem(BJ_STAKE_KEY, JSON.stringify({ spots: bets, chip }));
-  function drawSpot(spot, amount) {
-    const el = root.querySelector(`[data-spot="${spot}"]`);
-    const stack = bjChipStack(amount);
-    el.querySelector('.bj-stack').innerHTML = stack.map((c, i) => `<div style="bottom:${i * 4}px;z-index:${i}">${bjChipHtml(c)}</div>`).join('');
-    el.querySelector('.bj-amt').textContent = amount ? coins(amount) : '';
-    el.classList.toggle('has', amount > 0);
-  }
-  function drawSpots() {
-    BJ_SPOTS.forEach((s) => drawSpot(s, bets[s]));
-    $('#bjtotal').textContent = coins(bets.pp + bets.main + bets.t3);
-    $('#bjundo').disabled = !history.length || inRound() || ui.busy;
-  }
-  function clearSideResults() {
-    root.querySelectorAll('.bj-spot').forEach((s) => { s.classList.remove('hit', 'miss'); s.querySelector('.bj-res') && (s.querySelector('.bj-res').innerHTML = ''); });
-  }
-  function addChip(spot, amount) {
-    if (inRound() || ui.busy) return;
-    if (ui.lastSettled) { clearTable(); ui.lastSettled = null; }
-    const max = 1000000; // 10,000 Coins per spot, the API's max bet
-    const add = Math.min(amount, max - bets[spot]);
-    if (add <= 0) return toast('Maximum bet is 10,000 Coins', true);
-    bets[spot] += add;
-    history.push({ spot, amount: add });
-    const el = root.querySelector(`[data-spot="${spot}"] .bj-ring`);
-    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
-    saveStake(); drawSpots();
-  }
-  root.querySelectorAll('[data-spot]').forEach((s) => {
-    s.addEventListener('click', () => addChip(s.dataset.spot, chip));
-    // Right click takes the spot back to zero.
-    s.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      if (inRound() || ui.busy || !bets[s.dataset.spot]) return;
-      history.push({ spot: s.dataset.spot, amount: -bets[s.dataset.spot] });
-      bets[s.dataset.spot] = 0; saveStake(); drawSpots();
-    });
-  });
-  function pickChip(val) {
-    chip = val;
-    root.querySelectorAll('[data-chip]').forEach((b) => b.classList.toggle('on', Number(b.dataset.chip) === chip));
-    saveStake();
-  }
-  root.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => pickChip(Number(b.dataset.chip))));
-  $('#bjundo').addEventListener('click', () => {
-    if (inRound() || ui.busy) return;
-    const last = history.pop();
-    if (last) { bets[last.spot] = Math.max(0, bets[last.spot] - last.amount); saveStake(); drawSpots(); }
-  });
-  $('#bjclear').addEventListener('click', () => {
-    if (inRound() || ui.busy) return;
-    BJ_SPOTS.forEach((s) => { if (bets[s]) history.push({ spot: s, amount: -bets[s] }); bets[s] = 0; });
-    saveStake(); drawSpots();
-  });
-  $('#bjx2').addEventListener('click', () => {
-    if (inRound() || ui.busy) return;
-    BJ_SPOTS.forEach((s) => { const add = Math.min(bets[s], 1000000 - bets[s]); if (add > 0) { history.push({ spot: s, amount: add }); bets[s] += add; } });
-    saveStake(); drawSpots();
-  });
+  // Remember the stake between hands and visits.
+  const saveStake = () => localStorage.setItem(BJ_STAKE_KEY, JSON.stringify({ amount: $('#bamt').value, pp: $('#bjpp').value, t3: $('#bjt3').value }));
+  wireAmount('bamt');
+  ['#bamt', '#bjpp', '#bjt3'].forEach((s) => $(s).addEventListener('change', saveStake));
+  $('#bamt').parentElement.querySelectorAll('button').forEach((b) => b.addEventListener('click', saveStake));
 
-  // ---------------------------------------------------------- Hints & rules
-  function drawHintsBtn() {
-    const b = $('#bjhints');
-    b.classList.toggle('on', hints);
-    b.querySelector('b').textContent = hints ? 'On' : 'Off';
-  }
-  $('#bjhints').addEventListener('click', () => { hints = !hints; localStorage.setItem(BJ_HINT_KEY, hints ? '1' : '0'); drawHintsBtn(); setControls(ui.hand); });
+  // Strategy guide: hidden unless the player turns it on (remembered), and it only shows the chart that applies.
+  let guideOn = localStorage.getItem(BJ_GUIDE_KEY) === '1';
+  const drawGuide = () => {
+    $('#bjguide').classList.toggle('hidden', !guideOn);
+    root.classList.toggle('with-guide', guideOn);
+    $('#bjguidebtn').classList.toggle('on', guideOn);
+  };
+  const toggleGuide = () => { guideOn = !guideOn; localStorage.setItem(BJ_GUIDE_KEY, guideOn ? '1' : '0'); drawGuide(); setControls(ui.hand); };
+  $('#bjguidebtn').addEventListener('click', toggleGuide);
+  $('#bjguideclose').addEventListener('click', toggleGuide);
+  drawGuide();
+  // Rules & payouts open in a small window.
   const modal = $('#bjmodal');
   $('#bjrules').addEventListener('click', () => modal.classList.remove('hidden'));
   $('#bjclose').addEventListener('click', () => modal.classList.add('hidden'));
@@ -244,13 +155,13 @@ function viewBlackjack(v) {
       <h2>Main bet</h2>${t([['Blackjack', r.blackjackPays === 2.5 ? '3 to 2' : `${r.blackjackPays - 1} to 1`], ['Win', r.winPays === 2 ? '1 to 1' : `${Number((r.winPays - 1).toFixed(2))} to 1`], ['Insurance', `${r.insurancePays || 2} to 1`], ['Push', 'Stake back']])}
       <h2>Perfect Pairs</h2><p class="muted">Your first two cards.</p>${t([['Perfect Pair (same suit)', `${pp.perfect} to 1`], ['Coloured Pair (same colour)', `${pp.coloured} to 1`], ['Mixed Pair', `${pp.mixed} to 1`]])}
       <h2>21+3</h2><p class="muted">Your first two cards plus the dealer's up card.</p>${t([['Suited Trips', `${t3.suitedTrips} to 1`], ['Straight Flush', `${t3.straightFlush} to 1`], ['Three of a Kind', `${t3.threeOfAKind} to 1`], ['Straight', `${t3.straight} to 1`], ['Flush', `${t3.flush} to 1`]])}
-      <p class="muted">Dealer ${r.dealerHitsSoft17 ? 'hits' : 'stands on'} soft 17 and checks for blackjack. Insurance (half your bet) is offered when the dealer shows an ace. Double on any two cards, one split per hand, split aces get one card each. Side bets settle on the deal.</p>
+      <p class="muted">Dealer ${r.dealerHitsSoft17 ? 'hits' : 'stands on'} soft 17 and checks for blackjack. Insurance (half your bet) is offered when the dealer shows an ace. One split per hand; split aces get one card each. Side bets settle on the deal.</p>
       <p class="muted">Keys: H hit, S stand, D double, P split, Y / N insurance, Space deal.</p>`;
   }).catch(() => {});
 
   // ---------------------------------------------------------- Animation helpers
   const shoe = $('#bjshoe');
-  function seat() {
+  function seat(i) {
     const el = document.createElement('div');
     el.className = 'bj-seat';
     el.innerHTML = `<div class="bj-total hidden"></div><div class="bj-hand"></div><div class="bj-chip"></div><div class="bj-tag hidden"></div>`;
@@ -259,8 +170,8 @@ function viewBlackjack(v) {
   }
   function layout(handEl) {
     const cards = handEl.querySelectorAll('.bj-card');
-    cards.forEach((c, i) => { c.style.left = `${i * 24}px`; c.style.top = `${-i * 3}px`; c.style.zIndex = i; });
-    handEl.style.width = `${74 + (cards.length - 1) * 24}px`;
+    cards.forEach((c, i) => { c.style.left = `${i * 26}px`; c.style.zIndex = i; });
+    handEl.style.width = `${74 + (cards.length - 1) * 26}px`;
   }
   async function dealTo(seatEl, c, animate = true) {
     const hand = seatEl.querySelector('.bj-hand');
@@ -291,78 +202,76 @@ function viewBlackjack(v) {
     t.className = 'bj-total pop' + (s.total > 21 ? ' bust' : s.total === 21 ? ' good' : '');
     void t.offsetWidth; t.classList.add('pop');
   }
-  function setChip(seatEl, amount, doubled, show) {
-    const el = seatEl.querySelector('.bj-chip');
-    el.innerHTML = show ? `${bjChipHtml(bjChipStack(amount)[0] || 10, 'sm')}${doubled ? bjChipHtml(bjChipStack(amount / 2)[0] || 10, 'sm dbl') : ''}<span>${coins(amount)}</span>` : '';
+  function setChip(seatEl, amount, doubled) {
+    const chip = seatEl.querySelector('.bj-chip');
+    chip.innerHTML = `<span class="chip${doubled ? ' x2' : ''}">◎</span>${coins(amount)}`;
   }
   const TAGS = { win: 'Win', blackjack: 'Blackjack', push: 'Push', lose: 'Lose', bust: 'Bust', dealer_blackjack: 'Dealer BJ' };
   function setTag(seatEl, h) {
     const tag = seatEl.querySelector('.bj-tag');
     if (!h.outcome) { tag.classList.add('hidden'); seatEl.classList.remove('won', 'lost', 'pushed'); return; }
     const good = ['win', 'blackjack'].includes(h.outcome), push = h.outcome === 'push';
-    tag.textContent = TAGS[h.outcome] + (h.payout && !push ? ` +${coins(h.payout)}` : '');
+    tag.textContent = TAGS[h.outcome] + (h.payout ? ` +${coins(h.payout)}` : '');
     tag.className = 'bj-tag ' + (good ? 'win' : push ? 'push' : 'lose');
     seatEl.classList.add(good ? 'won' : push ? 'pushed' : 'lost');
   }
 
   function showSides(h) {
-    const show = (spot, s) => {
-      const el = root.querySelector(`[data-spot="${spot}"]`);
-      if (!s) return;
-      el.classList.add(s.payout ? 'hit' : 'miss');
-      el.querySelector('.bj-res').innerHTML = s.payout ? `<b>${esc(s.label)}</b> ${s.odds}:1 · +${coins(s.payout)}` : 'No win';
-    };
-    show('pp', h.side?.perfectPairs); show('t3', h.side?.twentyOnePlus3);
+    const el = $('#bjsides');
+    const pill = (name, s) => (s ? `<div class="bj-side ${s.payout ? 'hit' : 'miss'}"><b>${name}</b>${s.payout ? `${esc(s.label)} ${s.odds}:1 · +${coins(s.payout)}` : 'No win'}</div>` : '');
+    el.innerHTML = pill('Perfect Pairs', h.side?.perfectPairs) + pill('21+3', h.side?.twentyOnePlus3);
   }
 
   function clearTable() {
     players.innerHTML = '';
     dealerSeat.querySelector('.bj-hand').innerHTML = '';
     dealerSeat.querySelector('.bj-total').classList.add('hidden');
+    $('#bjsides').innerHTML = '';
     $('#bjbanner').classList.add('hidden');
-    clearSideResults();
     ui.dealer = []; ui.hands = [];
   }
 
-  function updateHint(h) {
-    const el = $('#bjhint');
+  function updateAdvice(h) {
+    root.querySelectorAll('.bj-chart td.on, .bj-chart tr.on').forEach((x) => x.classList.remove('on'));
     root.querySelectorAll('.bj-act.hint').forEach((b) => b.classList.remove('hint'));
-    if (!hints || !h || h.status !== 'active' || h.insuranceOffered || ui.busy) { el.classList.add('hidden'); return; }
+    const adv = $('#bjadvice');
+    // Only the chart that applies to the current hand is shown (hard totals between hands).
+    const showChart = (key) => root.querySelectorAll('.bj-chart').forEach((c) => c.classList.toggle('hidden', c.dataset.chart !== key));
+    if (!h || h.status !== 'active' || h.insuranceOffered) {
+      adv.textContent = h?.insuranceOffered ? 'Basic strategy never takes insurance.' : 'Deal a hand to see the recommended play.';
+      adv.className = 'bj-advice' + (h?.insuranceOffered ? ' s-S' : '');
+      showChart('hard'); return;
+    }
     const cur = h.hands[h.activeHand];
     const a = bjAdvice(cur.cards, h.dealer[0], h.canDouble, h.canSplit);
-    el.innerHTML = `Basic strategy: <b>${a.action}</b>`;
-    el.className = `bj-hint s-${a.code}`;
-    root.querySelector(`.bj-actions [data-a="${a.action.toLowerCase()}"]`)?.classList.add('hint');
+    adv.innerHTML = `Recommended: <b>${a.action}</b> <span class="muted">(${cur.total}${cur.soft ? ' soft' : ''} vs ${esc(h.dealer[0].rank)})</span>`;
+    adv.className = `bj-advice s-${a.code}`;
+    if (guideOn && !ui.busy) root.querySelector(`.bj-actions [data-a="${a.action.toLowerCase()}"]`)?.classList.add('hint');
+    showChart(a.table);
+    if (a.row < 0) return;
+    const chart = root.querySelector(`[data-chart="${a.table}"]`);
+    const cell = chart.querySelector(`td[data-r="${a.row}"][data-c="${a.col}"]`);
+    cell.classList.add('on'); cell.parentElement.classList.add('on');
   }
 
   function setControls(h) {
     const active = !!(h && h.status === 'active');
     const insure = active && h.insuranceOffered;
+    $('#bjbets').classList.toggle('locked', active || ui.busy);
+    root.querySelectorAll('#bjbets input, #bjbets button').forEach((x) => { x.disabled = active || ui.busy; });
     $('#bjactions').classList.toggle('hidden', !active || insure);
     $('#bjinsure').classList.toggle('hidden', !insure || ui.busy);
     if (insure) {
-      const pBJ = h.hands[0].cards.length === 2 && h.hands[0].total === 21;
+      const first = h.hands[0], pBJ = first.cards.length === 2 && first.total === 21;
       $('#bjinsureq').textContent = pBJ ? 'Even money?' : 'Insurance?';
-      $('#bjinsuresub').textContent = pBJ ? `Take a sure ${coins(h.hands[0].bet * 2)} now (insurance costs ${coins(h.insuranceCost)})` : `Dealer shows an ace · costs ${coins(h.insuranceCost)} · pays 2 to 1`;
+      $('#bjinsuresub').textContent = pBJ ? `Take a sure ${coins(first.bet * 2)} now (insurance costs ${coins(h.insuranceCost)})` : `Dealer shows an ace · costs ${coins(h.insuranceCost)} · pays 2 to 1`;
     }
-    root.querySelectorAll('.bj-actions [data-a], .bj-insure [data-a]').forEach((b) => {
+    root.querySelectorAll('[data-a]').forEach((b) => {
       const ok = active && !ui.busy && (b.dataset.a === 'double' ? h.canDouble : b.dataset.a === 'split' ? h.canSplit : true);
       b.disabled = !ok;
     });
-    $('#bjrack').classList.toggle('locked', active || ui.busy);
-    $('#bjspots').classList.toggle('locked', active || ui.busy);
-    $('#bjdeal').disabled = ui.busy || active;
-    $('#bjdeal').textContent = ui.lastSettled ? 'Rebet & deal' : 'Deal';
-    $('#bjplace').classList.toggle('hidden', active || ui.busy || !!ui.lastSettled || ui.hands.length > 0);
-    $('#bjundo').disabled = !history.length || active || ui.busy;
     players.querySelectorAll('.bj-seat').forEach((s, i) => s.classList.toggle('active', active && !insure && h.hands.length > 1 && i === h.activeHand));
-    updateHint(active ? h : null);
-  }
-
-  function banner(html, cls) {
-    const b = $('#bjbanner');
-    b.innerHTML = html;
-    b.className = 'bj-banner ' + cls;
+    updateAdvice(active ? h : null);
   }
 
   // Animates the table from what is on screen to the new server state, one card at a time.
@@ -376,7 +285,7 @@ function viewBlackjack(v) {
         const moved = old.el.querySelectorAll('.bj-card')[1];
         const from = moved.getBoundingClientRect();
         moved.remove(); layout(old.el.querySelector('.bj-hand'));
-        const s2 = seat();
+        const s2 = seat(1);
         const el = await dealTo(s2, h.hands[1].cards[0], false);
         const to = el.getBoundingClientRect();
         el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }], { duration: 300, easing: 'ease-out' });
@@ -385,10 +294,10 @@ function viewBlackjack(v) {
         setTotal(old.el, old.cards); setTotal(s2, ui.hands[1].cards);
         await sleep(320);
       }
-      while (ui.hands.length < h.hands.length) ui.hands.push({ el: seat(), cards: [] });
-      // Chips sit on the betting spot; a hand only shows its own stake once it was split or doubled.
-      h.hands.forEach((hand, i) => setChip(ui.hands[i].el, hand.bet, hand.doubled, h.hands.length > 1 || hand.doubled));
+      while (ui.hands.length < h.hands.length) ui.hands.push({ el: seat(ui.hands.length), cards: [] });
+      h.hands.forEach((hand, i) => setChip(ui.hands[i].el, hand.bet, hand.doubled));
 
+      // Build the order the cards come out of the shoe.
       const steps = [];
       if (fresh && h.hands.length === 1) {
         // player, dealer, player, dealer
@@ -406,6 +315,7 @@ function viewBlackjack(v) {
           await dealTo(u.el, st[2], animate);
           u.cards.push(st[2]);
           setTotal(u.el, u.cards);
+          if (fresh && u.cards.length === 2 && ui.dealer.length >= 1) showSides(h);
         } else {
           await dealTo(dealerSeat, st[1], animate);
           ui.dealer.push(st[1]);
@@ -414,10 +324,12 @@ function viewBlackjack(v) {
       }
       if (fresh) showSides(h);
 
-      // Insurance just settled and the dealer has no blackjack: say so before play goes on.
+      // Insurance answered and the dealer has no blackjack: say so before play goes on.
       if (h.status === 'active' && h.insurance && ui.hand?.insuranceOffered) {
-        banner(`<div>No dealer blackjack</div>${h.insurance.bet ? `<small>Insurance lost</small>` : ''}`, 'push');
-        setTimeout(() => $('#bjbanner').classList.add('hidden'), 1400);
+        const b = $('#bjbanner');
+        b.innerHTML = `<div>No dealer blackjack</div>${h.insurance.bet ? '<small>Insurance lost</small>' : ''}`;
+        b.className = 'bj-banner push';
+        setTimeout(() => { if (ui.hand?.status === 'active') b.classList.add('hidden'); }, 1400);
       }
 
       // Reveal the hole card, then the dealer draws.
@@ -441,11 +353,11 @@ function viewBlackjack(v) {
       if (h.status === 'settled') {
         // The headline follows the main hand(s); side bets and insurance show in the payout line.
         const main = h.hands.reduce((s, x) => s + x.payout, 0), staked = h.hands.reduce((s, x) => s + x.bet, 0);
+        const b = $('#bjbanner');
         const label = h.outcome === 'blackjack' ? 'Blackjack!' : h.outcome === 'dealer_blackjack' ? 'Dealer blackjack'
           : main > staked ? 'You win' : main === staked ? 'Push' : h.outcome === 'bust' ? 'Bust' : 'Dealer wins';
-        const ins = h.insurance?.won ? ' · insurance paid' : '';
-        banner(`<div>${label}</div>${h.payout ? `<small>Paid ${coins(h.payout)}${ins}</small>` : ''}`, main > staked ? 'win' : main === staked ? 'push' : 'lose');
-        ui.lastSettled = h;
+        b.innerHTML = `<div>${label}</div>${h.payout ? `<small>Paid ${coins(h.payout)}${h.insurance?.won ? ' · insurance paid' : ''}</small>` : ''}`;
+        b.className = 'bj-banner ' + (main > staked ? 'win' : main === staked ? 'push' : 'lose');
       }
     } finally {
       ui.busy = false;
@@ -456,14 +368,10 @@ function viewBlackjack(v) {
 
   // ---------------------------------------------------------- Actions
   const deal = guard(async () => {
-    if (ui.busy || inRound() || needLogin()) return;
-    if (!bets.main) { toast('Place a chip on BET first', true); return; }
+    if (ui.busy || needLogin()) return;
     saveStake();
-    const body = { amount: (bets.main / 100).toFixed(2), perfectPairs: (bets.pp / 100).toFixed(2), twentyOnePlus3: (bets.t3 / 100).toFixed(2) };
-    const total = bets.main + bets.pp + bets.t3;
-    if (state.me && total > state.me.balance) { toast('Not enough Coins for this bet', true); return; }
-    ui.lastSettled = null;
-    clearTable();
+    const body = { amount: $('#bamt').value, perfectPairs: Number($('#bjpp').value) || 0, twentyOnePlus3: Number($('#bjt3').value) || 0 };
+    const total = Math.round((Number(body.amount) + body.perfectPairs + body.twentyOnePlus3) * 100);
     ui.busy = true; setControls(ui.hand);
     let h;
     try { h = await api('/api/games/blackjack/start', { method: 'POST', body }); } finally { ui.busy = false; setControls(ui.hand); }
@@ -472,7 +380,7 @@ function viewBlackjack(v) {
     await refreshMe();
   });
   const act = guard(async (a) => {
-    if (ui.busy || !inRound()) return;
+    if (ui.busy || !ui.hand || ui.hand.status !== 'active') return;
     const btn = root.querySelector(`[data-a="${a}"]`);
     if (!btn || btn.disabled || btn.offsetParent === null) return;
     ui.busy = true; setControls(ui.hand);
@@ -493,19 +401,10 @@ function viewBlackjack(v) {
     const k = e.key.toLowerCase();
     if (k === 'escape') modal.classList.add('hidden');
     else if (keys[k]) act(keys[k]);
-    else if ((k === ' ' || k === 'enter') && !inRound()) { e.preventDefault(); deal(); }
+    else if ((k === ' ' || k === 'enter') && (!ui.hand || ui.hand.status !== 'active')) { e.preventDefault(); deal(); }
   };
   addEventListener('keydown', onKey);
 
-  pickChip(chip); drawHintsBtn(); drawSpots(); setControls(null);
-  // Coming back to an unfinished hand: put its real stakes on the spots, then lay out the cards.
-  if (state.me) api('/api/games/blackjack').then((r) => {
-    if (!r.hand) return;
-    const first = r.hand.hands[0];
-    bets.main = first.doubled ? first.bet / 2 : first.bet;
-    bets.pp = r.hand.side?.perfectPairs?.bet || 0;
-    bets.t3 = r.hand.side?.twentyOnePlus3?.bet || 0;
-    drawSpots();
-    return render(r.hand, { fresh: true, animate: false });
-  }).catch(() => {});
+  setControls(null);
+  if (state.me) api('/api/games/blackjack').then((r) => r.hand && render(r.hand, { fresh: true, animate: false })).catch(() => {});
 }
