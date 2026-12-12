@@ -42,7 +42,13 @@ function renderAccount() {
     <a href="#/wallet"><button class="btn-primary">Wallet</button></a>
     <a href="#/bonuses" class="nav-bonus" title="Bonuses">🎁<span> Bonuses</span></a>
     <a href="#/profile" class="profile-btn">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span></a>
-    ${state.me.isAdmin ? '<a href="#/stats"><button class="btn-ghost">Stats</button></a><a href="#/admin"><button class="btn-ghost">Admin</button></a>' : ''}`;
+    ${state.me.isAdmin ? `<a href="#/stats"><button class="btn-ghost">Stats</button></a><a href="#/admin"><button class="btn-ghost">Admin${adminBadge()}</button></a>` : ''}`;
+}
+
+function adminBadge() {
+  const q = state.me.adminQueue;
+  const n = q ? q.withdrawals + q.heldDeposits : 0;
+  return n ? ` <span class="nav-count" title="Withdrawals and held deposits waiting">${n}</span>` : '';
 }
 
 function amountInput(id, value = '1.00') {
@@ -487,80 +493,24 @@ function viewSignup(v) {
   }));
 }
 
-// ------------------------------------------------------------------ Wallet
-async function viewWallet(v) {
-  if (needLogin()) return;
-  const [w, b] = await Promise.all([api('/api/wallet'), api('/api/bonus')]);
-  const cur = state.cfg.currencies.map((c) => `<option value="${c.code}">${esc(c.code)} · ${esc(c.name)} (${esc(c.network)})</option>`).join('');
-  const kycOk = state.me.kycStatus === 'approved';
-  v.innerHTML = `
-    <div class="grid2">
-      <div class="card"><h2>Deposit</h2>
-        <div style="display:grid;gap:10px">
-          <label>Currency<select id="dcur">${cur}</select></label>
-          <label>Amount in Coins (1 Coin ≈ 1 USD)<input id="dcoins" type="number" min="${state.cfg.deposits.minCoins / 100}" step="1" value="50"></label>
-          <button class="btn-primary" id="dgo">Get deposit address</button>
-          <div id="dout"></div>
-        </div></div>
-      <div class="card"><h2>Withdraw</h2>
-        ${kycOk ? '' : '<p class="muted">Verify your identity on your <a href="#/profile/verification" style="color:var(--accent)">profile</a> before withdrawing.</p>'}
-        ${b.active ? '<p class="muted">You have an active bonus. Finish wagering or forfeit it on the <a href="#/bonuses" style="color:var(--accent)">Bonuses page</a> to withdraw.</p>' : ''}
-        <div style="display:grid;gap:10px">
-          <label>Currency<select id="wcur">${cur}</select></label>
-          <label>Coins<input id="wcoins" type="number" min="${state.cfg.withdrawals.minCoins / 100}" step="0.01"></label>
-          <label>Your wallet address<input id="waddr" autocomplete="off"></label>
-          <button id="wgo" ${kycOk && !b.active ? '' : 'disabled'}>Withdraw</button>
-        </div></div>
-    </div>
-    <div class="card"><h2>Deposits</h2>${table(w.deposits, ['created_at', 'currency', 'crypto_amount', 'coins_requested', 'status'], ['Date', 'Coin', 'Amount', 'Coins', 'Status'])}</div>
-    <div class="card"><h2>Withdrawals</h2>${table(w.withdrawals, ['created_at', 'currency', 'crypto_amount', 'coins', 'status'], ['Date', 'Coin', 'Amount', 'Coins', 'Status'])}</div>
-    <div class="card"><h2>Transactions</h2>${table(w.transactions, ['created_at', 'type', 'amount', 'balance_after'], ['Date', 'Type', 'Coins', 'Balance'])}</div>`;
-
-  $('#dgo').addEventListener('click', guard(async () => {
-    const d = await api('/api/wallet/deposit', { method: 'POST', body: { currency: $('#dcur').value, coins: $('#dcoins').value } });
-    $('#dout').innerHTML = `<div class="card" style="margin:0;background:var(--panel2)">
-      Send exactly <b>${esc(d.cryptoAmount)} ${esc(d.currency)}</b> to:<div class="mono" style="margin:8px 0">${esc(d.address)}</div>
-      ${d.extraId ? `<div>Memo / tag: <span class="mono">${esc(d.extraId)}</span></div>` : ''}
-      <span class="muted">Your ${coins(d.coins)} Coins are credited after network confirmations.</span>
-      ${state.cfg.mode === 'play' ? `<div style="margin-top:10px"><button class="btn-green" id="dsim">Simulate payment (play mode)</button></div>` : ''}</div>`;
-    const sim = $('#dsim');
-    if (sim) sim.addEventListener('click', guard(async () => {
-      const r = await api('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.id } });
-      toast(`Credited ${coins(r.credited)} Coins` + (r.bonus ? ` + ${coins(r.bonus.amount)} bonus` : ''));
-      await refreshMe(); viewWallet(v);
-    }));
-  }));
-  $('#wgo').addEventListener('click', guard(async () => {
-    const r = await api('/api/wallet/withdraw', { method: 'POST', body: { currency: $('#wcur').value, coins: $('#wcoins').value, address: $('#waddr').value } });
-    toast(r.status === 'pending_review' ? 'Withdrawal requested. It will be reviewed shortly.' : r.status === 'failed' ? 'Withdrawal failed and was refunded.' : 'Withdrawal sent.');
-    await refreshMe(); viewWallet(v);
-  }));
-}
-
-function table(rows, cols, heads) {
-  if (!rows.length) return '<p class="muted">Nothing yet.</p>';
-  const fmt = (k, val) => {
-    if (['amount', 'coins', 'coins_requested', 'balance_after', 'payout'].includes(k)) return `<span class="${k === 'amount' ? (val >= 0 ? 'pos' : 'neg') : ''}">${coins(val)}</span>`;
-    return esc(val ?? '');
-  };
-  return `<table class="list"><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${cols.map((c) => `<td>${fmt(c, r[c])}</td>`).join('')}</tr>`).join('')}</table>`;
-}
+// Wallet page lives in wallet.js.
 
 // Profile and Bonuses pages live in account.js.
 
 // ------------------------------------------------------------------ Admin
 async function viewAdmin(v) {
   if (needLogin()) return;
-  let queue, wds, integrity, log;
+  let queue, integrity, log;
   try {
-    [queue, wds, integrity, log] = await Promise.all([api('/api/admin/kyc'), api('/api/admin/withdrawals'), api('/api/admin/integrity'), api('/api/admin/audit')]);
+    [queue, integrity, log] = await Promise.all([api('/api/admin/kyc'), api('/api/admin/integrity'), api('/api/admin/audit')]);
   } catch (e) {
     if (e.data?.mfaSetupRequired) { v.innerHTML = `<div class="card"><h1>Admin</h1><p>${esc(e.message)}.</p><a href="#/profile/account"><button class="btn-primary">Go to profile</button></a></div>`; return; }
     if (e.data?.mfaRequired) { v.innerHTML = `<div class="card"><h1>Admin</h1><p>${esc(e.message)}.</p><button class="btn-primary" id="relog">Log in again</button></div>`; $('#relog').addEventListener('click', guard(async () => { await api('/api/logout', { method: 'POST' }); state.me = null; renderAccount(); location.hash = '#/login'; })); return; }
     throw e;
   }
   const intOk = integrity.ledger.ok && integrity.auditLog.ok;
-  v.innerHTML = `<div class="card"><h1>Players</h1>
+  v.innerHTML = `<div id="admin-payments"></div>
+    <div class="card"><h1>Players</h1>
       <div class="row"><input id="usearch" placeholder="Search by email or name" style="flex:1"><button id="ugo">Search</button></div>
       <div id="ulist" style="margin-top:12px"></div></div>
     <div class="card"><h1>KYC review (${queue.length})</h1>${queue.length ? '' : '<p class="muted">Nothing waiting.</p>'}
@@ -572,10 +522,6 @@ async function viewAdmin(v) {
         <button class="btn-green" data-kyc="${u.id}" data-d="approved">Approve</button>
         <button data-kyc="${u.id}" data-d="retry">Ask for more</button>
         <button class="btn-red" data-kyc="${u.id}" data-d="rejected">Reject</button></div></div>`).join('')}</div>
-    <div class="card"><h1>Withdrawals waiting (${wds.length})</h1>${wds.length ? `<table class="list"><tr><th>ID</th><th>User</th><th>Coins</th><th>Coin</th><th>Address</th><th>Status</th><th></th></tr>
-      ${wds.map((w) => `<tr><td>${w.id}</td><td>${esc(w.email)}</td><td>${coins(w.coins)}</td><td>${esc(w.currency)}</td><td class="mono">${esc(w.address)}</td><td>${esc(w.status)}</td>
-      <td>${w.status === 'pending_review' ? `<button class="btn-green" data-wa="${w.id}">Send</button> <button class="btn-red" data-wr="${w.id}">Reject</button>` : ''}
-        ${w.status === 'review' ? `<div class="muted">${esc(w.note)}</div><button class="btn-green" data-ws="${w.id}">It was sent</button> <button class="btn-red" data-wr="${w.id}">It was not sent: refund</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Nothing waiting.</p>'}</div>
     <div class="card"><h1>Integrity: ${intOk ? '<span class="win">OK</span>' : '<span class="lose">PROBLEM FOUND</span>'}</h1>
       <p class="muted">Checks that every balance matches its ledger and that the audit log hasn't been edited.</p>
       ${integrity.ledger.ok ? '' : `<p class="lose">Balances that don't match the ledger: ${integrity.ledger.mismatches.map((m) => `${esc(m.email)} (${coins(m.balance)} vs ${coins(m.ledger)})`).join(', ')}</p>`}
@@ -596,13 +542,11 @@ async function viewAdmin(v) {
   $('#ugo').addEventListener('click', loadUsers);
   $('#usearch').addEventListener('keydown', (e) => e.key === 'Enter' && loadUsers());
   loadUsers();
+  renderAdminPayments($('#admin-payments')).catch((e) => toast(e.message, true)); // wallet.js
   v.querySelectorAll('[data-kyc]').forEach((b) => b.addEventListener('click', guard(async () => {
     await api(`/api/admin/kyc/${b.dataset.kyc}`, { method: 'POST', body: { decision: b.dataset.d, note: $(`[data-note="${b.dataset.kyc}"]`).value } });
     toast('Saved'); viewAdmin(v);
   })));
-  v.querySelectorAll('[data-wa]').forEach((b) => b.addEventListener('click', guard(async () => { const r = await api(`/api/admin/withdrawals/${b.dataset.wa}/approve`, { method: 'POST' }); toast(`Withdrawal ${r.status}`); viewAdmin(v); })));
-  v.querySelectorAll('[data-ws]').forEach((b) => b.addEventListener('click', guard(async () => { await api(`/api/admin/withdrawals/${b.dataset.ws}/mark-sent`, { method: 'POST' }); toast('Marked as sent'); viewAdmin(v); })));
-  v.querySelectorAll('[data-wr]').forEach((b) => b.addEventListener('click', guard(async () => { await api(`/api/admin/withdrawals/${b.dataset.wr}/reject`, { method: 'POST', body: { note: 'Rejected by review' } }); toast('Rejected and refunded'); viewAdmin(v); })));
 }
 
 // ------------------------------------------------------------------ Router

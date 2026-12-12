@@ -11,14 +11,14 @@ npm install
 npm start            # http://localhost:3000, play mode
 npm test
 npm run make-admin -- you@example.com   # after signing up; then log in again and turn on 2FA (profile page) to open the Admin page
-# Admin page: search players and give/take Coins (logged in the ledger with your reason), review KYC, approve withdrawals
+# Admin page: withdrawal requests and held deposits, search players and give/take Coins (logged in the ledger with your reason), review KYC
 ```
 
 ## Modes
 
 | MODE | Payments | Use |
 |---|---|---|
-| `play` (default) | Mock provider. Deposits get a "Simulate payment" button. | Local development and demos |
+| `play` (default) | Mock provider. The deposit page gets a "Simulate payment" box. | Local development and demos |
 | `sandbox` | Real NOWPayments API, sandbox environment | Testing the real integration end to end |
 | `live` | Real NOWPayments, production | Only after you hold a licence. Refuses to start without `LICENSE_NUMBER`, `KYC_ENCRYPTION_KEY`, an `https://` `PUBLIC_URL` and `NODE_ENV=production` |
 
@@ -27,6 +27,8 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
 ## What's in it
 
 - **Accounts**: signup asks for first/last name, email, password, date of birth (18+ enforced server-side), address, city, postal code, country, optional phone. Passwords hashed with scrypt; httpOnly SameSite session cookies. Optional 2FA for players, required for admins.
+- **Crypto deposits** (`src/wallet.js`, `src/providers/payments.js`): BTC, ETH, USDT (TRC-20 and ERC-20), USDC, LTC, SOL, TRX and DOGE through NOWPayments. Each player gets a **permanent deposit address per coin** (with QR code) the first time they open it. Anything sent there is credited automatically when NOWPayments reports it final, at the rate at that moment (NOWPayments' own fiat value when it sends one, otherwise its live rate). The deposit list shows each payment as soon as it's seen on chain, with confirmations and an explorer link. Deposit limits and breaks/self-exclusion still apply: no address is shown during a break, and money that arrives anyway (or goes over a limit, or is under `DEPOSIT_ADDRESS_MIN`) is **held** for an admin to credit or send back, never dropped. The welcome bonus is granted on the first credited deposit as before.
+- **Withdrawals** (`WITHDRAWAL_PAYOUTS`, default `manual`): a request takes the Coins off the balance straight away (held) and waits in the admin panel. KYC and the bonus wagering rule are checked first; addresses are checked per network, and a casino deposit address is refused. The player can cancel while it waits. The admin sees the player's deposits, withdrawals, wagering, house result, balance and warnings (KYC, address used by other players, little wagering, new account), copies the address and amount, sends the crypto from their own wallet and clicks **Mark paid** with the transaction hash, or **Reject & refund** with a reason the player sees. Set `WITHDRAWAL_PAYOUTS=provider` later to pay out through the NOWPayments payout API instead (small ones automatically, within the caps below).
 - **Security**: see [SECURITY.md](SECURITY.md) for what protects the money and the games, the server setup steps, and the rules for new code.
 - **Ledger** (`src/ledger.js`): every balance change is an append-only transaction row. Money is integer cents of a Coin, never floats.
 - **Provably fair** (`src/fair.js`): HMAC-SHA256(serverSeed, `clientSeed:nonce:round`). Players see the seed hash before betting, can set their client seed and rotate to reveal the old server seed.
@@ -87,6 +89,7 @@ Only settled bets count (an open blackjack hand is left out until it ends). The 
    - Create an API key and an IPN secret (Store settings).
    - Set up a payout wallet and enable payouts; whitelist your server's IP for the payout API.
    - If you turn on payout 2FA, put the authenticator secret in `NOWPAYMENTS_2FA_SECRET` so payouts can be confirmed automatically.
+   - Ask NOWPayments to enable **re-deposits** (repeated payments to one address) on your account: permanent deposit addresses depend on it. In sandbox, send two payments to the same address and check both are credited before going live.
    - Sign up for their sandbox account too, and test everything in `MODE=sandbox` first.
 3. A server with HTTPS (the webhooks must reach `PUBLIC_URL/api/webhooks/payments/deposit` and `/payout`).
 

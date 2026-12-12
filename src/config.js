@@ -195,10 +195,15 @@ module.exports = {
   },
   avatar: { maxBytes: 256 * 1024 },
 
-  deposits: { minCoins: 10_00, maxCoins: 50_000_00 },
+  // minCoins/maxCoins apply to fixed-amount deposit requests. Payments to a permanent address are credited at
+  // whatever arrives; ones under addressMinCoins are kept for an admin instead of credited (dust).
+  deposits: { minCoins: 10_00, maxCoins: 50_000_00, addressMinCoins: Number(process.env.DEPOSIT_ADDRESS_MIN || 1_00), rateCacheSeconds: 60 },
   withdrawals: {
     minCoins: 20_00,
     requireKyc: true,
+    // manual   - every withdrawal waits in the admin panel; you send the crypto yourself and mark it paid (default)
+    // provider - approved withdrawals are paid out through NOWPayments, small ones automatically (limits below)
+    payouts: process.env.WITHDRAWAL_PAYOUTS === 'provider' ? 'provider' : 'manual',
     // Withdrawals at or under this go out automatically; larger ones wait for an admin (AML review).
     autoApproveMaxCoins: Number(process.env.WITHDRAWAL_AUTO_APPROVE_MAX || 500_00),
     // Caps on automatic payouts, so a stolen account or a bug can't drain the hot wallet. Over a cap, the

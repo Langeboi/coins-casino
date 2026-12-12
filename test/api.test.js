@@ -146,19 +146,40 @@ test('full player journey', async () => {
   assert.strictEqual(Buffer.from(doc.data).toString(), '%PDF-1.4 passport scan');
   assert.strictEqual((await admin(`/api/admin/kyc/${q[0].id}`, { method: 'POST', body: { decision: 'approved' } })).status, 200);
 
-  // Still blocked by active bonus; forfeit, then withdraw small (auto) and large (review)
+  // Still blocked by active bonus; forfeit, then withdraw. Payouts are manual: every request waits for an admin.
   assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 20, address: addr } })).status, 403);
   await c('/api/bonus/forfeit', { method: 'POST' });
+  const held = (await c('/api/me')).data.balance;
   const w = await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 20, address: addr } });
-  assert.strictEqual(w.data.status, 'sent', JSON.stringify(w.data));
+  assert.strictEqual(w.data.status, 'pending_review', JSON.stringify(w.data));
+  assert.strictEqual((await c('/api/me')).data.balance, held - 2000); // Coins are held while it waits
+  assert.strictEqual((await admin(`/api/admin/withdrawals/${w.data.id}/approve`, { method: 'POST' })).status, 409); // no automatic sending
+  const queueRow = (await admin('/api/admin/withdrawals')).data.withdrawals.find((x) => x.id === w.data.id);
+  assert.strictEqual(queueRow.email, 'ann@x.dk');
+  assert.ok(queueRow.deposited > 0 && queueRow.wagered > 0);
+  assert.strictEqual((await admin(`/api/admin/withdrawals/${w.data.id}/mark-sent`, { method: 'POST', body: { txHash: 'not a hash!' } })).status, 400);
+  const tx = 'a'.repeat(64);
+  assert.strictEqual((await admin(`/api/admin/withdrawals/${w.data.id}/mark-sent`, { method: 'POST', body: { txHash: tx } })).status, 200);
+  const mine = (await c('/api/wallet')).data.withdrawals.find((x) => x.id === w.data.id);
+  assert.deepStrictEqual([mine.status, mine.tx_hash], ['sent', tx]);
+  assert.strictEqual((await c(`/api/wallet/withdrawals/${w.data.id}/cancel`, { method: 'POST' })).status, 409);
+
   db.prepare('UPDATE users SET balance = balance + 100000 WHERE id = ?').run(me.id); // test-only top up
-  const big = await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'USDT', coins: 600, address: 'TXexampleaddress000000000000000000' } });
+  const trc = 'TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf';
+  assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'USDT', coins: 600, address: addr } })).status, 400); // BTC address on Tron
+  const big = await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'USDT', coins: 600, address: trc } });
   assert.strictEqual(big.data.status, 'pending_review');
+  assert.strictEqual((await admin(`/api/admin/withdrawals/${big.data.id}/reject`, { method: 'POST', body: {} })).status, 400); // reason required
   const rej = await admin(`/api/admin/withdrawals/${big.data.id}/reject`, { method: 'POST', body: { note: 'AML' } });
   assert.strictEqual(rej.status, 200);
   const after = (await c('/api/me')).data.balance;
   const rows = db.prepare("SELECT type FROM transactions WHERE user_id = ? ORDER BY id DESC LIMIT 1").get(me.id);
   assert.strictEqual(rows.type, 'withdrawal_refund');
+  assert.strictEqual((await c('/api/wallet')).data.withdrawals.find((x) => x.id === big.data.id).note, 'AML');
+  // The player can cancel a request nobody has acted on yet
+  const small = await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'USDT', coins: 25, address: trc } });
+  assert.strictEqual((await c(`/api/wallet/withdrawals/${small.data.id}/cancel`, { method: 'POST' })).status, 200);
+  assert.strictEqual((await c('/api/me')).data.balance, after);
   assert.ok(after > 0);
 });
 

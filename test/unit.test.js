@@ -135,7 +135,12 @@ test('NOWPayments IPN signature: sorted JSON, HMAC-SHA512', () => {
   const body = { payment_status: 'finished', payment_id: 5, order_id: '7', price_amount: 50, pay_amount: 0.001, actually_paid: 0.001, pay_currency: 'btc' };
   const sig = crypto.createHmac('sha512', 'secret').update(JSON.stringify(sortDeep(body))).digest('hex');
   const ev = np.parseDepositWebhook(JSON.stringify(body), { 'x-nowpayments-sig': sig });
-  assert.deepStrictEqual(ev, { providerId: '5', orderId: '7', status: 'finished', usdPaid: 50, priceCoins: 5000, currency: 'BTC' });
+  assert.deepStrictEqual(ev, { providerId: '5', orderId: '7', status: 'finished', usdPaid: 50, priceCoins: 5000, currency: 'BTC', parentId: '5', cryptoPaid: '0.001', usdAtFiat: null, txHash: null, confirmations: null });
+  // A re-deposit to a permanent address names the first payment on it
+  const re = { ...body, payment_id: 9, parent_payment_id: 5, actually_paid_at_fiat: 48.5, payin_hash: 'abc' };
+  const sig3 = crypto.createHmac('sha512', 'secret').update(JSON.stringify(sortDeep(re))).digest('hex');
+  const rev = np.parseDepositWebhook(JSON.stringify(re), { 'x-nowpayments-sig': sig3 });
+  assert.deepStrictEqual([rev.providerId, rev.parentId, rev.usdAtFiat, rev.txHash], ['9', '5', 48.5, 'abc']);
   assert.throws(() => np.parseDepositWebhook(JSON.stringify(body), { 'x-nowpayments-sig': 'bad' }));
   // underpayment credits proportionally
   const under = { ...body, actually_paid: 0.0005 };

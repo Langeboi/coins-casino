@@ -1,4 +1,5 @@
 const path = require('node:path');
+const crypto = require('node:crypto');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const config = require('./config');
@@ -14,6 +15,7 @@ const { tx } = require('./db');
 const { AppError } = require('./errors');
 const multer = require('multer');
 const { createWallet } = require('./wallet');
+const { byCode } = require('./providers/payments');
 const { createKyc } = require('./kyc');
 const { createStats, toCsv } = require('./stats');
 const roulette = require('./games/roulette');
@@ -73,7 +75,7 @@ function createApp({ db, payments }) {
   };
 
   app.get('/api/config', (req, res) => res.json({
-    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), slots: slots.info(),
+    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), slots: slots.info(),
     minBet: config.MIN_BET, maxBet: config.MAX_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
   }));
@@ -117,6 +119,7 @@ function createApp({ db, payments }) {
   app.get('/api/me', wrap((req) => ({
     ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active,
     avatar: profile.avatarInfo(db, req.user.id), exclusion: limits.activeExclusion(db, req.user.id),
+    ...(req.user.is_admin ? { adminQueue: wallet.queueCounts() } : {}),
   })));
 
   // Profile: avatar, stats, account settings
@@ -192,6 +195,13 @@ function createApp({ db, payments }) {
 
   // Wallet
   app.get('/api/wallet', wrap((req) => ({ transactions: ledger.history(db, req.user.id), deposits: wallet.listDeposits(req.user.id), withdrawals: wallet.listWithdrawals(req.user.id) })));
+  app.get('/api/wallet/rates', wrap(() => wallet.rates()));
+  app.get('/api/wallet/address/:currency', limit('deposit-address', 60, HOUR, byUser), wrap((req) => wallet.depositAddress(req.user.id, req.params.currency)));
+  app.post('/api/wallet/withdrawals/:id/cancel', wrap((req) => {
+    const id = Number(req.params.id);
+    wallet.cancelWithdrawal(req.user.id, id);
+    logAudit(req, 'withdrawal_cancelled', `withdrawal:${id}`);
+  }));
   app.post('/api/wallet/deposit', limit('deposit', 20, HOUR, byUser), wrap((req) => wallet.requestDeposit(req.user.id, req.body || {})));
   app.post('/api/wallet/withdraw', limit('withdraw', 10, HOUR, byUser), wrap(async (req) => {
     const w = await wallet.withdraw(req.user.id, req.body || {});
@@ -205,6 +215,29 @@ function createApp({ db, payments }) {
       if (!d) throw new AppError('No waiting deposit with that id', 404);
       const { body, headers } = payments.fakeDepositIpn(d.provider_id, d.id, d.coins_requested);
       return wallet.handleDepositWebhook(body, headers);
+    }));
+    // Play mode only: pretend someone sent `coins` worth of crypto to your permanent address. It shows up as
+    // confirming straight away and is credited a few seconds later, both through the real webhook code path.
+    app.post('/api/dev/simulate-address-deposit', wrap(async (req) => {
+      const a = db.prepare('SELECT * FROM deposit_addresses WHERE user_id = ? AND currency = ?').get(req.user.id, String(req.body?.currency));
+      if (!a) throw new AppError('Open the deposit address for that coin first', 404);
+      const usd = Number(req.body?.coins);
+      if (!(usd > 0 && usd <= 100_000)) throw new AppError('Enter an amount');
+      const cryptoPaid = await payments.estimateCrypto(a.currency, usd);
+      const need = byCode(a.currency).confirmations;
+      const paymentId = `mock-pay-${crypto.randomBytes(6).toString('hex')}`;
+      const txHash = crypto.randomBytes(32).toString('hex');
+      const send = (status, confirmations) => {
+        const { body, headers } = payments.fakeAddressIpn({ parentId: a.provider_ref, paymentId, code: a.currency, cryptoPaid, status, confirmations, txHash });
+        return wallet.handleDepositWebhook(body, headers);
+      };
+      await send('confirming', 0);
+      const delay = Math.min(Math.max(Number(req.body?.delayMs ?? 6000), 0), 30_000);
+      setTimeout(() => {
+        send('confirming', Math.max(1, Math.floor(need / 2))).then(() => new Promise((r) => setTimeout(r, delay / 2)))
+          .then(() => send('finished', need)).catch((e) => console.warn('simulated deposit failed', e.message));
+      }, delay / 2);
+      return { ok: true, cryptoPaid };
     }));
   }
 
@@ -280,8 +313,16 @@ function createApp({ db, payments }) {
   app.get('/api/admin/stats/users/:id', wrap((req) => stats.user(req.params.id, req.query)));
   app.get('/api/admin/stats/payments', wrap((req) => stats.payments(req.query)));
   app.get('/api/admin/stats/bonuses', wrap((req) => stats.bonuses(req.query)));
-  app.get('/api/admin/withdrawals', wrap(() => db.prepare(`SELECT w.*, u.email, u.kyc_status FROM withdrawals w JOIN users u ON u.id = w.user_id
-    WHERE w.status IN ('pending_review', 'processing', 'review') ORDER BY w.id`).all()));
+  app.get('/api/admin/withdrawals', wrap(async (req) => ({
+    payouts: config.withdrawals.payouts, rates: await wallet.rates().catch(() => ({})), withdrawals: wallet.adminWithdrawals(req.query.view === 'history' ? 'history' : 'pending'),
+  })));
+  app.get('/api/admin/deposits', wrap((req) => wallet.adminDeposits(req.query.view === 'recent' ? 'recent' : 'held')));
+  app.post('/api/admin/deposits/:id/resolve', wrap((req) => {
+    const id = Number(req.params.id);
+    const out = wallet.resolveHeldDeposit(id, req.body?.decision, req.user.id, req.body?.note);
+    logAudit(req, 'held_deposit_resolved', `deposit:${id}`, { decision: req.body?.decision, note: req.body?.note ?? null });
+    return out;
+  }));
   app.post('/api/admin/withdrawals/:id/approve', wrap(async (req) => {
     const id = Number(req.params.id);
     const w = db.prepare('SELECT user_id FROM withdrawals WHERE id = ?').get(id);
@@ -291,13 +332,16 @@ function createApp({ db, payments }) {
   }));
   app.post('/api/admin/withdrawals/:id/reject', wrap((req) => {
     const id = Number(req.params.id);
+    if (!String(req.body?.note || '').trim()) throw new AppError('Add a reason: the player sees it');
     wallet.reject(id, req.body?.note, req.user.id);
     logAudit(req, 'withdrawal_rejected', `withdrawal:${id}`, { note: req.body?.note ?? null });
   }));
   app.post('/api/admin/withdrawals/:id/mark-sent', wrap((req) => {
     const id = Number(req.params.id);
-    wallet.markSent(id, req.user.id);
-    logAudit(req, 'withdrawal_marked_sent', `withdrawal:${id}`);
+    const w = db.prepare('SELECT user_id FROM withdrawals WHERE id = ?').get(id);
+    if (w && w.user_id === req.user.id) throw new AppError('Another admin must approve your own withdrawal', 403);
+    wallet.markSent(id, req.user.id, req.body?.txHash);
+    logAudit(req, 'withdrawal_marked_sent', `withdrawal:${id}`, { txHash: req.body?.txHash || null });
   }));
   app.get('/api/admin/audit', wrap(() => audit.recent(db, 200)));
   // Tamper check: every balance equals its ledger, and the audit chain is unbroken.
