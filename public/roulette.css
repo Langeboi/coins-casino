@@ -1,9 +1,9 @@
 /* Roulette (overrides the base reel styles in styles.css) */
 .r-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
 .r-head h1 { margin: 0; }
-.jackpot { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: var(--panel2); border: 1px solid #2fbf7140; font-size: 13px; }
+.jackpot { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: var(--bg); border: 1px solid #35c27d40; font-size: 13px; }
 .jp-label { color: var(--muted); font-weight: 600; }
-.jp-amt { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.jp-amt { font-size: 16px; font-weight: 700; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .jp-amt .c { color: var(--accent); }
 .jp-streak { display: flex; gap: 4px; }
 .jp-streak .dot { width: 8px; height: 8px; border-radius: 50%; }
@@ -11,16 +11,19 @@
 .jp-streak .dot.off { background: #ffffff1f; }
 .jp-hit { color: var(--accent); font-weight: 700; }
 
-.reel-wrap { height: 92px; background: #12151d; border: 1px solid var(--line); }
+.reel-wrap { height: 104px; background: var(--bg); border: 0; border-radius: 12px; }
 .reel-wrap::before, .reel-wrap::after { content: ''; position: absolute; top: 0; bottom: 0; width: 90px; z-index: 1; pointer-events: none; }
-.reel-wrap::before { left: 0; background: linear-gradient(90deg, #12151d, transparent); }
-.reel-wrap::after { right: 0; background: linear-gradient(-90deg, #12151d, transparent); }
-.reel { top: 11px; }
+.reel-wrap::before { left: 0; background: linear-gradient(90deg, var(--bg), transparent); }
+.reel-wrap::after { right: 0; background: linear-gradient(-90deg, var(--bg), transparent); }
+.reel { top: 17px; }
 .tile { border-radius: 10px; font-size: 22px; box-shadow: inset 0 -3px 0 #0004; }
-.tile.red { background: #e5484d; }
-.tile.black { background: #2b2f3a; }
-.tile.green { background: #2fbf71; }
-.pointer { width: 3px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px #f5b30199; z-index: 3; }
+.tile.red { background: var(--red); }
+.tile.black { background: var(--black); }
+.tile.green { background: var(--green); }
+.pointer { width: 0; background: none; box-shadow: none; z-index: 3; }
+.pointer::before, .pointer::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); border-left: 9px solid transparent; border-right: 9px solid transparent; filter: drop-shadow(0 1px 2px #000a); }
+.pointer::before { top: 0; border-top: 12px solid #fff; }
+.pointer::after { bottom: 0; border-bottom: 12px solid #fff; }
 
 .r-timer { position: relative; height: 34px; margin-top: 12px; border-radius: 9px; background: var(--panel2); overflow: hidden; border: 1px solid var(--line); }
 .r-timer-bar { --hue: 45; position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px;
@@ -55,7 +58,7 @@
 .r-bet .r-x { font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #0000002e; }
 .r-bet.btn-red { background: var(--red); }
 .r-bet.btn-green { background: var(--green); }
-.r-bet.btn-black { background: #2b2f3a; border: 1px solid #ffffff14; }
+.r-bet.btn-black { background: var(--black); border: 1px solid #ffffff14; }
 .col-total { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 0 4px; }
 .col-total .c { color: var(--accent); }
 .col-bets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
@@ -89,3 +92,10 @@
   .jackpot { justify-content: space-between; }
   .r-status { flex-direction: column; align-items: flex-start; }
 }
+/* Slate Pro: autobet lives in the bet panel, so its fields stack. */
+.bet-panel .autobet { margin-top: 4px; }
+.bet-panel .auto-row { flex-direction: column; align-items: stretch; }
+.bet-panel .auto-row label input { width: 100%; }
+.bet-panel .ab-go { width: 100%; }
+.roulette .r-timer { background: var(--bg); border: 0; }
+.roulette .bet-cols { margin-top: 18px; }

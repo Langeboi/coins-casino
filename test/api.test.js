@@ -290,3 +290,20 @@ test('blackjack offers insurance on a dealer ace and pays it 2:1', async () => {
   const tx = db.prepare("SELECT SUM(CASE WHEN type = 'bet' THEN -amount ELSE 0 END) AS a, SUM(CASE WHEN type = 'win' THEN amount ELSE 0 END) AS p FROM transactions WHERE user_id = ?").get(me.id);
   assert.deepStrictEqual([bets.a, bets.p], [tx.a, tx.p]);
 });
+
+test('lobby live bets feed is public and shows names as First L.', async () => {
+  const c = client();
+  await c('/api/signup', { method: 'POST', body: { ...person('feed@x.dk'), welcomeBonus: false } });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 50 } });
+  await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
+  await c('/api/games/dice', { method: 'POST', body: { amount: '1.00', direction: 'over', target: 50.49 } });
+  const anon = client();
+  const r = await anon('/api/bets/live');
+  assert.strictEqual(r.status, 200);
+  const row = r.data.all.find((b) => b.game === 'dice');
+  assert.ok(row, 'dice bet is in the feed');
+  assert.strictEqual(row.name, 'Ann T.');
+  assert.strictEqual(row.amount, 100);
+  assert.ok(!('user_id' in row) && !('email' in row));
+  assert.ok(Array.isArray(r.data.big));
+});

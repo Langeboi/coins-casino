@@ -100,3 +100,9 @@ Only settled bets count (an open blackjack hand is left out until it ends). The 
 - Country geo-blocking.
 - PostgreSQL instead of SQLite once there's real traffic; email verification; password reset; Redis for rate limits if you run more than one instance.
 - Blackjack split and insurance.
+
+## Look and feel
+
+The site uses the "Slate Pro" layout: a left sidebar with the games, a top bar with the balance and wallet, the chat docked on the right, and on Roulette, Dice and Plinko a bet panel to the left of the game (it moves under the game on phones). Theme colours are CSS variables at the top of `public/styles.css`. The lobby (`public/lobby.js`) shows a public feed of the latest bets from `GET /api/bets/live` (names shown as "First L.").
+
+Fonts are self-hosted in `public/fonts/` (Inter and Space Grotesk, both under the SIL Open Font License) because the CSP only allows fonts from the site itself.

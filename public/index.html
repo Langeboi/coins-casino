@@ -4,35 +4,68 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Coins Casino</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23f5b301%22/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23f2b632%22/%3E%3C/svg%3E" />
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/lobby.css" />
   <link rel="stylesheet" href="/roulette.css" />
   <link rel="stylesheet" href="/baccarat.css" />
   <link rel="stylesheet" href="/blackjack.css" />
   <link rel="stylesheet" href="/account.css" />
 </head>
 <body>
-  <div id="test-banner" class="banner hidden">PLAY MONEY MODE: no real crypto moves. Deposits are simulated.</div>
-  <header class="topbar">
-    <a href="#/roulette" class="logo"><span class="logo-mark">◎</span> COINS</a>
-    <nav class="games-nav">
-      <a href="#/roulette">Roulette</a>
-      <a href="#/crash">Crash</a>
-      <a href="#/plinko">Plinko</a>
-      <a href="#/dice">Dice</a>
-      <a href="#/blackjack">Blackjack</a>
-      <a href="#/baccarat">Baccarat</a>
-    </nav>
-    <div class="account" id="account"></div>
-  </header>
-  <main id="view"></main>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <a href="#/" class="logo"><svg class="logo-coin" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="#f2b632"/><circle cx="13" cy="13" r="7" fill="none" stroke="#161e2a" stroke-width="2.5"/></svg>coins</a>
+      <nav class="side-nav" aria-label="Main">
+        <a href="#/" data-route=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg><span>Lobby</span></a>
+      </nav>
+      <div class="side-label">ORIGINALS</div>
+      <nav class="side-nav" aria-label="Games">
+        <a href="#/roulette"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg><span>Roulette</span></a>
+        <a href="#/crash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20c8 0 13-5 17-16"/><path d="M14 4h6v6"/></svg><span>Crash</span></a>
+        <a href="#/blackjack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="11" height="16" rx="2"/><path d="M9 21h9a2 2 0 0 0 2-2V8"/></svg><span>Blackjack</span></a>
+        <a href="#/baccarat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/></svg><span>Baccarat</span></a>
+        <a href="#/dice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/></svg><span>Dice</span></a>
+        <a href="#/plinko"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="8" cy="11" r="1.5"/><circle cx="16" cy="11" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="12" cy="17" r="1.5"/><circle cx="19" cy="17" r="1.5"/></svg><span>Plinko</span></a>
+      </nav>
+      <div class="side-label">ACCOUNT</div>
+      <nav class="side-nav" aria-label="Account">
+        <a href="#/bonuses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg><span>Bonuses</span></a>
+        <a href="#/wallet" data-auth><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/></svg><span>Wallet</span></a>
+        <a href="#/profile" data-auth><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Profile</span></a>
+        <a href="#/stats" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Stats</span></a>
+        <a href="#/admin" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>Admin</span></a>
+      </nav>
+      <div class="side-foot">18+ only. Play responsibly.<br />Every result is provably fair.</div>
+    </aside>
+    <div class="side-scrim" id="side-scrim"></div>
+    <div class="content">
+    <div id="test-banner" class="banner hidden">PLAY MONEY MODE: no real crypto moves. Deposits are simulated.</div>
+      <header class="topbar">
+        <div class="top-left">
+          <button class="menu-btn" id="menu-btn" aria-label="Open menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+          <a href="#/" class="top-logo" aria-label="Coins lobby"><svg class="logo-coin" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="#f2b632"/><circle cx="13" cy="13" r="7" fill="none" stroke="#161e2a" stroke-width="2.5"/></svg></a>
+          <label class="game-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="game-search" placeholder="Search games" list="game-list" aria-label="Search games" /></label>
+          <datalist id="game-list"><option value="Roulette"></option><option value="Crash"></option><option value="Blackjack"></option><option value="Baccarat"></option><option value="Dice"></option><option value="Plinko"></option></datalist>
+        </div>
+        <div class="account" id="account"></div>
+        <div class="top-right" id="top-right">
+          <button class="icon-btn" id="chat-toggle" aria-label="Chat" title="Chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+          <span id="account-right" class="account"></span>
+        </div>
+      </header>
+      <main id="view"></main>
+      <footer class="footer">18+ only. Play responsibly. Provably fair: every result can be verified from your seeds.</footer>
+    </div>
+  </div>
   <div id="toast" class="toast hidden"></div>
-  <footer class="footer">18+ only. Play responsibly. Provably fair: every result can be verified from your seeds.</footer>
   <script src="/roulette.js"></script>
   <script src="/crash.js"></script>
   <script src="/baccarat.js"></script>
   <script src="/blackjack.js"></script>
   <script src="/account.js"></script>
+  <script src="/lobby.js"></script>
   <script src="/app.js"></script>
   <script src="/chat.js"></script>
   <script src="/admin-stats.js"></script>

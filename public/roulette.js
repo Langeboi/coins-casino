@@ -11,7 +11,25 @@ const autobet = { running: false, settings: null, current: 0, played: 0, profit:
 function viewRoulette(v) {
   const cap = (c) => c[0].toUpperCase() + c.slice(1);
   v.innerHTML = `
-    <div class="card roulette">
+    <div class="game-layout">
+      <div class="card bet-panel">
+        ${panelAmount('ramt')}
+        <div class="quick-grid"><button data-add="1">+1</button><button data-add="10">+10</button><button data-add="100">+100</button><button data-clear>Clear</button></div>
+        <p class="panel-hint">Click a colour to bet. You can back more than one colour in the same round.</p>
+      <details class="autobet" id="rauto">
+        <summary>Autobet <span id="rautostatus" class="muted"></span></summary>
+        <div class="auto-row">
+          <label>Amount per color<input id="ab-amt" type="number" step="0.01" min="0.1" value="1.00"></label>
+          <div class="ab-field"><span>Colors</span><div class="seg" id="ab-colors">${R_COLORS.map((c) => `<button type="button" class="chip chip-${c}" data-abc="${c}">${cap(c)}</button>`).join('')}</div></div>
+          <label>Rounds<input id="ab-rounds" type="number" step="1" min="0" value="10" title="0 = until you stop it"></label>
+          <div class="ab-field"><span>On loss</span><div class="seg" id="ab-loss"><button type="button" data-loss="same">Same bet</button><button type="button" data-loss="double">Double</button></div></div>
+          <label>Stop if down<input id="ab-sl" type="number" step="0.01" min="0" value="0" title="0 = off"></label>
+          <button class="btn-primary ab-go" id="ab-go">Start</button>
+        </div>
+        <p class="muted ab-info" id="ab-info">Bets the same amount on each picked color every round while this tab is open. Wins go back to the base amount.</p>
+      </details>
+      </div>
+      <div class="card game-stage roulette">
       <div class="r-head">
         <h1>Roulette</h1>
         <div class="jackpot" title="Green three rounds in a row pays the jackpot to everyone on green that round, split by stake">
@@ -26,11 +44,6 @@ function viewRoulette(v) {
         <span id="rinfo"></span>
         <div class="history" id="rhist" title="Last results, newest first"></div>
       </div>
-    </div>
-    <div class="card">
-      <div class="row">${amountInput('ramt')}
-        <div class="amount-tools r-quick"><button data-add="1">+1</button><button data-add="10">+10</button><button data-add="100">+100</button><button data-clear>Clear</button></div>
-      </div>
       <div class="bet-cols">
         ${R_COLORS.map((c) => `<div class="bet-col">
           <button class="r-bet btn-${c}" data-c="${c}"><b>${cap(c)}</b><span class="r-x">${state.cfg.roulette.payout[c]}x</span></button>
@@ -38,18 +51,7 @@ function viewRoulette(v) {
           <ul class="col-bets" id="rb-${c}"></ul>
         </div>`).join('')}
       </div>
-      <details class="autobet" id="rauto">
-        <summary>Autobet <span id="rautostatus" class="muted"></span></summary>
-        <div class="auto-row">
-          <label>Amount per color<input id="ab-amt" type="number" step="0.01" min="0.1" value="1.00"></label>
-          <div class="ab-field"><span>Colors</span><div class="seg" id="ab-colors">${R_COLORS.map((c) => `<button type="button" class="chip chip-${c}" data-abc="${c}">${cap(c)}</button>`).join('')}</div></div>
-          <label>Rounds<input id="ab-rounds" type="number" step="1" min="0" value="10" title="0 = until you stop it"></label>
-          <div class="ab-field"><span>On loss</span><div class="seg" id="ab-loss"><button type="button" data-loss="same">Same bet</button><button type="button" data-loss="double">Double</button></div></div>
-          <label>Stop if down<input id="ab-sl" type="number" step="0.01" min="0" value="0" title="0 = off"></label>
-          <button class="btn-primary ab-go" id="ab-go">Start</button>
-        </div>
-        <p class="muted ab-info" id="ab-info">Bets the same amount on each picked color every round while this tab is open. Wins go back to the base amount.</p>
-      </details>
+      </div>
     </div>`;
   wireAmount('ramt');
   const amt = $('#ramt');

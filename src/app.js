@@ -129,6 +129,13 @@ function createApp({ db, payments }) {
       res.json(chat.state({ admin: isStaff }));
     }).catch(next);
   });
+  // Public: latest settled bets for the lobby feed. Names are shown as "First L." like the roulette table.
+  const liveBetsSql = (where) => db.prepare(`SELECT b.id, b.game, b.amount, b.payout, b.created_at, u.first_name, u.last_name
+    FROM bets b JOIN users u ON u.id = b.user_id WHERE b.status = 'settled' ${where} ORDER BY b.id DESC LIMIT 15`);
+  const liveAll = liveBetsSql(''), liveBig = liveBetsSql('AND b.payout >= 10 * b.amount AND b.payout > 0');
+  const liveRow = (r) => ({ id: r.id, game: r.game, amount: r.amount, payout: r.payout, at: r.created_at,
+    name: `${r.first_name}${r.last_name ? ` ${r.last_name[0].toUpperCase()}.` : ''}` });
+  app.get('/api/bets/live', (req, res) => res.json({ all: liveAll.all().map(liveRow), big: liveBig.all().map(liveRow) }));
   app.use('/api', requireUser, limit('api-user', 300, MIN, byUser));
   app.post('/api/chat', limit('chat-ip', 30, MIN), wrap((req) => chat.post(req.user, req.body?.text)));
   app.get('/api/me', wrap((req) => ({

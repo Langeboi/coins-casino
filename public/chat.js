@@ -14,22 +14,23 @@ function startChat() {
     </form>
     <div class="chat-login hidden" id="chat-login"><a href="#/login">Log in</a> or <a href="#/signup">sign up</a> to chat</div>`;
   document.body.appendChild(panel);
-  const toggle = document.createElement('button');
-  toggle.className = 'chat-toggle';
-  toggle.title = 'Chat';
-  toggle.textContent = '💬';
-  document.body.appendChild(toggle);
+  // The chat button lives in the top bar (index.html).
+  const toggle = $('#chat-toggle');
 
   const list = $('#chat-list', panel), input = $('#chat-input', panel), jump = $('#chat-jump', panel);
   const local = { version: null, lastId: 0, ids: new Set() };
 
   const setOpen = (open) => {
     document.body.classList.toggle('chat-open', open);
+    toggle.classList.toggle('on', open);
+    toggle.setAttribute('aria-pressed', open ? 'true' : 'false');
     localStorage.setItem(CHAT_KEY, open ? '1' : '0');
     if (open) scrollDown();
   };
   const saved = localStorage.getItem(CHAT_KEY);
-  setOpen(saved ? saved === '1' : innerWidth >= 1200);
+  // On phones the panel covers the page, so it always starts closed there.
+  if (innerWidth < 900) document.body.classList.remove('chat-open');
+  else setOpen(saved ? saved === '1' : innerWidth >= 1200);
   toggle.addEventListener('click', () => setOpen(!document.body.classList.contains('chat-open')));
   $('.chat-close', panel).addEventListener('click', () => setOpen(false));
 
