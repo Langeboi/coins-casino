@@ -30,11 +30,11 @@ function client() {
   };
 }
 
-test('currency defaults from country, can be changed, and is remembered', async () => {
+test('currency defaults to USD, can be changed, and is remembered', async () => {
   const c = client();
   const s = await c('/api/signup', { method: 'POST', body: { firstName: 'Ann', lastName: 'Fx', email: 'fx@test.dk', password: 'longpassword', dateOfBirth: '1990-05-01', addressLine1: 'Street 1', city: 'Copenhagen', postalCode: '2100', country: 'DK', acceptTerms: true } });
   assert.strictEqual(s.status, 200, JSON.stringify(s.data));
-  assert.strictEqual((await c('/api/me')).data.displayCurrency, 'DKK');
+  assert.strictEqual((await c('/api/me')).data.displayCurrency, 'USD');
   assert.strictEqual((await c('/api/profile/currency', { method: 'POST', body: { currency: 'eur' } })).data.displayCurrency, 'EUR');
   assert.strictEqual((await c('/api/me')).data.displayCurrency, 'EUR');
   assert.strictEqual((await c('/api/profile/currency', { method: 'POST', body: { currency: 'XYZ' } })).status, 400);
@@ -58,10 +58,4 @@ test('rates are cached and fall back when the API is down', async () => {
   assert.strictEqual(off.live, false);
   assert.ok(off.currencies.every((x) => x.perUsd > 0), 'fallback rates for every currency');
   assert.strictEqual((await fetch(`${base}/api/fx`)).status, 401, 'needs login');
-});
-
-test('defaultFor maps countries', () => {
-  assert.strictEqual(fxLib.defaultFor('de'), 'EUR');
-  assert.strictEqual(fxLib.defaultFor('SE'), 'SEK');
-  assert.strictEqual(fxLib.defaultFor('ZZ'), 'USD');
 });

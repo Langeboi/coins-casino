@@ -50,16 +50,6 @@ const FIAT = [
 ];
 const CODES = new Set(FIAT.map((f) => f[0]));
 
-// A sensible first pick from the country on the player's sign-up address. Anything unknown starts on USD.
-const EURO = 'AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ');
-const BY_COUNTRY = {
-  ...Object.fromEntries(EURO.map((c) => [c, 'EUR'])),
-  US: 'USD', GB: 'GBP', DK: 'DKK', GL: 'DKK', FO: 'DKK', SE: 'SEK', NO: 'NOK', IS: 'ISK', CH: 'CHF', LI: 'CHF', PL: 'PLN', CZ: 'CZK', HU: 'HUF',
-  RO: 'RON', BG: 'BGN', TR: 'TRY', UA: 'UAH', CA: 'CAD', AU: 'AUD', NZ: 'NZD', MX: 'MXN', BR: 'BRL', AR: 'ARS', CL: 'CLP', CO: 'COP', PE: 'PEN',
-  JP: 'JPY', CN: 'CNY', HK: 'HKD', KR: 'KRW', SG: 'SGD', IN: 'INR', ID: 'IDR', PH: 'PHP', TH: 'THB', VN: 'VND', MY: 'MYR', AE: 'AED',
-  SA: 'SAR', IL: 'ILS', ZA: 'ZAR', NG: 'NGN', KE: 'KES',
-};
-const defaultFor = (country) => BY_COUNTRY[String(country || '').toUpperCase()] || 'USD';
 const isSupported = (code) => CODES.has(String(code || '').toUpperCase());
 
 // Live rates: Coinbase first (the same API the self-hosted wallet already uses for crypto prices), then
@@ -110,4 +100,4 @@ function createFx({ fetchRates = fetchLive, cacheSeconds = 600, retrySeconds = 6
   return { table };
 }
 
-module.exports = { createFx, fetchLive, defaultFor, isSupported, FIAT_CODES: [...CODES] };
+module.exports = { createFx, fetchLive, isSupported, FIAT_CODES: [...CODES] };
