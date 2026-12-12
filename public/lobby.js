@@ -35,7 +35,7 @@ function viewLobby(v) {
         </section>
       </div>
       <section>
-        <h2 class="lobby-h">Coins Originals <span>provably fair</span></h2>
+        <h2 class="lobby-h">FeatureSpins Originals <span>provably fair</span></h2>
         <div class="game-grid">
           ${LOBBY_GAMES.map((g) => `<a class="game-card tone-${g.tone}" href="#/${g.id}">
             <div class="game-art"><svg viewBox="0 0 96 96" aria-hidden="true">${g.art}</svg></div>

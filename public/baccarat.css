@@ -51,8 +51,8 @@
 .bac-hand.banker .bac-cards { justify-content: flex-end; }
 
 .bac-center { position: relative; display: grid; place-items: center; min-height: 120px; }
-.bac-logo { font-weight: 900; letter-spacing: 6px; font-size: 22px; color: #ffffff14; display: flex; align-items: center; gap: 8px; transition: opacity .2s; }
-.bac-logo span { color: #f5b30126; font-size: 28px; }
+.bac-logo { font-weight: 900; font-style: italic; letter-spacing: 3px; font-size: 22px; color: #ffffff14; display: flex; align-items: center; gap: 0; transition: opacity .2s; }
+.bac-logo span { color: #f5b30126; }
 .bac-banner { position: absolute; width: max-content; max-width: 100%; transform: scale(.6); opacity: 0; pointer-events: none;
   padding: 10px 18px; border-radius: 14px; background: #0b0e14f0; border: 2px solid var(--gold); text-align: center; box-shadow: 0 10px 30px #000a;
   transition: transform .35s cubic-bezier(.3, 1.6, .5, 1), opacity .25s; }

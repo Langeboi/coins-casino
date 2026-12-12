@@ -135,8 +135,8 @@ function startTotp(db, user) {
   if (user.totp_enabled) throw new AppError('2FA is already on');
   const secret = generateSecret();
   db.prepare('UPDATE users SET totp_secret = ?, totp_last_step = 0 WHERE id = ?').run(secrets.seal(secret), user.id);
-  const label = encodeURIComponent(`Coins Casino:${user.email}`);
-  return { secret, otpauthUrl: `otpauth://totp/${label}?secret=${secret}&issuer=Coins%20Casino&algorithm=SHA1&digits=6&period=30` };
+  const label = encodeURIComponent(`FeatureSpins:${user.email}`);
+  return { secret, otpauthUrl: `otpauth://totp/${label}?secret=${secret}&issuer=FeatureSpins&algorithm=SHA1&digits=6&period=30` };
 }
 // Step 2: confirm with a code from the app. Marks this session as 2FA-verified.
 function enableTotp(db, user, sessionHash, code) {

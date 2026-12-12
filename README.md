@@ -1,4 +1,4 @@
-# Coins Casino
+# FeatureSpins
 
 A crypto casino where every balance is shown in **Coins** (1 Coin ≈ 1 USD). Games: Roulette (red / black / green), Crash, Plinko, Dice, Blackjack vs dealer, Baccarat. All results are provably fair.
 

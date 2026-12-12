@@ -49,6 +49,6 @@ if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', c
 
 const app = createApp({ db, payments });
 if (app.locals.chainWatcher) app.locals.chainWatcher.start();
-const server = app.listen(config.PORT, config.HOST, () => console.log(`Coins casino [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
+const server = app.listen(config.PORT, config.HOST, () => console.log(`FeatureSpins [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;

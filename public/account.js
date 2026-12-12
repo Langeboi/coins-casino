@@ -1,4 +1,4 @@
-// Coins Casino: profile page (overview, account, verification, responsible gambling, fairness) and bonuses page.
+// FeatureSpins: profile page (overview, account, verification, responsible gambling, fairness) and bonuses page.
 // Loaded before app.js; uses its helpers ($, esc, api, coins, toast, guard, state, refreshMe...) at call time.
 
 const GAME_NAMES = { roulette: 'Roulette', crash: 'Crash', blackjack: 'Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice', jamboree: 'Jelly Jamboree', cascade: 'Cosmic Cascade', carnival: 'Midnight Carnival' };
