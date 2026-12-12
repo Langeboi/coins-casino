@@ -1,0 +1,168 @@
+/* Bet panels, loaded last. One look for every game's controls: same height, radius and colours for fields,
+   toggles, chips and the main button, so the panel reads as part of the game instead of a form beside it.
+   Also: no text selection or grey tap flash when you tap game controls quickly (iOS), and on phones the main
+   bet button sits right under the game, with a floating copy (app.js betDock) when it is off screen. */
+
+:root { --ctl-h: 40px; --ctl-r: 8px; --field: #0b1720; --field-line: #26404f; --chip: #223b4b; --chip-hover: #2c4a5d; --panel-tone: #182d3b; }
+@media (pointer: coarse) { :root { --ctl-h: 44px; } }
+
+/* ------------------------------------------------------------ Tap behaviour on game pages */
+html { -webkit-tap-highlight-color: transparent; }
+/* Rapid taps on tiles, chips and bet buttons were selecting their text (and long-press opened the iOS callout). */
+body.on-game main, body.on-game .bet-dock, button, .chip, summary, label, .tabs, .seg, .dseg, canvas {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+body.on-game main input, body.on-game main textarea, body.on-game main select, body.on-game main [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* A short press feels like a press: buttons give a little instead of flashing grey. */
+button:not(:disabled):active { transform: translateY(1px) scale(.985); }
+button { transition: background .12s, filter .12s, transform .06s, color .12s, box-shadow .12s; }
+
+/* ------------------------------------------------------------ Panel surface */
+.game-layout { background: var(--stage); box-shadow: 0 0 0 1px #ffffff08; }
+.bet-panel, .crash-panel { background: var(--panel-tone); gap: 12px; padding: 16px; }
+.bet-panel { width: 300px; box-shadow: inset -1px 0 0 #ffffff0d; }
+.game-layout > .game-stage { box-shadow: none; }
+
+/* Labels: one quiet style above every field. */
+.bet-panel label, .crash-panel label, .pa-head { font-size: 12px; font-weight: 600; color: var(--muted); display: flex; flex-direction: column; gap: 6px; letter-spacing: .01em; }
+.pa-head { flex-direction: row; }
+.pa-unit { font-weight: 500; opacity: .8; }
+.bet-panel .pa, .crash-panel .pa { gap: 6px; }
+
+/* Fields */
+.bet-panel input, .bet-panel select, .crash-panel input, .crash-panel select {
+  height: var(--ctl-h); min-height: 0; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--ctl-r);
+  background-color: var(--field); color: var(--text); font: 700 15px var(--font-num, Inter), Inter, system-ui, sans-serif;
+}
+.bet-panel select, .crash-panel select {
+  -webkit-appearance: none; appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23a2b2c5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
+}
+.bet-panel input:hover, .bet-panel select:hover, .crash-panel input:hover, .crash-panel select:hover { border-color: #33546a; }
+.bet-panel input:focus, .bet-panel select:focus, .crash-panel input:focus, .crash-panel select:focus { border-color: var(--cta); outline: none; }
+.bet-panel input[readonly] { color: var(--muted); }
+@media (pointer: coarse) { .bet-panel input, .bet-panel select, .crash-panel input, .crash-panel select { font-size: 16px; } }
+
+/* Bet amount: one field with the coin, the number and ½ / 2× / Max inside it. */
+.pa-field { height: var(--ctl-h); padding-left: 12px; border: 1px solid var(--field-line); border-radius: var(--ctl-r); background: var(--field); overflow: hidden; }
+.pa-field:focus-within { border-color: var(--cta); }
+.bet-panel .pa-field input, .crash-panel .pa-field input, .pa-field input { height: 100%; border: 0; background: transparent; padding: 0 8px; font: 700 15px var(--font-num, Inter), Inter, system-ui, sans-serif; }
+.pa-field button { height: 100%; min-height: 0 !important; padding: 0 11px; background: transparent; border: 0; border-left: 1px solid var(--field-line); border-radius: 0; color: #c7d3e0; font-size: 13px; font-weight: 700; }
+.pa-field button:hover { background: var(--chip); color: var(--text); }
+@media (pointer: coarse) { .pa-field input { font-size: 16px !important; } }
+
+/* Toggles (Manual / Auto, speed, mode): flat track, raised selected tab. */
+.bet-panel .seg, .bet-panel .dseg, .crash-panel .seg, .game-stage .dseg {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border: 1px solid var(--field-line);
+  border-radius: calc(var(--ctl-r) + 2px); background: var(--field);
+}
+.bet-panel .seg button, .bet-panel .dseg button, .crash-panel .seg button, .game-stage .dseg button {
+  height: calc(var(--ctl-h) - 8px); min-height: 0 !important; padding: 0 10px; border-radius: 6px; font-size: 13px; font-weight: 700;
+  background: transparent; color: var(--muted); box-shadow: none;
+}
+.bet-panel .seg button:hover, .bet-panel .dseg button:hover, .crash-panel .seg button:hover, .game-stage .dseg button:hover { color: var(--text); background: transparent; }
+.bet-panel .seg button.on, .bet-panel .dseg button.on, .crash-panel .seg button.on, .game-stage .dseg button.on { background: var(--chip-hover); color: var(--text); box-shadow: 0 1px 0 #0006; }
+.bet-panel .dice-top { gap: 8px; }
+
+/* Chips: quick amounts, quick multipliers, balls per drop. */
+.quick-grid { gap: 6px; }
+.quick-grid button, .balls-row button, .bet-panel .chip {
+  height: 34px; min-height: 0 !important; padding: 0 4px; border-radius: 6px; background: var(--chip); color: #d5dee8; font-size: 12.5px; font-weight: 700;
+}
+.quick-grid button:hover, .balls-row button:hover, .bet-panel .chip:hover { background: var(--chip-hover); color: #fff; filter: none; }
+.balls-row { gap: 6px; grid-template-columns: 1.3fr repeat(6, minmax(0, 1fr)); }
+.balls-row input { height: 34px !important; padding: 0 8px !important; font-size: 13px !important; }
+.dice-fields { gap: 10px; }
+
+/* Readouts */
+.profit-box { min-height: var(--ctl-h); padding: 0 12px; border: 1px dashed var(--field-line); border-radius: var(--ctl-r); background: transparent; font-size: 12.5px; }
+.profit-box b { font-size: 15px; }
+.panel-hint, .bet-panel .panel-hint { font-size: 12px; line-height: 1.5; color: #8597ab; }
+.bet-panel .result { font-size: 14px; font-weight: 700; text-align: center; }
+.bet-panel .result:empty { display: none; }
+.bet-panel .muted:empty { display: none; }
+#ptotal { font-size: 12px; margin-top: -4px; }
+
+/* Main button */
+.bet-panel .panel-go, .bet-panel .btn-primary.big, .crash-panel .crash-btn, .bet-dock-btn {
+  height: 48px; padding: 0 16px; border-radius: var(--ctl-r); font-size: 15px; font-weight: 800; letter-spacing: .01em;
+}
+.crash-panel .crash-btn, .bet-dock-btn.crash-btn { height: auto; min-height: 52px; justify-content: center; padding: 8px 16px; }
+.crash-btn .sub:empty { display: none; }
+.crash-panel .result:empty { display: none; }
+.og-random { height: 36px; padding: 0; border-radius: var(--ctl-r); }
+
+/* Autobet blocks inside panels: a light outline instead of another box-in-a-box. */
+.bet-panel .dice-auto { gap: 10px; padding: 12px; border: 1px solid #ffffff10; border-radius: var(--ctl-r); background: #0b172066; }
+.bet-panel .split { gap: 6px; }
+.bet-panel .split span { color: var(--muted); }
+.bet-panel details.autobet { border-top: 1px solid #ffffff10; padding-top: 10px; }
+
+/* Plinko board: slots share the bottom peg pitch; labels shrink to fit instead of being clipped. */
+.plinko-wrap { padding: 8px 0 12px; }
+.plinko-wrap canvas { height: auto; }
+.plinko-slots { gap: 3px; }
+.pslot { font-size: inherit; padding: 6px 0; letter-spacing: -.02em; border-radius: 4px; box-shadow: 0 2px 0 #0005; text-overflow: clip; }
+.plinko-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.plinko-head .tabs { margin: 0; }
+
+/* Floating bet button (phones only). */
+.bet-dock { display: none; }
+
+/* ------------------------------------------------------------ Tablet and phone: panel under the game */
+@media (max-width: 900px) {
+  .game-layout { flex-direction: column-reverse; }
+  .bet-panel { width: 100%; box-shadow: inset 0 1px 0 #ffffff0d; }
+  /* The main button comes first, right under the game; settings follow. */
+  .bet-panel .panel-go { order: -3; }
+  .bet-panel .og-random { order: -2; }
+  .bet-panel .result { order: -2; }
+  .bet-panel .dice-top, .bet-panel > .dseg, .bet-panel > .seg { order: -1; }
+  .crash-panel .crash-btn { order: -3; }
+  .crash-panel .result { order: -2; }
+
+  .bet-dock { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(#0f1c2600, #0f1c26 40%); pointer-events: none; transform: translateY(110%); transition: transform .18s ease; }
+  .bet-dock.show { transform: none; }
+  .bet-dock-btn { pointer-events: auto; width: 100%; box-shadow: 0 2px 0 #0f8c43, 0 10px 30px #000c; }
+  .bet-dock-btn.crash-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  body.chat-open .bet-dock, body.side-open .bet-dock { display: none; }
+}
+
+@media (max-width: 600px) {
+  .game-layout { border-radius: 12px; margin-bottom: 12px; }
+  .game-layout > .game-stage { padding: 12px; }
+  .game-stage h1, .crash-main h1 { font-size: 18px; margin-bottom: 10px; }
+  .bet-panel, .crash-panel { padding: 12px; gap: 10px; }
+  /* The sticky trick from responsive.css is replaced by the button-first order and the floating copy. */
+  .bet-panel .panel-go, .crash-panel .crash-btn { position: static; box-shadow: 0 2px 0 #0f8c43; }
+  .bet-panel .dice-top { flex-direction: row; }
+  .bet-panel .dice-top > * { flex: 1; }
+  .panel-hint, .bet-panel .panel-hint { font-size: 11.5px; }
+  .balls-row { grid-template-columns: 1.2fr repeat(6, minmax(0, 1fr)); gap: 4px; }
+
+  /* Plinko: the board uses the full stage width; mode and speed share one row. */
+  .plinko-wrap { margin: 0 -6px; padding: 4px 0 10px; }
+  .plinko-head .tabs button { padding: 0 10px; height: 34px; font-size: 13px; }
+  .plinko-head .dseg button { padding: 0 8px; font-size: 12px; height: 28px; }
+
+  /* Roulette and Mega Roulette: amount right above the colour buttons, so picking an amount and betting
+     happen in one place under the wheel. The stage and panel give their pieces to one column. */
+  .game-layout:has(> .roulette), .game-layout:has(> .mega) { flex-direction: column; gap: 10px; padding: 12px 0 14px; }
+  .game-layout > .game-stage.roulette, .game-layout > .game-stage.mega,
+  .game-layout:has(> .roulette) > .bet-panel, .game-layout:has(> .mega) > .bet-panel { display: contents; }
+  .game-layout > .roulette > *, .game-layout > .mega > *, .game-layout:has(> .roulette) > .bet-panel > *, .game-layout:has(> .mega) > .bet-panel > * { margin-left: 12px; margin-right: 12px; width: auto; }
+  .roulette > .r-head, .mega > .r-head { order: 1; margin-bottom: 0; }
+  .roulette > .reel-wrap, .mega > .m-wheel-wrap { order: 2; }
+  .roulette > .r-timer, .mega > .r-timer { order: 3; margin-top: 0; margin-bottom: 0; }
+  .roulette > .r-status, .mega > .r-status { order: 4; margin-top: 0; margin-bottom: 0; }
+  .game-layout:has(> .roulette) > .bet-panel > .pa, .game-layout:has(> .mega) > .bet-panel > #mmode, .game-layout:has(> .mega) > .bet-panel > #mmanual, .game-layout:has(> .mega) > .bet-panel > #mautobox { order: 5; }
+  .game-layout:has(> .roulette) > .bet-panel > .quick-grid { order: 6; }
+  .roulette > .bet-cols, .mega > .bet-cols { order: 7; margin-top: 4px; }
+  .game-layout:has(> .roulette) > .bet-panel > .panel-hint { order: 8; }
+  .game-layout:has(> .roulette) > .bet-panel > .autobet, .game-layout:has(> .mega) > .bet-panel > .m-odds { order: 9; }
+  .game-layout:has(> .mega) #mmanual { display: flex; flex-direction: column; gap: 8px; }
+  .game-layout:has(> .mega) #mmanual.hidden { display: none; }
+}
+@media (max-width: 600px) { .hide-phone { display: none; } }

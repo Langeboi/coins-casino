@@ -385,11 +385,11 @@ function viewPlinko(v) {
   const boards = state.cfg.plinko;
   v.innerHTML = `
     <div class="game-layout">
-    <div class="card game-stage"><h1>Plinko</h1>
-      <div class="row" style="justify-content:space-between">
+    <div class="card game-stage plinko-stage"><h1>Plinko</h1>
+      <div class="plinko-head">
         <div class="tabs">
           <button data-mode="normal">Normal</button>
-          <button data-mode="extreme">Extreme · 10,000x</button>
+          <button data-mode="extreme">Extreme<span class="hide-phone"> · 10,000x</span></button>
         </div>
         <div class="dseg" id="pspeed" title="Ball speed">${Object.keys(SPEEDS).map((k) => `<button data-speed="${k}" class="${k === p.speed ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
       </div>
@@ -418,15 +418,25 @@ function viewPlinko(v) {
   const board = () => (p.mode === 'extreme' ? boards.extreme.multipliers : boards.normal[p.rows][p.risk]);
   let geo;
 
+  // The board is sized from the width first, so on a phone it fills the stage and the canvas is only as tall as the
+  // pegs need (no empty band). Wide screens cap the height instead. Slots are the same pitch as the bottom pegs.
   function layout() {
-    canvas.width = canvas.clientWidth * devicePixelRatio;
-    canvas.height = canvas.clientHeight * devicePixelRatio;
     const n = board().length - 1;
-    const W = canvas.width, H = canvas.height;
-    const s = Math.min(W / (n + 2), (H * 0.95) / (n + 0.5));
-    geo = { n, s, cx: W / 2, top: s * 0.6 };
+    const cssW = canvas.parentElement.clientWidth;
+    const capH = Math.min(440, Math.max(260, innerHeight * 0.52));
+    const sc = Math.min(cssW / (n + 2), capH / (n + 0.4)); // CSS px between pegs
+    const cssH = Math.round(sc * (n + 0.4));
+    canvas.style.height = cssH + 'px';
+    canvas.width = Math.round(cssW * devicePixelRatio);
+    canvas.height = Math.round(cssH * devicePixelRatio);
+    const s = sc * devicePixelRatio;
+    geo = { n, s, cx: canvas.width / 2, top: s * 0.5 };
     const m = board();
-    $('#pslots').innerHTML = m.map((x, i) => `<div class="pslot" style="background:${slotColor(i, n)};width:${(s / devicePixelRatio) - 3}px">${fmtMul(x)}</div>`).join('');
+    const gap = sc < 26 ? 2 : 3;
+    const slots = $('#pslots');
+    slots.style.gap = gap + 'px';
+    slots.style.fontSize = Math.max(8, Math.min(12, sc * 0.46)) + 'px';
+    slots.innerHTML = m.map((x, i) => `<div class="pslot" style="background:${slotColor(i, n)};width:${sc - gap}px">${fmtMul(x)}</div>`).join('');
   }
   // Position of the ball after `k` right bounces out of `r` rows (r = 0 is the drop point).
   const pos = (r, k) => ({ x: geo.cx + (k - r / 2) * geo.s, y: geo.top + (r - 0.5) * geo.s });
@@ -689,8 +699,45 @@ async function route() {
   document.querySelectorAll('.side-nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === (name === 'lobby' ? '#/' : '#/' + name)));
   document.body.classList.remove('side-open');
   window.scrollTo(0, 0);
+  // Game pages turn off text selection and the tap highlight on their controls (betpanel.css).
+  document.body.dataset.route = routes[name] ? name : 'lobby';
+  document.body.classList.toggle('on-game', GAME_ROUTES.includes(name));
+  betDock.close();
   try { await fn($('#view'), sub); } catch (e) { toast(e.message, true); }
+  if (GAME_ROUTES.includes(name)) betDock.open();
 }
+
+const GAME_ROUTES = ['roulette', 'mega', 'crash', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'blackjack', 'baccarat', 'coinflip', 'jackpot'];
+// Phones: when the game's main bet button is below the screen, a copy of it floats at the bottom so a bet is one tap
+// away without scrolling. The copy mirrors the real button (label, disabled, Stop/Cash out states) and clicks it.
+const betDock = {
+  stop: null,
+  open() {
+    this.close();
+    const btn = document.querySelector('#view .panel-go, #view #cgo, #view #bjdeal, #view #bacDeal');
+    if (!btn) return;
+    const dock = document.createElement('div');
+    dock.className = 'bet-dock';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    dock.append(copy);
+    document.body.append(dock);
+    let below = false;
+    const vis = () => dock.classList.toggle('show', below && btn.isConnected && btn.offsetParent !== null && !btn.disabled);
+    const sync = () => { copy.className = `${btn.className} bet-dock-btn`; copy.innerHTML = btn.innerHTML; copy.disabled = btn.disabled; copy.removeAttribute('id'); vis(); };
+    copy.addEventListener('click', () => btn.click());
+    const io = new IntersectionObserver(([e]) => { below = !e.isIntersecting && e.boundingClientRect.top > 0; vis(); }, { rootMargin: '0px 0px -12px 0px' });
+    io.observe(btn);
+    const mo = new MutationObserver(sync);
+    mo.observe(btn, { attributes: true, childList: true, subtree: true, characterData: true });
+    // Showing or hiding a parent (Manual / Auto, a finished round) doesn't touch the button itself.
+    const mo2 = new MutationObserver(vis);
+    mo2.observe($('#view'), { attributes: true, attributeFilter: ['class'], subtree: true });
+    sync();
+    this.stop = () => { io.disconnect(); mo.disconnect(); mo2.disconnect(); dock.remove(); };
+  },
+  close() { this.stop?.(); this.stop = null; },
+};
 
 // The pages come straight from disk, so after an update they can be newer than a server that wasn't restarted
 // (no `build` = a server from before this check). Then new games and pages fail, so say so plainly.

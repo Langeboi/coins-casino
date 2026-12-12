@@ -34,7 +34,6 @@
   .bac-cards { min-height: 84px; }
   .bac-table { margin-bottom: 10px; }
   .crash-stage { height: 360px; }
-  .plinko-wrap canvas { height: 400px; }
 }
 
 /* ------------------------------------------------------------ Everything below desktop game width */
@@ -93,8 +92,6 @@
   .crash-stage { height: 260px; }
   .crash-mult { font-size: 40px; }
   .crash-players li { grid-template-columns: 1fr 80px 100px; font-size: 13px; padding: 7px 8px; }
-  .plinko-wrap canvas { height: 300px; }
-  .pslot { font-size: 9px; }
   .dice-roll { font-size: 48px; }
   .dice-stage .dice-roll { margin-top: 18px; }
   .r-bet { min-height: 48px; }
