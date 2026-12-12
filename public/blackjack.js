@@ -169,9 +169,12 @@ function viewBlackjack(v) {
     return el;
   }
   function layout(handEl) {
+    // Card width and fan offset come from CSS (smaller cards on phones).
+    const cs = getComputedStyle(handEl);
+    const cw = parseFloat(cs.getPropertyValue('--bj-cw')) || 74, fan = parseFloat(cs.getPropertyValue('--bj-fan')) || 26;
     const cards = handEl.querySelectorAll('.bj-card');
-    cards.forEach((c, i) => { c.style.left = `${i * 26}px`; c.style.zIndex = i; });
-    handEl.style.width = `${74 + (cards.length - 1) * 26}px`;
+    cards.forEach((c, i) => { c.style.left = `${i * fan}px`; c.style.zIndex = i; });
+    handEl.style.width = `${cw + (cards.length - 1) * fan}px`;
   }
   async function dealTo(seatEl, c, animate = true) {
     const hand = seatEl.querySelector('.bj-hand');

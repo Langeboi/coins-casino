@@ -1,5 +1,5 @@
 /* Blackjack table */
-.bj { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.bj { --bj-cw: 74px; --bj-ch: 104px; --bj-fan: 26px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
 .bj.with-guide { grid-template-columns: minmax(0, 1fr) 250px; }
 .bj-main { min-width: 0; }
 .bj-table {
@@ -22,9 +22,9 @@
 .bj-seat.active { background: #ffffff0d; box-shadow: 0 0 0 2px var(--accent), 0 0 24px #f5b30155; transform: translateY(-6px); }
 .bj-seat.won { box-shadow: 0 0 0 2px var(--green), 0 0 26px #2fbf7166; }
 .bj-seat.lost .bj-hand { filter: brightness(.6) saturate(.7); transition: filter .4s; }
-.bj-hand { position: relative; height: 104px; width: 74px; transition: width .2s; }
+.bj-hand { position: relative; height: var(--bj-ch); width: var(--bj-cw); transition: width .2s; }
 
-.bj-card { position: absolute; width: 74px; height: 104px; perspective: 700px; }
+.bj-card { position: absolute; width: var(--bj-cw); height: var(--bj-ch); perspective: 700px; }
 .bj-inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .38s cubic-bezier(.3,.7,.3,1); }
 .bj-card.down .bj-inner { transform: rotateY(180deg); }
 .bj-face { position: absolute; inset: 0; border-radius: 8px; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 4px 10px #0009, 0 1px 0 #fff inset; }
@@ -124,11 +124,42 @@
   .bj-zone { gap: 24px; }
 }
 @media (max-width: 560px) {
-  .bj-table { height: 480px; }
-  .bj-act { min-width: 0; padding: 9px 11px; font-size: 14px; }
+  /* Phone table, top to bottom: tools + shoe | dealer | middle band (rules line, side-bet results) | player hands | Hit/Stand row.
+     Each band has its own height so nothing overlaps, even with a split and the result banner. */
+  .bj { --bj-cw: 58px; --bj-ch: 82px; --bj-fan: 18px; }
+  .bj-table { height: 466px; margin-bottom: 12px; }
+  .bj-table::before { top: 50%; }
+  .bj-corner b { font-size: 15px; } .bj-corner i { font-size: 12px; }
+  .bj-corner { top: 4px; left: 5px; } .bj-corner.br { bottom: 4px; right: 5px; }
+  .bj-pip { font-size: 26px; }
+  .bj-back span { font-size: 22px; }
+  .bj-shoe { top: 10px; right: 12px; width: 44px; height: 60px; }
+  .bj-tools { top: 10px; left: 10px; }
+  .bj-zone { gap: 10px; }
+  .bj-dealer { top: 40px; }
+  .bj-seat { padding: 22px 6px 8px; }
+  .bj-total { font-size: 13px; padding: 2px 8px; }
+  .bj-chip { margin-top: 6px; font-size: 12px; }
+  .bj-chip .chip { width: 18px; height: 18px; font-size: 10px; }
+  /* Player seats keep room for the result tag inside them. */
+  .bj-players { bottom: 70px; }
+  .bj-players .bj-seat { padding-bottom: 32px; }
+  .bj-tag { bottom: 6px; font-size: 12px; padding: 2px 8px; }
+  /* Middle band: one short rules line, or the side-bet results when there are any. */
+  .bj-felt { top: 168px; }
+  .bj-arc { font-size: 12px; letter-spacing: 3px; }
+  .bj-arc2 { display: none; }
+  .bj-table:has(.bj-sides:not(:empty)) .bj-felt { visibility: hidden; }
+  .bj-sides { top: 160px; bottom: auto; left: 8px; right: 8px; align-items: center; gap: 4px; pointer-events: none; }
+  .bj-side { display: flex; gap: 6px; align-items: baseline; max-width: 100%; padding: 3px 9px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bj-side b { display: inline; font-size: 10px; flex: none; }
+  /* Hit / Stand row; the result banner takes its place once the hand is over. */
+  .bj-actions { bottom: 12px; gap: 5px; width: calc(100% - 20px); justify-content: center; }
+  .bj-act { min-width: 0; flex: 1 1 0; max-width: 96px; padding: 10px 6px; font-size: 14px; }
   .bj-act kbd { display: none; }
-  .bj-dealer { top: 52px; }
-  .bj-actions { gap: 5px; }
-  .bj-sides { top: auto; bottom: 70px; left: 8px; }
-  .bj-side { padding: 4px 7px; font-size: 11px; }
+  .bj-banner { top: auto; bottom: 12px; transform: translateX(-50%); padding: 6px 18px; font-size: 18px; white-space: nowrap; animation-name: bjbanner-up; }
+  .bj-banner small { font-size: 12px; }
+  .bj-insure { top: 190px; width: max-content; max-width: calc(100% - 24px); padding: 12px 16px; }
+  .bj-insure-q { font-size: 18px; }
 }
+@keyframes bjbanner-up { from { opacity: 0; transform: translate(-50%, 12px) scale(.8); } }
