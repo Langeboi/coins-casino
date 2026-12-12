@@ -579,7 +579,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { lobby: viewLobby, roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
+const routes = { lobby: viewLobby, roulette: viewRoulette, mega: viewMega, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
   // Desktop: the menu button collapses the sidebar to an icon rail (remembered). Phones: it opens the drawer.
@@ -601,7 +601,7 @@ function wireShell() {
   const search = $('#game-search');
   const go = () => {
     const q = search.value.trim().toLowerCase();
-    const hit = ['roulette', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko'].find((g) => q && g.startsWith(q));
+    const hit = q.startsWith('mega') ? 'mega' : ['roulette', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko'].find((g) => q && g.startsWith(q));
     if (hit) { location.hash = '#/' + hit; search.value = ''; search.blur(); }
   };
   search.addEventListener('change', go);

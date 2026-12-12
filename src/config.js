@@ -84,6 +84,20 @@ module.exports = {
       dripPerRound: 60, // 0.60 Coins (≈ 0.05 USD) added every round so the pool keeps counting up; 0 to turn off
     },
   },
+  // Mega Roulette: one shared wheel, bet on a multiplier. A win pays the multiplier on top of the stake
+  // (1x pays 1:1, 150x pays 150:1). Segment counts (160 in all, each segment equally likely):
+  //   1x  75 segments  46.9% chance  returns 2x    RTP 93.75%
+  //   2x  50 segments  31.3% chance  returns 3x    RTP 93.75%
+  //   5x  25 segments  15.6% chance  returns 6x    RTP 93.75%
+  //   150x 1 segment    0.6% chance  returns 151x  RTP 94.38%  (about once every 160 rounds)
+  //   dead 9 segments   5.6% chance  pays nobody
+  // House edge 6.25% on 1x/2x/5x and 5.6% on 150x. Change a count and the wheel is rebuilt to match.
+  mega: {
+    counts: { 150: 1, 0: 9, 5: 25, 2: 50, 1: 75 },
+    bettingSeconds: 20,
+    closingSeconds: 2.5,
+    spinSeconds: 14, // ~11 s teasing spin + 3 s showing the result
+  },
   // Shared rounds: after each crash the crashed screen stays up for bettingSeconds while everyone bets
   // on the next round, then the rocket launches.
   crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007, bettingSeconds: 12 },
@@ -179,7 +193,7 @@ module.exports = {
     weekly: [[0, 5], [6_000_00, 7.5], [30_000_00, 10], [120_000_00, 12.5], [600_000_00, 15], [3_000_000_00, 20]],
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
     // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus).
-    edge: { roulette: 0.06, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, blackjack: 0.005 },
+    edge: { roulette: 0.06, mega: 0.055, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, blackjack: 0.005 },
     minClaim: 1, // cents (0.01 Coins)
   },
 
@@ -193,7 +207,7 @@ module.exports = {
     maxBetWhileActive: 120_00, // 120 Coins (≈ 10 USD)
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
+    wagerContribution: { roulette: 1, mega: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
   },
 
   // Every deposit has to be bet 3x before it can be withdrawn. Withdrawing earlier is allowed, but 15% of the

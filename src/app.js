@@ -26,6 +26,7 @@ const { createChat } = require('./chat');
 const { createTips } = require('./tips');
 const fxLib = require('./fx');
 const roulette = require('./games/roulette');
+const mega = require('./games/mega');
 const crash = require('./games/crash');
 const baccarat = require('./games/baccarat');
 const blackjack = require('./games/blackjack');
@@ -42,6 +43,9 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   const rouletteTable = roulette.createRoulette(db);
   rouletteTable.start();
   app.locals.roulette = rouletteTable;
+  const megaTable = mega.createMega(db);
+  megaTable.start();
+  app.locals.mega = megaTable;
   const crashTable = crash.createCrash(db);
   crashTable.start();
   app.locals.crash = crashTable;
@@ -117,6 +121,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
 
   // Public: the shared roulette table (names shown as "Ann T."). Marks your own bets when logged in.
   app.get('/api/games/roulette/state', wrap((req) => rouletteTable.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
+  app.get('/api/games/mega/state', wrap((req) => megaTable.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
   // Public: the shared crash round. Long-poll: pass ?v=<version> from the last answer and it replies the
   // moment anything changes (a bet, a cash-out, launch, crash, new round), or after 15 s.
   app.get('/api/games/crash/state', (req, res, next) => {
@@ -229,6 +234,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   // Games
   app.use('/api/games', limit('games', 600, MIN, byUser)); // ~10 bets a second
   app.post('/api/games/roulette/bet', wrap((req) => rouletteTable.placeBet(req.user.id, req.body || {})));
+  app.post('/api/games/mega/bet', wrap((req) => megaTable.placeBet(req.user.id, req.body || {})));
   app.post('/api/games/crash/bet', wrap((req) => { crashTable.tick(); return crashTable.placeBet(req.user.id, req.body || {}); }));
   app.post('/api/games/crash/cashout', wrap((req) => { crashTable.tick(); return crashTable.cashout(req.user.id); }));
   app.post('/api/games/dice', wrap((req) => dice.play(db, req.user.id, req.body || {})));
