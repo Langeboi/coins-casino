@@ -14,7 +14,7 @@ const { totp } = require('../src/providers/totp');
 let server, base, db;
 test.before(async () => {
   // Short crash rounds so the shared-round test runs in a couple of seconds.
-  Object.assign(require('../src/config').crash, { bettingSeconds: 1, crashedSeconds: 0.5 });
+  Object.assign(require('../src/config').crash, { bettingSeconds: 1 });
   db = openDb(path.join(tmp, 't.db'));
   server = createApp({ db, payments: new MockPaymentProvider() }).listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -83,8 +83,10 @@ test('full player journey', async () => {
   const co = await c('/api/games/crash/cashout', { method: 'POST' });
   if (co.status === 200) assert.strictEqual(co.data.me.payout, Math.round(100 * co.data.me.cashedOutAt));
   else assert.match(co.data.error, /crashed/);
-  while (cs.round.phase !== 'crashed') cs = await crashState(cs.version);
-  assert.ok(cs.round.crashPoint >= 1 && cs.round.serverSeed);
+  const flown = cs.round.id;
+  while (cs.lastCrash?.id !== flown) cs = await crashState(cs.version);
+  assert.strictEqual(cs.round.phase, 'betting', 'the next round opens for bets at the crash');
+  assert.ok(cs.lastCrash.crashPoint >= 1 && cs.lastCrash.serverSeed);
   const ba = await c('/api/games/baccarat', { method: 'POST', body: { side: 'banker', amount: 1 } });
   assert.ok(['player', 'banker', 'tie'].includes(ba.data.winner));
   let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1 } })).data;
