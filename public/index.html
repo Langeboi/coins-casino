@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/account.css" />
   <link rel="stylesheet" href="/vip.css" />
   <link rel="stylesheet" href="/wallet.css" />
+  <link rel="stylesheet" href="/pvp.css" />
 </head>
 <body>
   <div class="shell">
@@ -31,6 +32,11 @@
         <a href="#/baccarat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/></svg><span>Baccarat</span></a>
         <a href="#/dice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/></svg><span>Dice</span></a>
         <a href="#/plinko"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="8" cy="11" r="1.5"/><circle cx="16" cy="11" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="12" cy="17" r="1.5"/><circle cx="19" cy="17" r="1.5"/></svg><span>Plinko</span></a>
+      </nav>
+      <div class="side-label">PVP</div>
+      <nav class="side-nav" aria-label="PvP games">
+        <a href="#/coinflip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg><span>Coinflip</span></a>
+        <a href="#/jackpot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13V5M12 13l6 5"/><path d="M9 2h6"/></svg><span>Jackpot</span></a>
       </nav>
       <div class="side-label">ACCOUNT</div>
       <nav class="side-nav" aria-label="Account">
@@ -49,7 +55,7 @@
           <button class="menu-btn" id="menu-btn" aria-label="Toggle menu" title="Collapse menu" aria-expanded="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
           <a href="#/" class="top-logo" aria-label="FeatureSpins lobby"><svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="6" width="24" height="22" rx="5" fill="#f2b632"/><rect x="1.5" y="6" width="24" height="5" rx="2.5" fill="#ffd166"/><rect x="4" y="11.5" width="19" height="12" rx="2.5" fill="#161e2a"/><path d="M10.2 11.5v12M16.8 11.5v12" stroke="#f2b632" stroke-width="1"/><path d="M5.4 14.6h3.6l-2.2 6M12 14.6h3.6l-2.2 6M18.6 14.6h3.6l-2.2 6" fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M25.5 21h2.5a1 1 0 0 0 1-1V8.5" fill="none" stroke="#93a0b4" stroke-width="1.8" stroke-linecap="round"/><circle cx="29" cy="6.2" r="2.6" fill="#ef4b5a"/></svg></a>
           <label class="game-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="game-search" placeholder="Search games" list="game-list" aria-label="Search games" /></label>
-          <datalist id="game-list"><option value="Roulette"></option><option value="Crash"></option><option value="Blackjack"></option><option value="Baccarat"></option><option value="Dice"></option><option value="Plinko"></option></datalist>
+          <datalist id="game-list"><option value="Roulette"></option><option value="Crash"></option><option value="Blackjack"></option><option value="Baccarat"></option><option value="Dice"></option><option value="Plinko"></option><option value="Coinflip"></option><option value="Jackpot"></option></datalist>
         </div>
         <div class="account" id="account"></div>
         <div class="top-right" id="top-right">
@@ -66,6 +72,7 @@
   <script src="/crash.js"></script>
   <script src="/baccarat.js"></script>
   <script src="/blackjack.js"></script>
+  <script src="/pvp.js"></script>
   <script src="/account.js"></script>
   <script src="/vip.js"></script>
   <script src="/wagering.js"></script>

@@ -1,0 +1,131 @@
+/* PvP games: Coinflip and Jackpot (public/pvp.js). Uses only the theme variables from styles.css. */
+.pvp .card { margin-bottom: 0; }
+.pvp { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.pvp > * { min-width: 0; }
+.pvp h1 { display: flex; align-items: center; gap: 10px; }
+.pvp-tag { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--accent); background: #f2b6321f; padding: 3px 8px; border-radius: 999px; }
+.pvp-bot { font-size: 10px; font-weight: 800; letter-spacing: .5px; color: #fff; background: var(--primary); padding: 1px 6px; border-radius: 4px; vertical-align: middle; }
+.pvp-av { width: 38px; height: 38px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; color: #10161f; background: var(--pc, var(--accent)); box-shadow: 0 0 0 3px #0003; }
+.pvp-av.bot { background: var(--panel3); font-size: 18px; }
+.pvp-av.empty { background: var(--panel2); color: var(--muted); border: 2px dashed var(--panel3); box-shadow: none; }
+.pvp .panel-go { width: 100%; padding: 14px; font-size: 16px; }
+
+/* Coin faces */
+.cf-mini { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font: 800 10px var(--font-num); vertical-align: -4px; flex: none; }
+.cf-mini.heads { background: radial-gradient(circle at 35% 30%, #ffe08a, #f2b632 60%, #b9831a); color: #5a3d00; }
+.cf-mini.tails { background: radial-gradient(circle at 35% 30%, #eef2f8, #aab6c8 60%, #6b778a); color: #2b3444; }
+
+/* Coinflip: create panel */
+.cf-create { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: center; }
+.cf-create h1 { margin-bottom: 8px; }
+.cf-create p { margin: 0; max-width: 520px; }
+.cf-create-r { display: flex; flex-direction: column; gap: 10px; }
+.cf-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cf-sides button { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--panel2); color: var(--muted); border: 2px solid transparent; }
+.cf-sides button.on { color: var(--text); border-color: var(--accent); background: #f2b63214; }
+.cf-sides button[data-side=tails].on { border-color: #aab6c8; background: #aab6c814; }
+.cf-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cf-head .pill-tabs { margin-bottom: 0; }
+
+/* Coinflip: open games */
+.cf-list { display: flex; flex-direction: column; gap: 10px; }
+.cf-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 140px 220px; align-items: center; gap: 14px; padding: 14px 18px; position: relative; }
+.cf-row.mine { box-shadow: inset 3px 0 0 var(--accent); }
+.cf-p { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cf-p > div { display: flex; flex-direction: column; min-width: 0; }
+.cf-p b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.cf-p .muted { font-size: 12px; text-transform: capitalize; display: flex; align-items: center; gap: 5px; }
+.cf-p.waiting b { color: var(--muted); animation: cfwait 1.6s ease-in-out infinite; }
+@keyframes cfwait { 50% { opacity: .45; } }
+.cf-vs { font: 800 13px var(--font-num); color: var(--muted); background: var(--panel2); border-radius: 999px; padding: 6px 9px; }
+.cf-amt { display: flex; flex-direction: column; align-items: flex-end; }
+.cf-amt .muted { font-size: 12px; }
+.cf-amt b { font-size: 17px; display: flex; align-items: center; gap: 6px; }
+.cf-act { display: flex; gap: 8px; justify-content: flex-end; }
+.cf-act button { white-space: nowrap; }
+.cf-hash { position: absolute; right: 18px; bottom: 3px; font-size: 10px; font-family: var(--font-num); opacity: .6; }
+.cf-empty { text-align: center; padding: 28px; }
+.cf-recent h2 { margin-bottom: 10px; }
+.cf-recent-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.cf-rec { display: inline-flex; align-items: center; gap: 8px; background: var(--panel2); padding: 7px 12px; font-weight: 600; font-size: 13px; }
+.cf-rec .win, .pvp .win { color: var(--green); }
+.pvp .lose { color: var(--red); }
+
+/* Coinflip: the flip */
+.pvp-modal { position: fixed; inset: 0; z-index: 80; background: #05080dcc; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.pvp-sheet { position: relative; background: var(--panel); border-radius: 16px; padding: 28px 28px 20px; width: min(560px, 100%); box-shadow: 0 20px 60px #000a; }
+.pvp-x { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; padding: 0; font-size: 22px; line-height: 1; background: var(--panel2); color: var(--muted); }
+.cfm-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.cfm-p { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; transition: opacity .4s, transform .4s; min-width: 0; }
+.cfm-p b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfm-p .pvp-av { width: 56px; height: 56px; font-size: 18px; }
+.cfm-p.won { transform: scale(1.06); }
+.cfm-p.won .pvp-av { box-shadow: 0 0 0 3px var(--green), 0 0 24px #35c27d88; }
+.cfm-p.lost { opacity: .4; }
+.cfm-mid { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.cfm-pot { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.cfm-res { text-align: center; font-size: 17px; font-weight: 700; margin: 18px 0 10px; min-height: 26px; }
+.cfm-fair { font-size: 12px; }
+.cfm-fair summary { cursor: pointer; color: var(--muted); }
+.cfm-fair code, .jp-fair code { word-break: break-all; font-size: 11px; }
+.cf-coin { width: 120px; height: 120px; position: relative; transform-style: preserve-3d; }
+.cf-face { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; display: flex; align-items: center; justify-content: center; font: 800 46px var(--font-num); }
+.cf-face span { width: 78%; height: 78%; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid #0002; }
+.cf-face.heads { background: radial-gradient(circle at 35% 30%, #ffe9a8, #f2b632 55%, #a8740f); color: #6b4800; box-shadow: inset 0 -6px 12px #0003, 0 8px 30px #f2b63255; }
+.cf-face.tails { background: radial-gradient(circle at 35% 30%, #f4f7fb, #aab6c8 55%, #5f6b7e); color: #2b3444; transform: rotateY(180deg); box-shadow: inset 0 -6px 12px #0003, 0 8px 30px #aab6c855; }
+
+/* Jackpot */
+.jp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.jp-side { display: flex; flex-direction: column; gap: 18px; }
+.jp-stage { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 20px 18px; }
+.jp-wheel-wrap { position: relative; width: min(400px, 100%); aspect-ratio: 1; }
+.jp-wheel { width: 100%; height: 100%; display: block; }
+.jp-pointer { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); z-index: 2; width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 22px solid var(--accent); filter: drop-shadow(0 2px 6px #000a); }
+.jp-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; text-align: center; }
+.jp-center .muted { font-size: 13px; max-width: 46%; }
+.jp-center b { font-size: 30px; display: flex; align-items: center; gap: 8px; }
+.jp-time { font-size: 22px; font-weight: 700; color: var(--accent); min-height: 30px; }
+.jp-result { min-height: 48px; }
+.jp-winner { display: flex; align-items: center; gap: 12px; background: var(--panel2); padding: 10px 16px; border-radius: 12px; animation: jpin .4s ease-out; }
+.jp-winner.me { box-shadow: 0 0 0 2px var(--green); }
+@keyframes jpin { from { transform: scale(.9); opacity: 0; } }
+.jp-fair { font-size: 11.5px; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+.jp-panel { display: flex; flex-direction: column; gap: 12px; }
+.jp-panel h1 { margin: 0; }
+.jp-me { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.jp-me:empty { display: none; }
+.jp-me b { color: var(--text); }
+.jp-rules { font-size: 12.5px; margin: 0; }
+.jp-players .cp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.jp-players ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.jp-players li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 58px; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; font-size: 14px; }
+.jp-players li:nth-child(odd) { background: var(--panel2); }
+.jp-players li.mine .n { font-weight: 800; }
+.jp-players li .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.jp-players li .a, .jp-players li .c { text-align: right; }
+.jp-players li .c { color: var(--muted); }
+.jp-players li.empty { display: block; text-align: center; background: none; }
+.jp-sw { width: 12px; height: 12px; border-radius: 3px; }
+.jp-hist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.jp-h { background: var(--panel2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.jp-h .num { color: var(--green); font-weight: 700; font-size: 15px; }
+
+@media (max-width: 1000px) {
+  .cf-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .cf-amt { align-items: flex-start; }
+  .cf-act { grid-column: 2 / 4; }
+  .jp-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .cf-create { grid-template-columns: minmax(0, 1fr); }
+  .jp-wheel-wrap { width: min(300px, 100%); }
+  .cf-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .cf-amt { grid-column: 1 / 2; }
+  .cf-act { grid-column: 2 / 4; }
+  .cf-hash { display: none; }
+  .cf-coin { width: 90px; height: 90px; }
+  .cf-face { font-size: 34px; }
+  .cfm-p .pvp-av { width: 44px; height: 44px; }
+  .pvp-sheet { padding: 22px 14px 16px; }
+  .jp-center b { font-size: 24px; }
+}
