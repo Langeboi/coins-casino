@@ -1,4 +1,4 @@
-// Coins Casino: player levels and rakeback. The balance in the top bar opens a small menu with your level,
+// FeatureSpins: player levels and rakeback. The balance in the top bar opens a small menu with your level,
 // progress to the next one and claimable rakeback. The Bonuses page lists every tier and rate.
 // Uses app.js helpers ($, esc, api, coins, toast, state, setBalance...) at call time.
 

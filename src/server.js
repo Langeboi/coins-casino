@@ -33,6 +33,6 @@ if (!led.ok) console.error('INTEGRITY ALERT: balances that do not match the ledg
 if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', chain.brokenAt);
 
 const app = createApp({ db, payments });
-const server = app.listen(config.PORT, config.HOST, () => console.log(`Coins casino [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
+const server = app.listen(config.PORT, config.HOST, () => console.log(`FeatureSpins [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;

@@ -72,7 +72,7 @@ function viewBaccarat(v) {
               <div class="bac-cards" id="bacCardsP"></div>
             </div>
             <div class="bac-center">
-              <div class="bac-logo"><span>◎</span>COINS</div>
+              <div class="bac-logo">FEATURE<span>SPINS</span></div>
               <div class="bac-banner" id="bacBanner"></div>
             </div>
             <div class="bac-hand banker" id="bacHandB">
