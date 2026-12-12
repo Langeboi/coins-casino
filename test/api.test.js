@@ -44,11 +44,12 @@ test('full player journey', async () => {
   const s = await c('/api/signup', { method: 'POST', body: person('ann@x.dk') });
   assert.strictEqual(s.status, 200, JSON.stringify(s.data));
 
-  // Deposit 50 Coins in BTC, confirm via signed mock webhook -> +50 and +50 welcome bonus
-  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 50 } });
+  // Deposit 600 Coins (50 USD) in BTC, confirm via signed mock webhook -> +600 and +600 welcome bonus
+  assert.strictEqual((await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 100 } })).status, 400); // under the 120 Coin minimum
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 600 } });
   assert.strictEqual(d.status, 200, JSON.stringify(d.data));
   const conf = await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
-  assert.deepStrictEqual([conf.data.credited, conf.data.bonus.amount], [5000, 5000]);
+  assert.deepStrictEqual([conf.data.credited, conf.data.bonus.amount], [60000, 60000]);
   // Replaying the same webhook doesn't double credit
   const dep = db.prepare('SELECT * FROM deposits WHERE id = ?').get(d.data.id);
   const ipn = new MockPaymentProvider().fakeDepositIpn(dep.provider_id, dep.id, dep.coins_requested);
@@ -56,10 +57,10 @@ test('full player journey', async () => {
   assert.ok(replay.duplicate);
   const forged = await fetch(base + '/api/webhooks/payments/deposit', { method: 'POST', headers: { 'x-mock-signature': 'nope' }, body: ipn.body });
   assert.strictEqual(forged.status, 400);
-  assert.strictEqual((await c('/api/me')).data.balance, 10000);
+  assert.strictEqual((await c('/api/me')).data.balance, 120000);
 
   // Bonus max-bet rule
-  assert.strictEqual((await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 50 } })).status, 400);
+  assert.strictEqual((await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 121 } })).status, 400);
   // Games
   const r = await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 1 } });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
@@ -101,13 +102,13 @@ test('full player journey', async () => {
   assert.strictEqual(me.bonus.wagered, 300 + 10);
 
   // Baccarat with side bets
-  const bs = await c('/api/games/baccarat', { method: 'POST', body: { bets: { player: 1, playerPair: 0.5, perfectPair: 0.5 } } });
-  assert.strictEqual(bs.data.stake, 200);
+  const bs = await c('/api/games/baccarat', { method: 'POST', body: { bets: { player: 1, playerPair: 1, perfectPair: 1 } } });
+  assert.strictEqual(bs.data.stake, 300);
   assert.strictEqual(bs.data.payout, Object.values(bs.data.bets).reduce((s, b) => s + b.payout, 0));
 
   // Withdrawal blocked until KYC
   const addr = 'bc1qexampleaddress0000000000000000000';
-  assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 20, address: addr } })).status, 403);
+  assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 240, address: addr } })).status, 403);
 
   // KYC: upload, reject HTML disguised as PNG, submit
   const up = async (docType, buf, name) => { const f = new FormData(); f.append('docType', docType); f.append('file', new Blob([buf], { type: 'image/png' }), name); return c('/api/kyc/documents', { method: 'POST', form: f }); };
@@ -141,7 +142,7 @@ test('full player journey', async () => {
   const adj = await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: 25, reason: 'Test gift' } });
   assert.strictEqual(adj.data.balance, before + 2500);
   await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: -25, reason: 'Undo' } });
-  assert.strictEqual((await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: -1e6, reason: 'too much' } })).status, 400);
+  assert.strictEqual((await admin(`/api/admin/users/${found[0].id}/adjust`, { method: 'POST', body: { coins: -2e7, reason: 'too much' } })).status, 400);
   const q = (await admin('/api/admin/kyc')).data;
   assert.strictEqual(q.length, 1);
   const doc = await admin(`/api/admin/kyc/documents/${q[0].documents[0].id}`);
@@ -149,16 +150,16 @@ test('full player journey', async () => {
   assert.strictEqual((await admin(`/api/admin/kyc/${q[0].id}`, { method: 'POST', body: { decision: 'approved' } })).status, 200);
 
   // Still blocked by active bonus; forfeit, then withdraw. Payouts are manual: every request waits for an admin.
-  assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 20, address: addr } })).status, 403);
+  assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 240, address: addr } })).status, 403);
   await c('/api/bonus/forfeit', { method: 'POST' });
   const held = (await c('/api/me')).data.balance;
   // The deposit isn't wagered 3x yet, so the 15% fee has to be accepted (quote first, like the wallet page does).
-  assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 20, address: addr } })).status, 409);
+  assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 240, address: addr } })).status, 409);
   const wd = async (body) => c('/api/wallet/withdraw', { method: 'POST', body: { ...body, acceptFee: (await c(`/api/wallet/withdraw-quote?coins=${body.coins}`)).data.fee } });
-  const w = await wd({ currency: 'BTC', coins: 20, address: addr });
+  const w = await wd({ currency: 'BTC', coins: 240, address: addr });
   assert.strictEqual(w.data.status, 'pending_review', JSON.stringify(w.data));
-  assert.strictEqual(w.data.fee, 300);
-  assert.strictEqual((await c('/api/me')).data.balance, held - 2000); // Coins are held while it waits
+  assert.strictEqual(w.data.fee, 3600);
+  assert.strictEqual((await c('/api/me')).data.balance, held - 24000); // Coins are held while it waits
   assert.strictEqual((await admin(`/api/admin/withdrawals/${w.data.id}/approve`, { method: 'POST' })).status, 409); // no automatic sending
   const queueRow = (await admin('/api/admin/withdrawals')).data.withdrawals.find((x) => x.id === w.data.id);
   assert.strictEqual(queueRow.email, 'ann@x.dk');
@@ -170,7 +171,7 @@ test('full player journey', async () => {
   assert.deepStrictEqual([mine.status, mine.tx_hash], ['sent', tx]);
   assert.strictEqual((await c(`/api/wallet/withdrawals/${w.data.id}/cancel`, { method: 'POST' })).status, 409);
 
-  db.prepare('UPDATE users SET balance = balance + 100000 WHERE id = ?').run(me.id); // test-only top up
+  db.prepare('UPDATE users SET balance = balance + 1000000 WHERE id = ?').run(me.id); // test-only top up
   const trc = 'TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf';
   assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'USDT', coins: 600, address: addr } })).status, 400); // BTC address on Tron
   const big = await wd({ currency: 'USDT', coins: 600, address: trc });
@@ -183,7 +184,7 @@ test('full player journey', async () => {
   assert.strictEqual(rows.type, 'withdrawal_refund');
   assert.strictEqual((await c('/api/wallet')).data.withdrawals.find((x) => x.id === big.data.id).note, 'AML');
   // The player can cancel a request nobody has acted on yet
-  const small = await wd({ currency: 'USDT', coins: 25, address: trc });
+  const small = await wd({ currency: 'USDT', coins: 300, address: trc });
   assert.strictEqual((await c(`/api/wallet/withdrawals/${small.data.id}/cancel`, { method: 'POST' })).status, 200);
   assert.strictEqual((await c('/api/me')).data.balance, after);
   assert.ok(after > 0);
@@ -192,7 +193,7 @@ test('full player journey', async () => {
 test('dice and plinko', async () => {
   const c = client();
   await c('/api/signup', { method: 'POST', body: { ...person('dice@x.dk'), welcomeBonus: false } });
-  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 100 } });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 1200 } });
   await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
   const cfg = (await c('/api/config')).data;
   assert.strictEqual(cfg.plinko.extreme.multipliers[0], 10000);
@@ -224,11 +225,11 @@ test('dice and plinko', async () => {
   assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'easy', rows: 8, count: 101 } })).status, 400);
   assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 1, risk: 'easy', rows: 8, count: 2.5 } })).status, 400);
   const before = (await c('/api/me')).data.balance;
-  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 10, risk: 'easy', rows: 8, count: 100 } })).status, 400); // 1,000 Coins > balance
+  assert.strictEqual((await c('/api/games/plinko', { method: 'POST', body: { amount: 20, risk: 'easy', rows: 8, count: 100 } })).status, 400); // 2,000 Coins > balance
   assert.strictEqual((await c('/api/me')).data.balance, before); // nothing taken
-  const batch = (await c('/api/games/plinko', { method: 'POST', body: { amount: 0.5, risk: 'easy', rows: 8, count: 46 } })).data;
+  const batch = (await c('/api/games/plinko', { method: 'POST', body: { amount: 1.5, risk: 'easy', rows: 8, count: 46 } })).data;
   assert.strictEqual(batch.drops.length, 46);
-  assert.strictEqual(batch.totalBet, 46 * 50);
+  assert.strictEqual(batch.totalBet, 46 * 150);
   assert.strictEqual(batch.totalPayout, batch.drops.reduce((a, x) => a + x.payout, 0));
   assert.strictEqual(batch.balance, before - batch.totalBet + batch.totalPayout);
   assert.strictEqual(new Set(batch.drops.map((x) => x.nonce)).size, 46);
@@ -242,7 +243,7 @@ test('dice and plinko', async () => {
 test('blackjack splits and side bets keep the ledger straight', async () => {
   const c = client();
   await c('/api/signup', { method: 'POST', body: person('split@x.dk') });
-  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 200 } });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 2400 } });
   await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
   const rules = (await c('/api/games/blackjack/rules')).data;
   assert.strictEqual(rules.sideBets.perfectPairs.perfect, 25);
@@ -251,13 +252,13 @@ test('blackjack splits and side bets keep the ledger straight', async () => {
   assert.strictEqual((await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1, perfectPairs: 0.01 } })).status, 400);
   let splits = 0, sideBets = 0;
   for (let i = 0; i < 300 && splits < 2; i++) {
-    let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 0.1, perfectPairs: 0.1, twentyOnePlus3: 0.1 } })).data;
+    let bj = (await c('/api/games/blackjack/start', { method: 'POST', body: { amount: 1, perfectPairs: 1, twentyOnePlus3: 1 } })).data;
     assert.ok(bj.side.perfectPairs && bj.side.twentyOnePlus3, JSON.stringify(bj));
     sideBets++;
     if (bj.canSplit) {
       bj = (await c('/api/games/blackjack/action', { method: 'POST', body: { action: 'split' } })).data;
       assert.strictEqual(bj.hands.length, 2);
-      assert.strictEqual(bj.amount, 40);
+      assert.strictEqual(bj.amount, 400);
       assert.strictEqual((await c('/api/games/blackjack/action', { method: 'POST', body: { action: 'split' } })).status, bj.status === 'active' ? 400 : 404);
       splits++;
     }
@@ -279,7 +280,7 @@ test('blackjack splits and side bets keep the ledger straight', async () => {
 test('blackjack offers insurance on a dealer ace and pays it 2:1', async () => {
   const c = client();
   await c('/api/signup', { method: 'POST', body: person('insure@x.dk') });
-  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 300 } });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 3600 } });
   await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
   const act = async (action) => c('/api/games/blackjack/action', { method: 'POST', body: { action } });
   let offers = 0;
@@ -319,7 +320,7 @@ test('blackjack offers insurance on a dealer ace and pays it 2:1', async () => {
 test('lobby live bets feed is public and shows names as First L.', async () => {
   const c = client();
   await c('/api/signup', { method: 'POST', body: { ...person('feed@x.dk'), welcomeBonus: false } });
-  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 50 } });
+  const d = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 600 } });
   await c('/api/dev/confirm-deposit', { method: 'POST', body: { id: d.data.id } });
   await c('/api/games/dice', { method: 'POST', body: { amount: '1.00', direction: 'over', target: 50.49 } });
   const anon = client();

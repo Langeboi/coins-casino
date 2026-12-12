@@ -159,6 +159,7 @@ function publicUser(u) {
     address: { line1: u.address_line1, city: u.city, postalCode: u.postal_code, country: u.country },
     phone: u.phone || null, memberSince: u.created_at,
     balance: u.balance, kycStatus: u.kyc_status, isAdmin: !!u.is_admin, twoFactor: !!u.totp_enabled,
+    displayCurrency: u.display_currency || 'USD',
   };
 }
 

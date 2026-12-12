@@ -274,7 +274,7 @@ async function viewBonuses(v) {
     if (of.deposit === b.next.deposit) return b.welcome === 'opted_out' ? ['Turned off', 'warn'] : ['Your next deposit', 'ok'];
     return ['Coming up', ''];
   };
-  const exampleDeposit = 50_00;
+  const exampleDeposit = 600_00;
   const exBonus = Math.min(Math.floor((exampleDeposit * matches[0]) / 100), o.maxBonus);
 
   v.innerHTML = `
@@ -341,7 +341,7 @@ async function viewBonuses(v) {
       <h2 style="margin-top:0">Deposit wagering (${dw.multiplier}x)</h2>
       <p class="muted">Every deposit has to be wagered <b>${dw.multiplier} times</b> before it can be withdrawn for free. This applies to all deposits, with or without a bonus, and every game counts its full stake.
         If you withdraw before that, <b>${dw.earlyWithdrawalFeePercent}% of the part that hasn't been wagered through yet</b> is kept as a fee. You always see the exact fee before you confirm a withdrawal.</p>
-      <p class="muted">Example: you deposit ◎ 100.00 and need to wager ◎ 300.00. After ◎ 150.00 in bets, ◎ 50.00 is still un-wagered. Withdrawing ◎ 80.00 then costs ${dw.earlyWithdrawalFeePercent}% of ◎ 50.00 = ◎ ${coins((50_00 * dw.earlyWithdrawalFeePercent) / 100)} and you receive ◎ ${coins(80_00 - (50_00 * dw.earlyWithdrawalFeePercent) / 100)}. Winnings beyond your deposit are never charged.</p>
+      <p class="muted">Example: you deposit ◎ 1,200.00 and need to wager ◎ 3,600.00. After ◎ 1,800.00 in bets, ◎ 600.00 is still un-wagered. Withdrawing ◎ 960.00 then costs ${dw.earlyWithdrawalFeePercent}% of ◎ 600.00 = ◎ ${coins((600_00 * dw.earlyWithdrawalFeePercent) / 100)} and you receive ◎ ${coins(960_00 - (600_00 * dw.earlyWithdrawalFeePercent) / 100)}. Winnings beyond your deposit are never charged.</p>
     </div>
 
     <div id="vip-card"></div>

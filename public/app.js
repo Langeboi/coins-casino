@@ -59,13 +59,13 @@ function adminBadge() {
 
 function amountInput(id, value = '1.00') {
   return `<label>Bet amount (Coins)
-    <div class="amount-tools"><input id="${id}" type="number" step="0.01" min="0.1" value="${value}" style="width:130px">
+    <div class="amount-tools"><input id="${id}" type="number" step="0.01" min="${(state.cfg?.minBet || 100) / 100}" value="${value}" style="width:130px">
     <button data-mul="0.5">½</button><button data-mul="2">2×</button><button data-max>Max</button></div></label>`;
 }
 // Bet amount for the left bet panel: the input with ½ / 2× / Max attached. wireAmount() wires it the same way.
 function panelAmount(id, value = '1.00', label = 'Bet amount') {
   return `<div class="pa"><div class="pa-head"><span>${label}</span><span class="pa-unit">Coins</span></div>
-    <div class="pa-field amount-tools"><span class="coin-dot"></span><input id="${id}" type="number" step="0.01" min="0.1" value="${value}" aria-label="${label}">
+    <div class="pa-field amount-tools"><span class="coin-dot"></span><input id="${id}" type="number" step="0.01" min="${(state.cfg?.minBet || 100) / 100}" value="${value}" aria-label="${label}">
     <button data-mul="0.5">½</button><button data-mul="2">2×</button><button data-max>Max</button></div></div>`;
 }
 function wireAmount(id) {

@@ -24,6 +24,7 @@ const { createKyc } = require('./kyc');
 const { createStats, toCsv } = require('./stats');
 const { createChat } = require('./chat');
 const { createTips } = require('./tips');
+const fxLib = require('./fx');
 const roulette = require('./games/roulette');
 const crash = require('./games/crash');
 const baccarat = require('./games/baccarat');
@@ -31,7 +32,7 @@ const blackjack = require('./games/blackjack');
 const dice = require('./games/dice');
 const plinko = require('./games/plinko');
 
-function createApp({ db, payments }) {
+function createApp({ db, payments, fx = fxLib.createFx() }) {
   const app = express();
   const wallet = createWallet(db, payments);
   app.locals.wallet = wallet;
@@ -88,7 +89,7 @@ function createApp({ db, payments }) {
 
   app.get('/api/config', (req, res) => res.json({
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
-    minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
+    coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
     chat: { maxLength: config.chat.maxLength }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
   }));
@@ -164,6 +165,14 @@ function createApp({ db, payments }) {
 
   // Profile: avatar, stats, account settings
   const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.avatar.maxBytes, files: 1 } });
+  // Fiat currencies for the deposit page (display only: balances stay in Coins).
+  app.get('/api/fx', wrap(() => fx.table()));
+  app.post('/api/profile/currency', wrap((req) => {
+    const code = String(req.body?.currency || '').toUpperCase();
+    if (!fxLib.isSupported(code)) throw new AppError('Unsupported currency', 400);
+    db.prepare('UPDATE users SET display_currency = ? WHERE id = ?').run(code, req.user.id);
+    return { displayCurrency: code };
+  }));
   app.get('/api/profile/stats', wrap((req) => profile.stats(db, req.user.id)));
   app.post('/api/profile/avatar/preset', wrap((req) => profile.setAvatarPreset(db, req.user.id, req.body?.preset)));
   app.post('/api/profile/avatar', avatarUpload.single('file'), wrap((req) => profile.uploadAvatar(db, req.user.id, req.file)));
@@ -269,8 +278,9 @@ function createApp({ db, payments }) {
     app.post('/api/dev/simulate-address-deposit', wrap(async (req) => {
       const a = db.prepare('SELECT * FROM deposit_addresses WHERE user_id = ? AND currency = ?').get(req.user.id, String(req.body?.currency));
       if (!a) throw new AppError('Open the deposit address for that coin first', 404);
-      const usd = Number(req.body?.coins);
-      if (!(usd > 0 && usd <= 100_000)) throw new AppError('Enter an amount');
+      const coins = Number(req.body?.coins);
+      if (!(coins > 0 && coins <= 100_000 * config.COINS_PER_USD)) throw new AppError('Enter an amount');
+      const usd = coins / config.COINS_PER_USD;
       const cryptoPaid = await payments.estimateCrypto(a.currency, usd);
       const need = byCode(a.currency).confirmations;
       const paymentId = `mock-pay-${crypto.randomBytes(6).toString('hex')}`;
@@ -342,7 +352,7 @@ function createApp({ db, payments }) {
     const cents = Math.round(Number(req.body?.coins) * 100);
     const reason = String(req.body?.reason || '').trim().slice(0, 200);
     if (!Number.isInteger(cents) || cents === 0) throw new AppError('Enter a non-zero amount of Coins');
-    if (Math.abs(cents) > 1_000_000_00) throw new AppError('Amount is too large');
+    if (Math.abs(cents) > 12_000_000_00) throw new AppError('Amount is too large');
     if (!reason) throw new AppError('Add a reason');
     const userId = Number(req.params.id);
     const out = tx(db, () => ({ balance: ledger.post(db, userId, 'admin_adjustment', cents, `admin:${req.user.id}: ${reason}`) }));

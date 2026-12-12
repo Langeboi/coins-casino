@@ -38,26 +38,26 @@ function bet(uid, amount, game = 'roulette') {
 
 test('welcome bonus is 100% with 45x wagering, and stays active until wagered', () => {
   const u = user();
-  const b = deposit(u, 50_00);
-  assert.deepStrictEqual([b.amount, b.wagerRequired], [50_00, 50_00 * 45]);
-  bet(u, 10_00);
+  const b = deposit(u, 600_00);
+  assert.deepStrictEqual([b.amount, b.wagerRequired], [600_00, 600_00 * 45]);
+  bet(u, 120_00);
   const a = bonus.activeSummary(db, u);
-  assert.deepStrictEqual([a.wagered, a.wagerRequired], [10_00, 2250_00]);
+  assert.deepStrictEqual([a.wagered, a.wagerRequired], [120_00, 27_000_00]);
   // Wagering rolls over into the second bonus once the first is done
-  const b2 = deposit(u, 100_00);
-  assert.strictEqual(b2.amount, 50_00); // 50%
-  tx(db, () => bonus.onWager(db, u, 2250_00, 'roulette')); // test-only: wager without moving money
+  const b2 = deposit(u, 1_200_00);
+  assert.strictEqual(b2.amount, 600_00); // 50%
+  tx(db, () => bonus.onWager(db, u, 27_000_00, 'roulette')); // test-only: wager without moving money
   const s = bonus.status(db, u);
   assert.deepStrictEqual(s.history.map((h) => h.status), ['active', 'completed']);
-  assert.strictEqual(s.active.wagered, 10_00);
+  assert.strictEqual(s.active.wagered, 120_00);
 });
 
 test('opting out skips deposit bonuses; a too-small deposit uses up its slot', () => {
   const u = user(0);
-  assert.strictEqual(deposit(u, 50_00), null);
+  assert.strictEqual(deposit(u, 600_00), null);
   const v = user();
-  assert.strictEqual(deposit(v, 5_00), null); // under the 10 Coins minimum
-  assert.strictEqual(deposit(v, 50_00).matchPercent, 50); // next deposit gets the 2nd offer
+  assert.strictEqual(deposit(v, 100_00), null); // under the 120 Coins minimum
+  assert.strictEqual(deposit(v, 600_00).matchPercent, 50); // next deposit gets the 2nd offer
 });
 
 test('deposits must be wagered 3x; withdrawing earlier costs 15% of the un-wagered part', () => {
