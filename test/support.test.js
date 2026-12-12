@@ -166,3 +166,61 @@ test('browser verifier (public/fairness.js) matches the server', () => {
   }
   assert.strictEqual(sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
 });
+
+test('browser verifier covers every game the same way the server does', () => {
+  const mega = require('../src/games/mega');
+  const limbo = require('../src/games/limbo');
+  const mines = require('../src/games/mines');
+  const towers = require('../src/games/towers');
+  const coinflip = require('../src/games/coinflip');
+  const jackpot = require('../src/games/jackpot');
+  const { drawDistinct } = require('../src/games/steps');
+  const ctx = { TextEncoder, console, state: { cfg: { crash: config.crash, roulette: config.roulette, limbo: config.limbo, mines: config.mines, towers: config.towers, megaWheel: mega.WHEEL } } };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'fairness.js'), 'utf8') + '\n;this.api = { FAIR_GAMES, fairFloats, fvDrawDistinct };', ctx);
+  const { FAIR_GAMES, fairFloats, fvDrawDistinct } = ctx.api;
+  const strip = (h) => String(h).replace(/<[^>]+>/g, ' ');
+  // Every game that writes bets has a verifier entry.
+  const games = fs.readdirSync(path.join(__dirname, '..', 'src', 'games')).map((f) => f.replace('.js', '')).filter((g) => !['common', 'steps', 'pvp'].includes(g));
+  for (const g of games) assert.ok(FAIR_GAMES[g], `no verifier for ${g}`);
+  for (let i = 0; i < 20; i++) {
+    const ss = fair.sha256(`s${i}`);
+    const f = (cs, nonce, n) => fair.take(ss, cs, nonce, n);
+    // Limbo
+    assert.match(strip(FAIR_GAMES.limbo.render(f('c', i, 1), { target: '2' }).big), new RegExp(`^${limbo.resultFromFloat(f('c', i, 1)[0]).toFixed(2)}x$`));
+    // Mines: same tiles as the server layout
+    const m = 1 + (i % 24);
+    const layout = drawDistinct(f('c', i, m), config.mines.tiles, m).sort((a, b) => a - b);
+    assert.deepStrictEqual(Array.from(fvDrawDistinct(f('c', i, m), config.mines.tiles, m)).sort((a, b) => a - b), layout);
+    assert.ok(FAIR_GAMES.mines.render(f('c', i, m), { mines: m }).sub.includes(`Tiles ${layout.join(', ')}`));
+    assert.strictEqual(FAIR_GAMES.mines.floats({ mines: String(m) }), mines.floatCount ? mines.floatCount({ mines: m }) : m);
+    // Towers: float count per difficulty matches
+    for (const d of Object.keys(config.towers.difficulties)) {
+      const { tiles, bombs } = config.towers.difficulties[d];
+      assert.strictEqual(FAIR_GAMES.towers.floats({ difficulty: d }), config.towers.rows * bombs);
+      const fl = f('c', i, config.towers.rows * bombs);
+      const html = FAIR_GAMES.towers.render(fl, { difficulty: d }).html;
+      const server = Array.from({ length: config.towers.rows }, (_, r) => drawDistinct(fl.slice(r * bombs, (r + 1) * bombs), tiles, bombs));
+      assert.strictEqual((html.match(/class="bomb/g) || []).length, server.flat().length);
+    }
+    // Mega
+    assert.ok(FAIR_GAMES.mega.render(f('mega', i, 1)).sub.startsWith(`Segment ${mega.rollRound(ss, i)} `));
+    // Coinflip
+    assert.ok(strip(FAIR_GAMES.coinflip.render(f('a:house', i, 1)).big).toLowerCase().includes(coinflip.flip(ss, 'a', 'house', i)));
+    assert.strictEqual(FAIR_GAMES.coinflip.clientSeed({ creatorSeed: 'a', joinerSeed: 'house' }), 'a:house');
+    // Jackpot: winning ticket
+    const entries = [{ id: 1, user_id: 1, amount: 500, client_seed: 'x' }, { id: 2, user_id: 2, amount: 1500, client_seed: 'y' }];
+    const d = jackpot.draw(ss, i, entries);
+    assert.strictEqual(FAIR_GAMES.jackpot.render(fairFloats(ss, d.hash, i, 1).floats, { pot: '20' }).big, `Ticket ${d.ticket.toLocaleString()}`);
+  }
+});
+
+test('bet history points coinflip and jackpot bets at the right seeds', () => {
+  const { fairInfo } = require('../src/history');
+  const cf = fairInfo({ game: 'coinflip', result: { game: 7, serverSeed: 'ss', creatorSeed: 'a', joinerSeed: 'house' } });
+  assert.deepStrictEqual([cf.kind, cf.clientSeed, cf.nonce], ['round', 'a:house', 7]);
+  const jp = fairInfo({ game: 'jackpot', result: { round: 3, serverSeed: 'ss', entriesHash: 'eh' } });
+  assert.deepStrictEqual([jp.clientSeed, jp.nonce], ['eh', 3]);
+  const mg = fairInfo({ game: 'mega', result: { round: 9, serverSeed: 'ss' } });
+  assert.deepStrictEqual([mg.clientSeed, mg.nonce], ['mega', 9]);
+});

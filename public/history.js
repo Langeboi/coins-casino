@@ -93,6 +93,12 @@ function betSummary(b) {
     case 'crash': return !has('round', 'crashPoint') ? '' : `Round ${r.round} · ${r.cashedOutAt ? `cashed at ${Number(r.cashedOutAt).toFixed(2)}x` : 'no cash-out'} · crashed ${Number(r.crashPoint).toFixed(2)}x`;
     case 'baccarat': return r.winner ? `${r.winner === 'tie' ? 'Tie' : `${r.winner[0].toUpperCase()}${r.winner.slice(1)} won`} ${r.playerTotal}–${r.bankerTotal}` : '';
     case 'blackjack': return r.hands ? `${r.hands.length > 1 ? `${r.hands.length} hands` : 'One hand'}${r.dealer ? ` · dealer ${r.dealer.length} cards` : ''}` : '';
+    case 'limbo': return !has('result') ? '' : `Result ${Number(r.result).toFixed(2)}x · target ${Number(r.target).toFixed(2)}x`;
+    case 'mines': return !has('mines') ? '' : `${r.mines} ${r.mines === 1 ? 'mine' : 'mines'} · ${(r.picks || []).length} opened${r.outcome === 'bust' ? ' · hit a mine' : ''}`;
+    case 'towers': return !has('difficulty') ? '' : `${r.difficulty[0].toUpperCase()}${r.difficulty.slice(1)} · ${(r.picks || []).length} rows${r.outcome === 'bust' ? ' · hit a skull' : ''}`;
+    case 'mega': return !has('round', 'result') ? '' : `Round ${r.round} · bet ${r.bet}x, landed ${r.result === '0' ? 'dead' : `${r.result}x`}`;
+    case 'coinflip': return !has('outcome') ? '' : `Game ${r.game} · picked ${r.side}, landed ${r.outcome}${r.vsBot ? ' · vs bot' : ''}`;
+    case 'jackpot': return !has('round') ? '' : `Round ${r.round} · ${(r.chance * 100).toFixed(1)}% chance of ◎ ${coins(r.pot)}${r.winner ? ' · won' : ''}`;
     default: return '';
   }
 }
