@@ -307,7 +307,7 @@ function withdrawalRows(rows, cancel) {
 
 async function walletHistory(el) {
   const w = await api('/api/wallet');
-  const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', withdrawal_fee: 'Early withdrawal fee', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win', tip_sent: 'Tip sent', tip_received: 'Tip received', rate_change: 'Coin rate change' };
+  const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', withdrawal_fee: 'Early withdrawal fee', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win', tip_sent: 'Tip sent', tip_received: 'Tip received', reward: 'Reward', rain_sent: 'Rain sent', rain_received: 'Rain caught', rain_refund: 'Rain returned', rate_change: 'Coin rate change' };
   el.innerHTML = `<div class="card"><h2>Deposits</h2>${depositRows(w.deposits)}</div>
     <div class="card"><h2>Withdrawals</h2>${withdrawalRows(w.withdrawals, true)}</div>
     <div class="card"><h2>Transactions</h2>${w.transactions.length ? `<div class="tscroll"><table class="list wallet-table"><tr><th>Date (UTC)</th><th>Type</th><th>Coins</th><th>Balance</th><th>Blockchain</th></tr>
