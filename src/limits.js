@@ -18,7 +18,7 @@ function rows(db, userId, now = Date.now()) {
 function depositedSince(db, userId, sinceMs) {
   const since = new Date(sinceMs).toISOString().slice(0, 19).replace('T', ' ');
   return db.prepare(`SELECT COALESCE(SUM(CASE WHEN status = 'credited' THEN coins_credited ELSE coins_requested END), 0) AS n
-    FROM deposits WHERE user_id = ? AND created_at >= ? AND status NOT IN ('failed', 'expired')`).get(userId, since).n;
+    FROM deposits WHERE user_id = ? AND created_at >= ? AND status NOT IN ('failed', 'expired', 'held', 'returned')`).get(userId, since).n;
 }
 
 function depositLimits(db, userId, now = Date.now()) {
