@@ -13,6 +13,7 @@ const turnover = require('./turnover');
 const profile = require('./profile');
 const limits = require('./limits');
 const vip = require('./vip');
+const referrals = require('./referrals');
 const { tx } = require('./db');
 const { AppError } = require('./errors');
 const multer = require('multer');
@@ -91,7 +92,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
     coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
-    chat: { maxLength: config.chat.maxLength }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
+    chat: { maxLength: config.chat.maxLength }, referrals: { commission: config.referrals.commission, lateLinkDays: config.referrals.lateLinkDays }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
   }));
 
   app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
@@ -100,7 +101,12 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
     const id = auth.signup(db, req.body || {});
     res.cookie('sid', auth.createSession(db, id, meta(req)), cookieOpts);
     audit.log(db, { actorId: id, action: 'signup', ip: ipOf(req) });
-    return auth.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+    // A referral code that can't be used never blocks the signup: the account is made and the reason is returned.
+    let referral = null;
+    if (req.body?.referralCode) {
+      try { referral = { linked: true, ...referrals.link(db, id, req.body.referralCode, { ip: ipOf(req) }) }; } catch (e) { referral = { linked: false, error: e.message }; }
+    }
+    return { ...auth.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)), referral };
   }));
   app.post('/api/login', limit('login-ip', 30, 15 * MIN),
     limit('login-email', 10, 15 * MIN, (req) => String(req.body?.email || '').toLowerCase().slice(0, 200)),
@@ -302,6 +308,17 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   // Levels and rakeback (the balance menu in the top bar)
   app.get('/api/vip', wrap((req) => vip.status(db, req.user.id)));
   app.post('/api/vip/rakeback/claim', limit('rakeback', 30, MIN, byUser), wrap((req) => tx(db, () => vip.claim(db, req.user.id))));
+  app.post('/api/vip/rewards/claim', limit('vip-rewards', 30, MIN, byUser), wrap((req) => tx(db, () => vip.claimRewards(db, req.user.id))));
+
+  // Referrals / affiliates
+  app.get('/api/affiliate', wrap((req) => referrals.status(db, req.user.id)));
+  app.post('/api/affiliate/claim', limit('affiliate-claim', 30, MIN, byUser), wrap((req) => tx(db, () => referrals.claim(db, req.user.id))));
+  app.post('/api/affiliate/code', limit('affiliate-code', 10, HOUR, byUser), wrap((req) => {
+    const r = referrals.setCode(db, req.user.id, req.body?.code);
+    logAudit(req, 'referral_code_changed', null, r);
+    return r;
+  }));
+  app.post('/api/affiliate/referrer', limit('affiliate-link', 10, HOUR, byUser), wrap((req) => referrals.link(db, req.user.id, req.body?.code, { ip: ipOf(req), late: true })));
 
   // Bonus
   app.get('/api/bonus', wrap((req) => bonus.status(db, req.user.id)));

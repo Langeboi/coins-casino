@@ -187,6 +187,37 @@ CREATE TABLE IF NOT EXISTS vip_weekly (
   wagered INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, week)
 );
+-- VIP rewards (src/vip.js): one row per level-up / tier-up payout, so players can see what they got and when.
+-- amount_milli is thousandths of a cent, like user_vip.reward_milli where it waits to be claimed.
+CREATE TABLE IF NOT EXISTS vip_rewards (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL, -- level | tier
+  level INTEGER NOT NULL,
+  tier TEXT,
+  amount_milli INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS vip_rewards_user ON vip_rewards(user_id, id);
+-- Referrals (src/referrals.js). Each player has one code; a referred player belongs to one referrer for life.
+CREATE TABLE IF NOT EXISTS referral_codes (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS referrals (
+  referred_id INTEGER PRIMARY KEY REFERENCES users(id),
+  referrer_id INTEGER NOT NULL REFERENCES users(id),
+  wagered INTEGER NOT NULL DEFAULT 0, -- cents the referred player has bet since joining
+  commission_milli INTEGER NOT NULL DEFAULT 0, -- commission earned from them, thousandths of a cent
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS referrals_referrer ON referrals(referrer_id);
+CREATE TABLE IF NOT EXISTS affiliate_earnings (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  available_milli INTEGER NOT NULL DEFAULT 0,
+  claimed INTEGER NOT NULL DEFAULT 0 -- cents
+);
 -- Deposit wagering (src/turnover.js): how much still has to be bet before deposits are free to withdraw.
 -- required is the target set at the last deposit, so the front end can draw a progress bar.
 CREATE TABLE IF NOT EXISTS deposit_wagering (
@@ -240,6 +271,9 @@ const COLUMNS = {
   // Self-hosted: chain (btc | ltc | doge | eth) and HD derivation index. ETH, USDT and USDC rows of one player share
   // the same index and address. opened_at / checked_at drive how often the watcher looks at an address.
   deposit_addresses: { chain: 'TEXT', derivation_index: 'INTEGER', opened_at: 'TEXT', checked_at: 'TEXT' },
+  // VIP rewards, thousandths of a cent: levelup/tierup build up with every bet and move to reward_milli (claimable)
+  // at the next level / tier. rewards_claimed is cents.
+  user_vip: { levelup_milli: 'INTEGER NOT NULL DEFAULT 0', tierup_milli: 'INTEGER NOT NULL DEFAULT 0', reward_milli: 'INTEGER NOT NULL DEFAULT 0', rewards_claimed: 'INTEGER NOT NULL DEFAULT 0' },
 };
 
 function migrate(db) {
@@ -279,7 +313,9 @@ function rescaleForCoinRate(db, rate) {
       ins.run(u.id, after - u.balance, after, ref);
     }
     scale('bonuses', ['amount', 'wager_required', 'wagered'], "status = 'active'");
-    scale('user_vip', ['wagered', 'rakeback_milli', 'rakeback_claimed']);
+    scale('user_vip', ['wagered', 'rakeback_milli', 'rakeback_claimed', 'levelup_milli', 'tierup_milli', 'reward_milli', 'rewards_claimed']);
+    scale('referrals', ['wagered', 'commission_milli']);
+    scale('affiliate_earnings', ['available_milli', 'claimed']);
     scale('vip_weekly', ['wagered']);
     scale('deposit_wagering', ['remaining', 'required']);
     scale('deposit_limits', ['amount', 'pending_amount']);

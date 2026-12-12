@@ -46,7 +46,7 @@ async function viewProfile(v, tab) {
 const reloadProfile = (tab) => async () => { await refreshMe(); await viewProfile($('#view'), tab); };
 
 async function profileOverview(el) {
-  const [s, bets] = await Promise.all([api('/api/profile/stats'), api('/api/bets')]);
+  const [s, bets, vs, af] = await Promise.all([api('/api/profile/stats'), api('/api/bets'), api('/api/vip').catch(() => null), api('/api/affiliate').catch(() => null)]);
   const tile = (label, value, sub = '') => `<div class="stat"><div class="muted">${label}</div><div class="stat-v">${value}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div>`;
   el.innerHTML = `
     <div class="stats-grid">
@@ -59,6 +59,9 @@ async function profileOverview(el) {
       ${tile('Deposited', `◎ ${coins(s.deposits.total)}`, `${s.deposits.n} ${s.deposits.n === 1 ? 'deposit' : 'deposits'}`)}
       ${tile('Withdrawn', `◎ ${coins(s.withdrawals.total)}`, `${s.withdrawals.n} ${s.withdrawals.n === 1 ? 'withdrawal' : 'withdrawals'}`)}
       ${tile('Bonuses received', `◎ ${coins(s.bonusesReceived)}`, '<a href="#/bonuses" style="color:var(--accent)">See bonuses</a>')}
+      ${vs ? tile('VIP tier', `<span style="color:${esc(vs.tier.color)}">${esc(vs.tier.name)}</span>`, `${vs.perks.rakebackBoost ? `+${vs.perks.rakebackBoost}% rakeback · ` : ''}${vs.perks.levelUp}% level-up rewards${vs.nextTier ? ` · ${esc(vs.nextTier.name)} at level ${vs.nextTier.level.toLocaleString()}` : ''}`) : ''}
+      ${vs ? tile('Rakeback &amp; VIP rewards', `◎ ${coins(vs.rakeback.claimed + vs.rewards.claimed)}`, `claimed · ◎ ${coins(vs.rakeback.available + vs.rewards.available)} ready in the balance menu`) : ''}
+      ${af ? tile('Affiliate commission', `◎ ${coins(af.earned)}`, `${af.referrals.toLocaleString()} ${af.referrals === 1 ? 'referral' : 'referrals'} · <a href="#/affiliates" style="color:var(--accent)">Affiliates</a>`) : ''}
     </div>
     <div class="card"><h2>By game</h2>${s.games.length ? `<table class="list"><tr><th>Game</th><th>Bets</th><th>Wagered</th><th>Win rate</th><th>Biggest win</th><th>Net</th></tr>
       ${s.games.map((g) => `<tr><td>${esc(gameName(g.game))}</td><td>${g.bets}</td><td>${coins(g.wagered)}</td><td>${((g.wins / g.bets) * 100).toFixed(1)}%</td><td>${coins(g.biggestWin)}</td><td>${signed(g.net)}</td></tr>`).join('')}</table>`
