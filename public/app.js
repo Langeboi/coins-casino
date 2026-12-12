@@ -48,6 +48,46 @@ async function refreshMe() {
 }
 function setBalance(cents) { if (state.me) { noteBalance(state.me.balance, cents); const changed = state.me.balance !== cents; state.me.balance = cents; renderAccount(); if (changed) refreshWagering(); } }
 
+// Top-bar balance: when it goes up (a win, deposit, tip, rakeback, any credit) it flashes green and counts up to the
+// new value. Drops (bets, withdrawals) show at once. renderAccount() rebuilds the button often, so the animation
+// lives here and repaints whatever #bal-num is current; the flash class is re-applied with a negative delay so a
+// rebuild mid-flash carries on instead of restarting. Reduce motion: no count-up, just a short static green tint.
+const balFx = {
+  FLASH_MS: 1100,
+  shown: null, target: null, from: 0, start: 0, dur: 0, raf: 0, flashAt: 0,
+  reset() { cancelAnimationFrame(this.raf); this.raf = 0; this.shown = this.target = null; this.flashAt = 0; },
+  flashing() { return this.flashAt && Date.now() - this.flashAt < this.FLASH_MS; },
+  cls() { return this.flashing() ? (prefs.reducedMotion() ? ' bal-up-still' : ' bal-up') : ''; },
+  style() { return this.flashing() && !prefs.reducedMotion() ? `animation-delay:-${Date.now() - this.flashAt}ms` : ''; },
+  frame() {
+    const t = Math.min(1, (performance.now() - this.start) / this.dur);
+    const e = 1 - Math.pow(1 - t, 3); // ease-out cubic
+    this.shown = t >= 1 ? this.target : Math.round(this.from + (this.target - this.from) * e);
+    const n = document.getElementById('bal-num');
+    if (n) n.textContent = coins(this.shown);
+    this.raf = t < 1 ? requestAnimationFrame(() => this.frame()) : 0;
+  },
+};
+// Returns the value to paint now, and starts the count-up / flash when the balance went up.
+function balanceTick(cents) {
+  const f = balFx;
+  if (f.target === null) { f.shown = f.target = cents; return cents; } // first paint after load or login
+  if (cents === f.target) return f.shown;
+  const up = cents > f.target;
+  cancelAnimationFrame(f.raf); f.raf = 0;
+  f.target = cents;
+  if (!up) { f.shown = cents; return cents; }
+  f.flashAt = Date.now();
+  setTimeout(() => { if (!f.flashing()) $('#bal-btn')?.classList.remove('bal-up', 'bal-up-still'); }, f.FLASH_MS + 20);
+  if (prefs.reducedMotion()) { f.shown = cents; return cents; }
+  f.from = f.shown; f.start = performance.now();
+  // Longer for bigger jumps (relative to where it was), between 0.5s and 1.2s.
+  const ratio = (cents - f.from) / Math.max(f.from, 100);
+  f.dur = Math.round(Math.min(1200, 500 + 350 * Math.log2(1 + ratio)));
+  f.raf = requestAnimationFrame(() => f.frame());
+  return f.shown;
+}
+
 function renderAccount() {
   startChat.refresh?.();
   const el = $('#account'), right = $('#account-right');
@@ -55,11 +95,13 @@ function renderAccount() {
   document.body.classList.toggle('is-admin', !!state.me?.isAdmin);
   if (!state.me) {
     closeBalanceMenu();
+    balFx.reset();
     el.innerHTML = '';
     right.innerHTML = `<a href="#/login" class="btn-ghost top-login">Log in</a><a href="#/signup"><button class="btn-primary">Sign up</button></a>`;
     return;
   }
-  el.innerHTML = `<div class="wallet-group"><button class="balance bal-btn" id="bal-btn" aria-haspopup="dialog" aria-expanded="${balanceMenu.el ? 'true' : 'false'}" title="Level and rakeback"><span class="coin-dot"></span>${coins(state.me.balance)}<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><a href="#/wallet"><button class="btn-primary">Wallet</button></a></div>`;
+  const shown = balanceTick(state.me.balance);
+  el.innerHTML = `<div class="wallet-group"><button class="balance bal-btn${balFx.cls()}" id="bal-btn" style="${balFx.style()}" aria-haspopup="dialog" aria-expanded="${balanceMenu.el ? 'true' : 'false'}" title="Level and rakeback"><span class="coin-dot"></span><span class="bal-num" id="bal-num">${coins(shown)}</span><svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><a href="#/wallet"><button class="btn-primary">Wallet</button></a></div>`;
   $('#bal-btn').addEventListener('click', toggleBalanceMenu);
   paintWagering();
   right.innerHTML = `<a href="#/bonuses" class="icon-btn" title="Bonuses" aria-label="Bonuses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg></a>

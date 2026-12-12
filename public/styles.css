@@ -422,3 +422,15 @@ body { background: #142531; }
 .sidebar, .chat { background: #101e28; }
 .crash-panel .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 @media (max-width: 1000px) { .bet-panel { width: 100%; } }
+
+/* Balance went up: green flash + glow (app.js balFx). bal-up-still is the reduced-motion version. */
+.wallet-group .balance.bal-up { animation: bal-up 1.1s ease-out both; }
+.wallet-group .balance.bal-up-still { color: var(--green); }
+.wallet-group .balance.bal-up .coin-dot { animation: bal-dot 1.1s ease-out both; }
+@keyframes bal-up {
+  0% { color: var(--green); background: rgba(47, 207, 116, .28); box-shadow: 0 0 0 0 rgba(47, 207, 116, .55); }
+  35% { color: var(--green); background: rgba(47, 207, 116, .18); box-shadow: 0 0 14px 2px rgba(47, 207, 116, .35); }
+  100% { box-shadow: 0 0 0 0 rgba(47, 207, 116, 0); }
+}
+@keyframes bal-dot { 0% { transform: scale(1); } 25% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.bal-num { font-variant-numeric: tabular-nums; }
