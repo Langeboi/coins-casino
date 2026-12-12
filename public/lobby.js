@@ -12,6 +12,10 @@ const LOBBY_GAMES = [
     art: '<rect x="22" y="22" width="52" height="52" rx="10" fill="#f2b632"/><g fill="#2f2814"><circle cx="36" cy="36" r="5"/><circle cx="48" cy="48" r="5"/><circle cx="60" cy="60" r="5"/></g>' },
   { id: 'plinko', name: 'Plinko', tag: 'Up to 10,000x', tone: 'orange',
     art: '<g fill="#e6ebf2" opacity=".55"><circle cx="48" cy="18" r="4"/><circle cx="36" cy="34" r="4"/><circle cx="60" cy="34" r="4"/><circle cx="24" cy="50" r="4"/><circle cx="48" cy="50" r="4"/><circle cx="72" cy="50" r="4"/></g><circle cx="54" cy="42" r="7" fill="#ff8a3d"/><rect x="14" y="70" width="14" height="12" rx="3" fill="#ef4b5a"/><rect x="32" y="70" width="14" height="12" rx="3" fill="#ff8a3d"/><rect x="50" y="70" width="14" height="12" rx="3" fill="#f2b632"/><rect x="68" y="70" width="14" height="12" rx="3" fill="#35c27d"/>' },
+  { id: 'coinflip', name: 'Coinflip', tag: 'PvP · heads or tails', tone: 'amber',
+    art: '<circle cx="40" cy="50" r="28" fill="#aab6c8"/><circle cx="40" cy="50" r="20" fill="none" stroke="#6b778a" stroke-width="3"/><circle cx="58" cy="42" r="28" fill="#f2b632"/><circle cx="58" cy="42" r="20" fill="none" stroke="#b9831a" stroke-width="3"/><text x="58" y="50" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="22" fill="#6b4800">H</text>' },
+  { id: 'jackpot', name: 'Jackpot', tag: 'PvP · winner takes the pot', tone: 'purple',
+    art: '<circle cx="48" cy="50" r="30" fill="none" stroke="#3d8bfd" stroke-width="14" stroke-dasharray="80 200"/><circle cx="48" cy="50" r="30" fill="none" stroke="#f2b632" stroke-width="14" stroke-dasharray="60 200" stroke-dashoffset="-80"/><circle cx="48" cy="50" r="30" fill="none" stroke="#35c27d" stroke-width="14" stroke-dasharray="49 200" stroke-dashoffset="-140"/><path d="M40 8h16l-8 12z" fill="#e6ebf2"/>' },
 ];
 const LOBBY_NAMES = Object.fromEntries(LOBBY_GAMES.map((g) => [g.id, g.name]));
 

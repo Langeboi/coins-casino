@@ -131,6 +131,32 @@ module.exports = {
     extreme: { rows: 16, table: [10000, 400, 40, 6, 1.6, 0.4, 0.2, 0, 0] },
   },
 
+  // Player vs player games. The house takes houseCut of every pot (stake included) and never plays a side,
+  // except the coinflip house bot, which takes the open side at the same odds (winner gets 2 x stake x 0.95).
+  // Stakes count towards wagering, levels and rakeback when the game is decided (not when the stake is
+  // put down), so cancelled coinflips and jackpot entries taken back never count.
+  pvp: {
+    houseCut: 0.05,
+    // Two accounts of one person could pass bonus money to each other through a PvP pot, so PvP is closed
+    // while a deposit bonus is active. Set true to allow it anyway.
+    allowWithBonus: false,
+  },
+  coinflip: {
+    maxOpenPerPlayer: 5, // open (unjoined) games one player can have at once
+    // The creator can call the house bot to take the other side. Seconds the game must have been open first
+    // (0 = straight away).
+    botAfterSeconds: 0,
+    flipSeconds: 8, // longest coin animation (each flip is random, about 3-8 s); the result is decided at the join, this is only for the browser
+  },
+  jackpot: {
+    roundSeconds: 30, // countdown that starts once a second player has joined the pot
+    spinSeconds: 7, // the wheel spin after the draw
+    showSeconds: 4, // winner shown before the next round opens
+    maxEntriesPerPlayer: 10, // deposits one player can make into one round
+    maxPlayers: 50,
+    announceMinCoins: 1_200_00, // wins at or over this (1,200 Coins ≈ 100 USD) are announced in chat
+  },
+
   // Live chat shown beside every game.
   chat: {
     maxLength: 200, // characters per message
@@ -179,7 +205,7 @@ module.exports = {
     weekly: [[0, 5], [6_000_00, 7.5], [30_000_00, 10], [120_000_00, 12.5], [600_000_00, 15], [3_000_000_00, 20]],
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
     // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus).
-    edge: { roulette: 0.06, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, blackjack: 0.005 },
+    edge: { roulette: 0.06, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, blackjack: 0.005, coinflip: 0.05, jackpot: 0.05 },
     minClaim: 1, // cents (0.01 Coins)
   },
 
@@ -193,7 +219,7 @@ module.exports = {
     maxBetWhileActive: 120_00, // 120 Coins (≈ 10 USD)
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
+    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1, coinflip: 1, jackpot: 1 },
   },
 
   // Every deposit has to be bet 3x before it can be withdrawn. Withdrawing earlier is allowed, but 15% of the

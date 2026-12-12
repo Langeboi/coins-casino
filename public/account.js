@@ -1,7 +1,7 @@
 // FeatureSpins: profile page (overview, account, verification, responsible gambling, fairness) and bonuses page.
 // Loaded before app.js; uses its helpers ($, esc, api, coins, toast, guard, state, refreshMe...) at call time.
 
-const GAME_NAMES = { roulette: 'Roulette', crash: 'Crash', blackjack: 'Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice', jamboree: 'Jelly Jamboree', cascade: 'Cosmic Cascade', carnival: 'Midnight Carnival' };
+const GAME_NAMES = { roulette: 'Roulette', crash: 'Crash', blackjack: 'Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice', coinflip: 'Coinflip', jackpot: 'Jackpot', jamboree: 'Jelly Jamboree', cascade: 'Cosmic Cascade', carnival: 'Midnight Carnival' };
 const gameName = (g) => GAME_NAMES[g] || (g ? g[0].toUpperCase() + g.slice(1) : '');
 const fmtDate = (s) => (s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const fmtDay = (s) => (s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
@@ -328,7 +328,7 @@ async function viewBonuses(v) {
         <li>Each bonus applies to that deposit number only. A deposit under ◎ ${coins(o.minDeposit)}, or made with bonuses turned off, doesn't get its bonus, and it can't be claimed later.</li>
         <li>Wagering requirement: ${o.wagerMultiplier}x the bonus amount must be bet before you can withdraw.</li>
         <li>If you deposit again before a bonus is wagered, both bonuses run together: their requirements add up and your bets clear the oldest one first.</li>
-        <li>Roulette, crash, dice, plinko and baccarat count 100% of each stake. Blackjack counts 10%, because its house edge is much lower.</li>
+        <li>Roulette, crash, dice, plinko and baccarat count 100% of each stake. Coinflip and Jackpot can't be played while a bonus is active. Blackjack counts 10%, because its house edge is much lower.</li>
         <li>Maximum bet while a bonus is active is ◎ ${coins(o.maxBetWhileActive)} per bet. Betting red and black in the same roulette round isn't allowed.</li>
         <li><b>Withdrawals are locked while a bonus is active.</b> When wagering is complete the bonus becomes normal Coins and everything can be withdrawn.</li>
         <li>You can forfeit an active bonus at any time. This removes the bonus amount from your balance (or your whole balance if it is lower) and unlocks withdrawals. Wagering already done is not refunded.</li>
