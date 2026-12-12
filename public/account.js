@@ -1,7 +1,7 @@
 // FeatureSpins: profile page (overview, account, verification, responsible gambling, fairness) and bonuses page.
 // Loaded before app.js; uses its helpers ($, esc, api, coins, toast, guard, state, refreshMe...) at call time.
 
-const GAME_NAMES = { roulette: 'Roulette', crash: 'Crash', blackjack: 'Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice', jamboree: 'Jelly Jamboree', cascade: 'Cosmic Cascade', carnival: 'Midnight Carnival' };
+const GAME_NAMES = { roulette: 'Roulette', mega: 'Mega Roulette', crash: 'Crash', blackjack: 'Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice', mines: 'Mines', limbo: 'Limbo', towers: 'Towers', coinflip: 'Coinflip', jackpot: 'Jackpot', jamboree: 'Jelly Jamboree', cascade: 'Cosmic Cascade', carnival: 'Midnight Carnival' };
 const gameName = (g) => GAME_NAMES[g] || (g ? g[0].toUpperCase() + g.slice(1) : '');
 const fmtDate = (s) => (s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const fmtDay = (s) => (s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
@@ -46,7 +46,7 @@ async function viewProfile(v, tab) {
 const reloadProfile = (tab) => async () => { await refreshMe(); await viewProfile($('#view'), tab); };
 
 async function profileOverview(el) {
-  const [s, bets] = await Promise.all([api('/api/profile/stats'), api('/api/bets')]);
+  const [s, bets, vs, af] = await Promise.all([api('/api/profile/stats'), api('/api/bets'), api('/api/vip').catch(() => null), api('/api/affiliate').catch(() => null)]);
   const tile = (label, value, sub = '') => `<div class="stat"><div class="muted">${label}</div><div class="stat-v">${value}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div>`;
   el.innerHTML = `
     <div class="stats-grid">
@@ -59,11 +59,14 @@ async function profileOverview(el) {
       ${tile('Deposited', `◎ ${coins(s.deposits.total)}`, `${s.deposits.n} ${s.deposits.n === 1 ? 'deposit' : 'deposits'}`)}
       ${tile('Withdrawn', `◎ ${coins(s.withdrawals.total)}`, `${s.withdrawals.n} ${s.withdrawals.n === 1 ? 'withdrawal' : 'withdrawals'}`)}
       ${tile('Bonuses received', `◎ ${coins(s.bonusesReceived)}`, '<a href="#/bonuses" style="color:var(--accent)">See bonuses</a>')}
+      ${vs ? tile('VIP tier', `<span style="color:${esc(vs.tier.color)}">${esc(vs.tier.name)}</span>`, `${vs.perks.rakebackBoost ? `+${vs.perks.rakebackBoost}% rakeback · ` : ''}${vs.perks.levelUp}% level-up rewards${vs.nextTier ? ` · ${esc(vs.nextTier.name)} at level ${vs.nextTier.level.toLocaleString()}` : ''}`) : ''}
+      ${vs ? tile('Rakeback &amp; VIP rewards', `◎ ${coins(vs.rakeback.claimed + vs.rewards.claimed)}`, `claimed · ◎ ${coins(vs.rakeback.available + vs.rewards.available)} ready in the balance menu`) : ''}
+      ${af ? tile('Affiliate commission', `◎ ${coins(af.earned)}`, `${af.referrals.toLocaleString()} ${af.referrals === 1 ? 'referral' : 'referrals'} · <a href="#/affiliates" style="color:var(--accent)">Affiliates</a>`) : ''}
     </div>
     <div class="card"><h2>By game</h2>${s.games.length ? `<table class="list"><tr><th>Game</th><th>Bets</th><th>Wagered</th><th>Win rate</th><th>Biggest win</th><th>Net</th></tr>
       ${s.games.map((g) => `<tr><td>${esc(gameName(g.game))}</td><td>${g.bets}</td><td>${coins(g.wagered)}</td><td>${((g.wins / g.bets) * 100).toFixed(1)}%</td><td>${coins(g.biggestWin)}</td><td>${signed(g.net)}</td></tr>`).join('')}</table>`
       : '<p class="muted">No bets yet. Your stats show up here once you play.</p>'}</div>
-    <div class="card"><h2>Recent bets</h2>${bets.length ? `<table class="list"><tr><th>When</th><th>Game</th><th>Bet</th><th>Payout</th><th>Profit</th></tr>
+    <div class="card"><h2 class="row" style="justify-content:space-between">Recent bets <a class="link small" href="#/bets">All bets and charts →</a></h2>${bets.length ? `<table class="list"><tr><th>When</th><th>Game</th><th>Bet</th><th>Payout</th><th>Profit</th></tr>
       ${bets.slice(0, 15).map((b) => `<tr><td style="white-space:nowrap">${esc(fmtDate(b.created_at))}</td><td>${esc(gameName(b.game))}</td><td>${coins(b.amount)}</td><td>${coins(b.payout)}</td><td>${signed(b.payout - b.amount)}</td></tr>`).join('')}</table>`
       : '<p class="muted">Nothing yet.</p>'}</div>`;
 }
@@ -241,20 +244,10 @@ async function profileLimits(el) {
   }));
 }
 
+// Seed management lives in fairness.js (shared with the Fairness page).
 async function profileFair(el) {
-  const f = await api('/api/fair');
-  el.innerHTML = `<div class="card"><h2>Provably fair</h2>
-      <p class="muted">Every result is HMAC-SHA256(serverSeed, "clientSeed:nonce:round"). You see the hash of the server seed before you bet; rotating reveals it so you can check every past bet.</p>
-      <p>Server seed hash: <span class="mono">${esc(f.serverSeedHash)}</span></p>
-      <p>Client seed: <span class="mono">${esc(f.clientSeed)}</span> · Next nonce: ${f.nonce}</p>
-      <div class="row"><label>New client seed<input id="cs" placeholder="optional"></label><button id="rot">Rotate seeds</button></div>
-      <div id="revealed"></div></div>`;
-  $('#rot').addEventListener('click', guard(async () => {
-    const cs = $('#cs').value.trim();
-    const r = await api('/api/fair/rotate', { method: 'POST', body: cs ? { clientSeed: cs } : {} });
-    await profileFair(el);
-    $('#revealed').innerHTML = `<p>Previous server seed: <span class="mono">${esc(r.revealed.serverSeed)}</span><br>Client seed: <span class="mono">${esc(r.revealed.clientSeed)}</span> · nonces 0-${r.revealed.lastNonce}</p>`;
-  }));
+  await renderSeedManager(el);
+  el.insertAdjacentHTML('beforeend', '<p class="muted">Check any result on the <a class="link" href="#/fairness/verify">verifier</a>.</p>');
 }
 
 // ------------------------------------------------------------------ Bonuses
@@ -274,7 +267,7 @@ async function viewBonuses(v) {
     if (of.deposit === b.next.deposit) return b.welcome === 'opted_out' ? ['Turned off', 'warn'] : ['Your next deposit', 'ok'];
     return ['Coming up', ''];
   };
-  const exampleDeposit = 50_00;
+  const exampleDeposit = 600_00;
   const exBonus = Math.min(Math.floor((exampleDeposit * matches[0]) / 100), o.maxBonus);
 
   v.innerHTML = `
@@ -328,7 +321,7 @@ async function viewBonuses(v) {
         <li>Each bonus applies to that deposit number only. A deposit under ◎ ${coins(o.minDeposit)}, or made with bonuses turned off, doesn't get its bonus, and it can't be claimed later.</li>
         <li>Wagering requirement: ${o.wagerMultiplier}x the bonus amount must be bet before you can withdraw.</li>
         <li>If you deposit again before a bonus is wagered, both bonuses run together: their requirements add up and your bets clear the oldest one first.</li>
-        <li>Roulette, crash, dice, plinko and baccarat count 100% of each stake. Blackjack counts 10%, because its house edge is much lower.</li>
+        <li>Roulette, crash, dice, plinko, mines, limbo, towers and baccarat count 100% of each stake. Coinflip and Jackpot can't be played while a bonus is active. Blackjack counts 10%, because its house edge is much lower.</li>
         <li>Maximum bet while a bonus is active is ◎ ${coins(o.maxBetWhileActive)} per bet. Betting red and black in the same roulette round isn't allowed.</li>
         <li><b>Withdrawals are locked while a bonus is active.</b> When wagering is complete the bonus becomes normal Coins and everything can be withdrawn.</li>
         <li>You can forfeit an active bonus at any time. This removes the bonus amount from your balance (or your whole balance if it is lower) and unlocks withdrawals. Wagering already done is not refunded.</li>
@@ -341,7 +334,7 @@ async function viewBonuses(v) {
       <h2 style="margin-top:0">Deposit wagering (${dw.multiplier}x)</h2>
       <p class="muted">Every deposit has to be wagered <b>${dw.multiplier} times</b> before it can be withdrawn for free. This applies to all deposits, with or without a bonus, and every game counts its full stake.
         If you withdraw before that, <b>${dw.earlyWithdrawalFeePercent}% of the part that hasn't been wagered through yet</b> is kept as a fee. You always see the exact fee before you confirm a withdrawal.</p>
-      <p class="muted">Example: you deposit ◎ 100.00 and need to wager ◎ 300.00. After ◎ 150.00 in bets, ◎ 50.00 is still un-wagered. Withdrawing ◎ 80.00 then costs ${dw.earlyWithdrawalFeePercent}% of ◎ 50.00 = ◎ ${coins((50_00 * dw.earlyWithdrawalFeePercent) / 100)} and you receive ◎ ${coins(80_00 - (50_00 * dw.earlyWithdrawalFeePercent) / 100)}. Winnings beyond your deposit are never charged.</p>
+      <p class="muted">Example: you deposit ◎ 1,200.00 and need to wager ◎ 3,600.00. After ◎ 1,800.00 in bets, ◎ 600.00 is still un-wagered. Withdrawing ◎ 960.00 then costs ${dw.earlyWithdrawalFeePercent}% of ◎ 600.00 = ◎ ${coins((600_00 * dw.earlyWithdrawalFeePercent) / 100)} and you receive ◎ ${coins(960_00 - (600_00 * dw.earlyWithdrawalFeePercent) / 100)}. Winnings beyond your deposit are never charged.</p>
     </div>
 
     <div id="vip-card"></div>

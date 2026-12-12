@@ -67,3 +67,14 @@ h1 .lvl.big { height: 30px; min-width: 34px; font-size: 14px; border-radius: 8px
 .bm-wager { background: var(--panel2); border-radius: 10px; padding: 12px; margin-top: 14px; }
 .bm-wager .wbar-track { background: var(--bg); }
 .bm-wager .wbar-track { height: 7px; }
+
+/* VIP perks and rewards */
+.rb-boost { color: var(--accent); font-weight: 800; margin-left: 2px; }
+.vr { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--panel2)), var(--panel2) 60%); }
+.vr .rb-rate { color: var(--accent); }
+.vip-perk-chips { display: inline-flex; gap: 6px; margin-left: 8px; vertical-align: middle; flex-wrap: wrap; }
+.vip-chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: var(--panel3); color: var(--muted); }
+.table-scroll { overflow-x: auto; }
+.vip-tiers td, .vip-tiers th { white-space: nowrap; }
+.vip-tiers td .lvl { margin-right: 6px; }
+.vr-h { margin: 16px 0 6px; font-size: 13px; }

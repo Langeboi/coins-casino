@@ -1,7 +1,9 @@
 :root {
-  /* Slate Pro theme. --primary is for actions, --accent (amber) is the Coin colour and highlights. */
-  --bg: #10161f; --panel: #161e2a; --panel2: #1e2734; --panel3: #2a3647; --line: #253041; --text: #e6ebf2; --muted: #93a0b4;
-  --primary: #3d8bfd; --primary-hover: #5a9dff; --accent: #f2b632; --red: #ef4b5a; --black: #2b3444; --green: #35c27d; --radius: 12px;
+  /* Slate Pro theme, deep blue-slate. --cta (bright green) is for the main action buttons, --primary (blue) for info and progress,
+     --accent (amber) is the Coin colour and highlights. */
+  --bg: #0f1c26; --panel: #172936; --panel2: #1f3545; --panel3: #2c4659; --line: #233a4b; --text: #eef2f7; --muted: #a2b2c5;
+  --primary: #3b97f5; --primary-hover: #5aa9fa; --accent: #f2b632; --red: #ef4b5a; --black: #2a3d4d; --green: #2fcf74; --radius: 10px;
+  --cta: #1fd36a; --cta-hover: #3ce283; --cta-ink: #04210f; --focus: #5b7790; --stage: #0d1922;
   --side-w: 232px; --font-num: 'Space Grotesk', Inter, system-ui, sans-serif;
 }
 @font-face { font-family: Inter; src: url(/fonts/inter-latin.woff2) format('woff2'); font-weight: 400 800; font-display: swap; }
@@ -363,3 +365,60 @@ body.signed-in .side-nav a[data-auth], body.is-admin .side-nav a[data-admin] { d
 .crash-panel .seg button { border-radius: 999px; }
 .crash-panel .seg button.on { background: var(--panel3); }
 @media (max-width: 560px) { .top-logo, #account-right a[title=Bonuses] { display: none; } .topbar { gap: 6px; } .top-right { gap: 6px; } }
+
+/* Stake-inspired refresh: flat cards, one bright action colour, quieter borders, subtle hover states. */
+.sidebar { background: var(--bg); border-right: 0; box-shadow: 1px 0 0 #0006; }
+.topbar { background: var(--panel); border-bottom: 0; box-shadow: 0 2px 10px #0005; }
+.side-nav a { border-radius: 6px; transition: background .12s, color .12s; }
+.side-nav a:hover { background: var(--panel); }
+.side-nav a.active { background: var(--panel2); box-shadow: inset 3px 0 0 var(--cta); }
+.side-label { color: #6d8297; }
+.game-search { background: var(--bg); border: 2px solid var(--panel3); border-radius: 999px; }
+.game-search:focus-within, input:focus, select:focus, .pa-field:focus-within { border-color: var(--focus); }
+input, select { border-radius: 6px; border-color: var(--panel3); background: var(--bg); }
+input:hover:not(:focus), select:hover:not(:focus) { border-color: #3a5569; }
+button { border-radius: 6px; transition: background .12s, color .12s, box-shadow .12s, transform .08s; }
+button:hover { filter: brightness(1.12); }
+button:active:not(:disabled) { transform: translateY(1px); }
+.btn-primary, .crash-btn { background: var(--cta); color: var(--cta-ink); box-shadow: 0 2px 0 #0f8c43, 0 4px 14px #1fd36a22; }
+.btn-primary:hover:not(:disabled), .crash-btn:not(.cash):not(.queued):not(.stop):not(.placed):hover:not(:disabled) { background: var(--cta-hover); filter: none; }
+.btn-ghost { border: 0; background: transparent; color: var(--text); }
+.btn-ghost:hover { background: var(--panel2); filter: none; }
+.top-login { padding: 10px 16px; }
+.icon-btn, .menu-btn { background: transparent; border-radius: 6px; }
+.icon-btn:hover, .menu-btn:hover { background: var(--panel2); color: var(--text); filter: none; }
+.wallet-group .balance { background: var(--bg); border: 0; border-radius: 6px 0 0 6px; }
+.wallet-group .balance:hover { background: #0b161e; }
+.wallet-group button { border-radius: 0 6px 6px 0; }
+.card { border-radius: var(--radius); }
+.kpi, .stats-tabs a, .pill { border-color: transparent; }
+.chat { background: var(--bg); border-left: 0; box-shadow: -1px 0 0 #0006; }
+.chat-msg { background: var(--panel); }
+.chat-msg:hover { background: var(--panel2); }
+.chat-name { color: #8fc1ff; }
+.chat-tag.staff, .chat-jump { color: #fff; }
+.chat-login a { color: var(--cta); }
+/* Game pages: compact bet panel on the left, a darker stage on the right. */
+.game-layout { border-radius: var(--radius); background: var(--panel); }
+.bet-panel { width: 290px; background: var(--panel2); gap: 12px; padding: 14px; }
+.game-stage { background: var(--stage); }
+.bet-panel .seg, .bet-panel .dseg, .crash-panel .seg { background: var(--bg); padding: 4px; gap: 4px; border: 0; }
+.bet-panel .seg button, .bet-panel .dseg button, .crash-panel .seg button { background: transparent; color: var(--muted); padding: 9px 8px; box-shadow: none; }
+.bet-panel .seg button:hover, .bet-panel .dseg button:hover, .crash-panel .seg button:hover { color: var(--text); background: transparent; }
+.bet-panel .dseg button.on, .bet-panel .seg button.on, .crash-panel .seg button.on { background: var(--panel3); color: var(--text); }
+.pa-head { color: var(--muted); }
+.pa-field { border-radius: 6px; border-color: var(--panel3); background: var(--bg); }
+.pa-field button { background: var(--panel3); border-left: 1px solid var(--panel2); color: var(--text); }
+.pa-field button:hover, .quick-grid button:hover { background: #37546a; filter: none; }
+.quick-grid button { background: var(--panel3); color: var(--text); }
+.profit-box { border-radius: 6px; }
+.bet-panel .btn-primary.big, .bet-panel .panel-go { padding: 13px; font-size: 15px; }
+.panel-go.stop, .crash-btn.stop { background: var(--red); color: #fff; box-shadow: 0 2px 0 #a3283a; }
+.crash-btn.cash { color: var(--cta-ink); }
+.crash-btn.queued { box-shadow: none; }
+.crash-btn.placed:disabled { box-shadow: none; }
+.reel-wrap, .plinko-wrap { background: var(--stage); }
+body { background: #142531; }
+.sidebar, .chat { background: #101e28; }
+.crash-panel .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+@media (max-width: 1000px) { .bet-panel { width: 100%; } }

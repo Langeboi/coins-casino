@@ -1,3 +1,4 @@
+const config = require('./config');
 const { DatabaseSync } = require('node:sqlite');
 
 const SCHEMA = `
@@ -48,7 +49,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE TABLE IF NOT EXISTS transactions (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
-  type TEXT NOT NULL, -- deposit | withdrawal | bet | win | bonus | bonus_forfeit | withdrawal_refund
+  type TEXT NOT NULL, -- deposit | withdrawal | bet | win | bonus | bonus_forfeit | withdrawal_refund | rate_change | ...
   amount INTEGER NOT NULL, -- signed cents
   balance_after INTEGER NOT NULL,
   ref TEXT,
@@ -186,6 +187,37 @@ CREATE TABLE IF NOT EXISTS vip_weekly (
   wagered INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, week)
 );
+-- VIP rewards (src/vip.js): one row per level-up / tier-up payout, so players can see what they got and when.
+-- amount_milli is thousandths of a cent, like user_vip.reward_milli where it waits to be claimed.
+CREATE TABLE IF NOT EXISTS vip_rewards (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL, -- level | tier
+  level INTEGER NOT NULL,
+  tier TEXT,
+  amount_milli INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS vip_rewards_user ON vip_rewards(user_id, id);
+-- Referrals (src/referrals.js). Each player has one code; a referred player belongs to one referrer for life.
+CREATE TABLE IF NOT EXISTS referral_codes (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS referrals (
+  referred_id INTEGER PRIMARY KEY REFERENCES users(id),
+  referrer_id INTEGER NOT NULL REFERENCES users(id),
+  wagered INTEGER NOT NULL DEFAULT 0, -- cents the referred player has bet since joining
+  commission_milli INTEGER NOT NULL DEFAULT 0, -- commission earned from them, thousandths of a cent
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS referrals_referrer ON referrals(referrer_id);
+CREATE TABLE IF NOT EXISTS affiliate_earnings (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  available_milli INTEGER NOT NULL DEFAULT 0,
+  claimed INTEGER NOT NULL DEFAULT 0 -- cents
+);
 -- Deposit wagering (src/turnover.js): how much still has to be bet before deposits are free to withdraw.
 -- required is the target set at the last deposit, so the front end can draw a progress bar.
 CREATE TABLE IF NOT EXISTS deposit_wagering (
@@ -224,6 +256,7 @@ const COLUMNS = {
     totp_last_step: 'INTEGER NOT NULL DEFAULT 0', // blocks reuse of the same code
     failed_logins: 'INTEGER NOT NULL DEFAULT 0',
     locked_until: 'INTEGER NOT NULL DEFAULT 0',
+    display_currency: 'TEXT', // fiat the deposit page shows amounts in (EUR, DKK, ...); NULL = USD
   },
   // fee: early-withdrawal fee kept from coins (the player receives coins - fee). wager_cleared: deposit wagering
   // that the fee paid off, given back if the withdrawal is cancelled or rejected.
@@ -238,12 +271,75 @@ const COLUMNS = {
   // Self-hosted: chain (btc | ltc | doge | eth) and HD derivation index. ETH, USDT and USDC rows of one player share
   // the same index and address. opened_at / checked_at drive how often the watcher looks at an address.
   deposit_addresses: { chain: 'TEXT', derivation_index: 'INTEGER', opened_at: 'TEXT', checked_at: 'TEXT' },
+  // VIP rewards, thousandths of a cent: levelup/tierup build up with every bet and move to reward_milli (claimable)
+  // at the next level / tier. rewards_claimed is cents.
+  user_vip: { levelup_milli: 'INTEGER NOT NULL DEFAULT 0', tierup_milli: 'INTEGER NOT NULL DEFAULT 0', reward_milli: 'INTEGER NOT NULL DEFAULT 0', rewards_claimed: 'INTEGER NOT NULL DEFAULT 0' },
 };
 
 function migrate(db) {
   for (const [table, cols] of Object.entries(COLUMNS)) {
     const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
     for (const [name, type] of Object.entries(cols)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+}
+
+// Changing config.COINS_PER_USD on a database that already has players: rescale everything that is still in play
+// once, so each balance, bonus, level, limit and pending withdrawal keeps its USD value. Finished history (settled
+// bets, credited deposits, sent withdrawals, past ledger rows) keeps the numbers it had at the time. Balances move
+// through one 'rate_change' ledger row per player, so the ledger still adds up to every balance.
+// Databases from before the rate setting existed were run at 1 Coin = 1 USD.
+function rescaleForCoinRate(db, rate) {
+  db.exec('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  const saved = db.prepare("SELECT value FROM app_meta WHERE key = 'coins_per_usd'").get();
+  const hasUsers = !!db.prepare('SELECT 1 FROM users LIMIT 1').get();
+  const from = saved ? Number(saved.value) : hasUsers ? 1 : rate;
+  const save = () => db.prepare("INSERT INTO app_meta (key, value) VALUES ('coins_per_usd', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(rate));
+  if (from === rate || !hasUsers) return save();
+  const f = rate / from;
+  const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+  const scale = (table, cols, where = '1') => {
+    if (!has(table)) return;
+    db.exec(`UPDATE ${table} SET ${cols.map((c) => `${c} = CAST(ROUND(${c} * ${f}) AS INTEGER)`).join(', ')} WHERE ${where}`);
+  };
+  const sc = (n) => (typeof n === 'number' ? Math.round(n * f) : n);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const ref = `coin-rate:${from}->${rate}`;
+    const ins = db.prepare("INSERT INTO transactions (user_id, type, amount, balance_after, ref) VALUES (?, 'rate_change', ?, ?, ?)");
+    for (const u of db.prepare('SELECT id, balance FROM users WHERE balance > 0').all()) {
+      const after = sc(u.balance);
+      if (after === u.balance) continue;
+      db.prepare('UPDATE users SET balance = ? WHERE id = ?').run(after, u.id);
+      ins.run(u.id, after - u.balance, after, ref);
+    }
+    scale('bonuses', ['amount', 'wager_required', 'wagered'], "status = 'active'");
+    scale('user_vip', ['wagered', 'rakeback_milli', 'rakeback_claimed', 'levelup_milli', 'tierup_milli', 'reward_milli', 'rewards_claimed']);
+    scale('referrals', ['wagered', 'commission_milli']);
+    scale('affiliate_earnings', ['available_milli', 'claimed']);
+    scale('vip_weekly', ['wagered']);
+    scale('deposit_wagering', ['remaining', 'required']);
+    scale('deposit_limits', ['amount', 'pending_amount']);
+    scale('withdrawals', ['coins', 'fee', 'wager_cleared'], "status IN ('pending_review', 'review', 'processing')");
+    scale('deposits', ['coins_requested'], "status IN ('waiting', 'confirming', 'partially_paid', 'held')");
+    scale('roulette_jackpot', ['amount']);
+    if (has('roulette_rounds')) scale('roulette_bets', ['amount'], "round_id IN (SELECT id FROM roulette_rounds WHERE status != 'settled')");
+    scale('crash_bets', ['amount'], 'settled = 0');
+    // Blackjack hands in progress keep their stakes in the JSON state too.
+    for (const b of db.prepare("SELECT id, amount, result FROM bets WHERE status = 'active'").all()) {
+      const st = JSON.parse(b.result);
+      for (const h of st.hands || []) h.bet = sc(h.bet);
+      if ('amount' in st) st.amount = sc(st.amount);
+      for (const k of Object.keys(st.side || {})) { st.side[k].bet = sc(st.side[k].bet); st.side[k].payout = sc(st.side[k].payout); }
+      if ('sidePayout' in st) st.sidePayout = sc(st.sidePayout);
+      if (st.insurance) { st.insurance.bet = sc(st.insurance.bet); st.insurance.payout = sc(st.insurance.payout); }
+      db.prepare('UPDATE bets SET amount = ?, result = ? WHERE id = ?').run(sc(b.amount), JSON.stringify(st), b.id);
+    }
+    save();
+    db.exec('COMMIT');
+    console.log(`Coin rate changed from ${from} to ${rate} per USD: balances and open amounts rescaled x${f}.`);
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
   }
 }
 
@@ -255,6 +351,7 @@ function openDb(path) {
   migrate(db);
   // First start with levels: everyone keeps the level their past bets earned.
   if (!hadVip) db.exec("INSERT INTO user_vip (user_id, wagered) SELECT user_id, SUM(amount) FROM bets WHERE status = 'settled' GROUP BY user_id");
+  rescaleForCoinRate(db, config.COINS_PER_USD);
   db.exec(GUARDS);
   return db;
 }
@@ -274,4 +371,4 @@ function tx(db, fn) {
   }
 }
 
-module.exports = { openDb, tx };
+module.exports = { openDb, tx, rescaleForCoinRate };

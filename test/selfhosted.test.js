@@ -146,12 +146,12 @@ test('bitcoin: seen in the mempool, confirmed, credited once at the live price',
   assert.strictEqual(ledger.balance(db, u.id), 0);
   chain.btcTip += 1; // 2 confirmations
   await watcher.runOnce();
-  assert.strictEqual(ledger.balance(db, u.id), 100_00); // 0.002 BTC * 50,000
+  assert.strictEqual(ledger.balance(db, u.id), 1_200_00); // 0.002 BTC * 50,000 USD = 100 USD = 1,200 Coins
   chain.btcTip += 5;
   await watcher.runOnce(); // later rounds don't credit again
-  assert.strictEqual(ledger.balance(db, u.id), 100_00);
+  assert.strictEqual(ledger.balance(db, u.id), 1_200_00);
   d = (await c('/api/wallet')).data.deposits[0];
-  assert.deepStrictEqual([d.status, d.coins_credited], ['credited', 100_00]);
+  assert.deepStrictEqual([d.status, d.coins_credited], ['credited', 1_200_00]);
   const t = (await c('/api/wallet')).data.transactions.find((x) => x.type === 'deposit');
   assert.deepStrictEqual([t.currency, t.txHash, t.cryptoAmount], ['BTC', 'aa'.repeat(32), '0.002']);
   assert.ok(ledger.audit(db).ok);
@@ -173,14 +173,14 @@ test('ethereum: native ETH and USDC transfers, reorg check before crediting', as
   chain.ethHead += 11;
   chain.receipts['0xu1'] = { status: '0x1', blockNumber: '0x' + (chain.ethHead - 11).toString(16) };
   await watcher.runOnce();
-  assert.strictEqual(ledger.balance(db, u.id), 250_00);
+  assert.strictEqual(ledger.balance(db, u.id), 3_000_00); // 250 USDC
   deps = (await c('/api/wallet')).data.deposits;
   assert.deepStrictEqual(deps.find((d) => d.currency === 'ETH').status, 'confirming');
   // It comes back in a later block and confirms
   chain.ethHead += 15;
   chain.receipts['0xe1'] = { status: '0x1', blockNumber: '0x' + (chain.ethHead - 13).toString(16) };
   await watcher.runOnce();
-  assert.strictEqual(ledger.balance(db, u.id), 250_00 + 100_00); // 0.05 ETH * 2,000
+  assert.strictEqual(ledger.balance(db, u.id), 3_000_00 + 1_200_00); // 0.05 ETH * 2,000 USD
   assert.ok(db.prepare("SELECT 1 FROM deposit_addresses WHERE user_id = ? AND currency = 'USDC'").get(u.id)); // created on first USDC deposit
   // Admin view of the watcher
   const st = watcher.status().find((x) => x.chain === 'eth');

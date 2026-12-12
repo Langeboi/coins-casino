@@ -66,16 +66,16 @@ test('stats add up', async () => {
   let s = (await c('/api/profile/stats')).data;
   assert.strictEqual(s.bets, 0);
   assert.strictEqual(s.biggestWin, null);
-  await deposit(c, 100);
+  await deposit(c, 1200);
   for (let i = 0; i < 6; i++) await c('/api/games/dice', { method: 'POST', body: { direction: 'under', target: 50, amount: 2 } });
   await c('/api/games/baccarat', { method: 'POST', body: { side: 'banker', amount: 1 } });
   s = (await c('/api/profile/stats')).data;
   assert.strictEqual(s.bets, 7);
   assert.strictEqual(s.wagered, 1300);
-  assert.strictEqual(s.deposits.total, 10000);
+  assert.strictEqual(s.deposits.total, 120000);
   assert.strictEqual(s.favoriteGame, 'dice');
   const me = (await c('/api/me')).data;
-  assert.strictEqual(10000 + s.net, me.balance);
+  assert.strictEqual(120000 + s.net, me.balance);
   assert.strictEqual(s.games.reduce((a, g) => a + g.bets, 0), 7);
 });
 
@@ -100,50 +100,50 @@ test('deposit limits: lower now, raise later', async () => {
   await c('/api/signup', { method: 'POST', body: { ...person('lim@x.dk'), welcomeBonus: false } });
   const me = (await c('/api/me')).data;
   assert.strictEqual((await c('/api/limits/deposit', { method: 'POST', body: { period: 'year', limit: 10 } })).status, 400);
-  assert.ok((await c('/api/limits/deposit', { method: 'POST', body: { period: 'day', limit: 100 } })).data.applied);
-  assert.strictEqual((await deposit(c, 80)).status, 200);
-  const over = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 30 } });
+  assert.ok((await c('/api/limits/deposit', { method: 'POST', body: { period: 'day', limit: 1200 } })).data.applied);
+  assert.strictEqual((await deposit(c, 960)).status, 200);
+  const over = await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 360 } });
   assert.strictEqual(over.status, 403);
-  assert.match(over.data.error, /20\.00 more/);
-  assert.strictEqual((await deposit(c, 20)).status, 200);
+  assert.match(over.data.error, /240\.00 more/);
+  assert.strictEqual((await deposit(c, 240)).status, 200);
 
   // Raising waits 24h; lowering is immediate and clears the pending raise
-  const raise = (await c('/api/limits/deposit', { method: 'POST', body: { period: 'day', limit: 500 } })).data;
+  const raise = (await c('/api/limits/deposit', { method: 'POST', body: { period: 'day', limit: 6000 } })).data;
   assert.strictEqual(raise.applied, false);
   let day = (await c('/api/limits')).data.depositLimits.find((l) => l.period === 'day');
-  assert.strictEqual(day.limit, 10000);
-  assert.strictEqual(day.pending.limit, 50000);
-  assert.strictEqual((await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 10 } })).status, 403);
+  assert.strictEqual(day.limit, 120000);
+  assert.strictEqual(day.pending.limit, 600000);
+  assert.strictEqual((await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 120 } })).status, 403);
   // Time passes: pending raise applies
   const later = Date.now() + 25 * 3600 * 1000;
-  assert.strictEqual(limits.depositLimits(db, me.id, later).find((l) => l.period === 'day').limit, 50000);
+  assert.strictEqual(limits.depositLimits(db, me.id, later).find((l) => l.period === 'day').limit, 600000);
   // Removing also waits
-  assert.strictEqual((await c('/api/limits/deposit', { method: 'POST', body: { period: 'week', limit: 1000 } })).data.applied, true);
+  assert.strictEqual((await c('/api/limits/deposit', { method: 'POST', body: { period: 'week', limit: 12000 } })).data.applied, true);
   assert.strictEqual((await c('/api/limits/deposit', { method: 'POST', body: { period: 'week', limit: null } })).data.applied, false);
   await c('/api/limits/deposit/cancel', { method: 'POST', body: { period: 'week' } });
   day = (await c('/api/limits')).data.depositLimits.find((l) => l.period === 'week');
-  assert.strictEqual(day.limit, 100000);
+  assert.strictEqual(day.limit, 1200000);
   assert.strictEqual(day.pending, null);
 });
 
 test('take a break blocks bets and deposits, not withdrawals', async () => {
   const c = client();
   await c('/api/signup', { method: 'POST', body: { ...person('brk@x.dk'), welcomeBonus: false } });
-  await deposit(c, 50);
+  await deposit(c, 600);
   assert.strictEqual((await c('/api/limits/exclusion', { method: 'POST', body: { kind: 'break', length: '24h' } })).status, 400); // needs confirm
   assert.strictEqual((await c('/api/limits/exclusion', { method: 'POST', body: { kind: 'break', length: '2h', confirm: true } })).status, 400);
   const ex = await c('/api/limits/exclusion', { method: 'POST', body: { kind: 'break', length: '7d', confirm: true } });
   assert.strictEqual(ex.data.kind, 'break');
   assert.strictEqual((await c('/api/games/roulette/bet', { method: 'POST', body: { color: 'red', amount: 1 } })).status, 403);
   assert.strictEqual((await c('/api/games/dice', { method: 'POST', body: { direction: 'under', target: 50, amount: 1 } })).status, 403);
-  assert.strictEqual((await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 20 } })).status, 403);
+  assert.strictEqual((await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 240 } })).status, 403);
   // Can't shorten it
   assert.strictEqual((await c('/api/limits/exclusion', { method: 'POST', body: { kind: 'break', length: '24h', confirm: true } })).status, 400);
   // Can extend to self-exclusion
   assert.strictEqual((await c('/api/limits/exclusion', { method: 'POST', body: { kind: 'self_exclusion', length: '6m', confirm: true } })).data.kind, 'self_exclusion');
   assert.strictEqual((await c('/api/me')).data.exclusion.kind, 'self_exclusion');
   // Withdrawal isn't blocked by the exclusion (it fails on KYC instead)
-  const w = await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 20, address: 'bc1qexampleaddress0000000000000000000' } });
+  const w = await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 240, address: 'bc1qexampleaddress0000000000000000000' } });
   assert.match(w.data.error, /KYC/);
 });
 
@@ -153,24 +153,24 @@ test('deposit bonuses: 100% / 50% / 75% on deposits 1-3, opt in/out while any ar
   assert.strictEqual((await c('/api/bonus')).data.welcome, 'opted_out');
   assert.deepStrictEqual((await c('/api/bonus')).data.offers.map((o) => o.matchPercent), [100, 50, 75]);
   assert.strictEqual((await c('/api/bonus/welcome', { method: 'POST', body: { optIn: true } })).data.welcome, 'eligible');
-  const r = await deposit(c, 40);
-  assert.deepStrictEqual([r.data.bonus.amount, r.data.bonus.wagerRequired], [4000, 4000 * 45]);
+  const r = await deposit(c, 480);
+  assert.deepStrictEqual([r.data.bonus.amount, r.data.bonus.wagerRequired], [48000, 48000 * 45]);
   let b = (await c('/api/bonus')).data;
   assert.deepStrictEqual([b.welcome, b.next.deposit, b.next.matchPercent], ['eligible', 2, 50]);
   // 2nd deposit while the first bonus is still active: both run, wagering adds up
-  const r2 = await deposit(c, 40);
-  assert.strictEqual(r2.data.bonus.amount, 2000);
+  const r2 = await deposit(c, 480);
+  assert.strictEqual(r2.data.bonus.amount, 24000);
   b = (await c('/api/bonus')).data;
-  assert.deepStrictEqual([b.active.bonuses.length, b.active.amount, b.active.wagerRequired], [2, 6000, 6000 * 45]);
+  assert.deepStrictEqual([b.active.bonuses.length, b.active.amount, b.active.wagerRequired], [2, 72000, 72000 * 45]);
   // 3rd deposit: 75%, capped at the max bonus
-  const r3 = await deposit(c, 200);
-  assert.strictEqual(r3.data.bonus.amount, 10000);
+  const r3 = await deposit(c, 2400);
+  assert.strictEqual(r3.data.bonus.amount, 120000);
   b = (await c('/api/bonus')).data;
   assert.deepStrictEqual([b.welcome, b.next], ['claimed', null]);
   assert.strictEqual((await c('/api/bonus/welcome', { method: 'POST', body: { optIn: false } })).status, 400);
   // A 4th deposit gets nothing; forfeiting removes all three at once
-  assert.strictEqual((await deposit(c, 40)).data.bonus, null);
+  assert.strictEqual((await deposit(c, 480)).data.bonus, null);
   const f = await c('/api/bonus/forfeit', { method: 'POST' });
-  assert.deepStrictEqual([f.data.removed, f.data.forfeited], [16000, 3]);
+  assert.deepStrictEqual([f.data.removed, f.data.forfeited], [192000, 3]);
   assert.strictEqual((await c('/api/bonus')).data.active, null);
 });

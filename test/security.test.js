@@ -180,11 +180,11 @@ test('parallel withdrawals cannot spend the same Coins twice', async () => {
   const c = client();
   const u = await newUser(c);
   db.prepare("UPDATE users SET kyc_status = 'approved' WHERE id = ?").run(u.id);
-  fund(u.id, 30_00);
-  const body = { currency: 'BTC', coins: 20, address: 'bc1qexampleaddress0000000000000000000' };
+  fund(u.id, 360_00);
+  const body = { currency: 'BTC', coins: 240, address: 'bc1qexampleaddress0000000000000000000' };
   const rs = await Promise.all(Array.from({ length: 5 }, () => c('/api/wallet/withdraw', { method: 'POST', body })));
   assert.strictEqual(rs.filter((r) => r.status === 200).length, 1);
-  assert.strictEqual(ledger.balance(db, u.id), 10_00);
+  assert.strictEqual(ledger.balance(db, u.id), 120_00);
 });
 
 test('payout with unknown result goes to review, never auto-refunds; reject refunds once', async () => {
@@ -192,17 +192,17 @@ test('payout with unknown result goes to review, never auto-refunds; reject refu
   const c = client();
   const u = await newUser(c);
   db.prepare("UPDATE users SET kyc_status = 'approved' WHERE id = ?").run(u.id);
-  fund(u.id, 50_00);
+  fund(u.id, 600_00);
   payments.payout = async () => { throw new Error('timeout'); };
   try {
-    const w = (await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 30, address: 'bc1qexampleaddress0000000000000000000' } })).data;
+    const w = (await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 360, address: 'bc1qexampleaddress0000000000000000000' } })).data;
     assert.strictEqual(w.status, 'review');
-    assert.strictEqual(ledger.balance(db, u.id), 20_00); // not refunded
+    assert.strictEqual(ledger.balance(db, u.id), 240_00); // not refunded
     // provider definitely refused -> refund is safe
     payments.payout = async () => { throw Object.assign(new Error('400'), { notSent: true }); };
-    const w2 = (await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 20, address: 'bc1qexampleaddress0000000000000000000' } })).data;
+    const w2 = (await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 240, address: 'bc1qexampleaddress0000000000000000000' } })).data;
     assert.strictEqual(w2.status, 'failed');
-    assert.strictEqual(ledger.balance(db, u.id), 20_00);
+    assert.strictEqual(ledger.balance(db, u.id), 240_00);
 
     // Admin resolves the unknown one
     const a = client();
@@ -212,7 +212,7 @@ test('payout with unknown result goes to review, never auto-refunds; reject refu
     db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(admin.id);
     const both = await Promise.all([a(`/api/admin/withdrawals/${w.id}/reject`, { method: 'POST', body: { note: 'never arrived' } }), a(`/api/admin/withdrawals/${w.id}/reject`, { method: 'POST', body: { note: 'x' } })]);
     assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 409]);
-    assert.strictEqual(ledger.balance(db, u.id), 50_00);
+    assert.strictEqual(ledger.balance(db, u.id), 600_00);
     const log = audit.recent(db).filter((x) => x.action === 'withdrawal_rejected');
     assert.ok(log.length >= 1 && log[0].actor_id === admin.id);
   } finally {
@@ -226,11 +226,11 @@ test('double-clicked admin approval sends a payout only once', async () => {
   const c = client();
   const u = await newUser(c);
   db.prepare("UPDATE users SET kyc_status = 'approved' WHERE id = ?").run(u.id);
-  fund(u.id, 2_000_00);
+  fund(u.id, 24_000_00);
   let sends = 0;
   payments.payout = async ({ withdrawalId }) => { sends++; await new Promise((r) => setTimeout(r, 20)); return { ref: `p-${withdrawalId}`, status: 'sent' }; };
   try {
-    const w = (await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 1_000, address: 'bc1qexampleaddress0000000000000000000' } })).data;
+    const w = (await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'BTC', coins: 12_000, address: 'bc1qexampleaddress0000000000000000000' } })).data;
     assert.strictEqual(w.status, 'pending_review');
     const a = client();
     const admin = await newUser(a);
@@ -249,18 +249,18 @@ test('double-clicked admin approval sends a payout only once', async () => {
 test('deposit webhook: forged, replayed and tampered events are refused', async () => {
   const c = client();
   const u = await newUser(c);
-  const d = (await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 50 } })).data;
+  const d = (await c('/api/wallet/deposit', { method: 'POST', body: { currency: 'BTC', coins: 600 } })).data;
   const row = db.prepare('SELECT * FROM deposits WHERE id = ?').get(d.id);
   const post = (ipn) => fetch(base + '/api/webhooks/payments/deposit', { method: 'POST', headers: ipn.headers, body: ipn.body });
   // signed, but for a bigger amount than the deposit we created
-  assert.strictEqual((await post(payments.fakeDepositIpn(row.provider_id, row.id, 500_000))).status, 409);
+  assert.strictEqual((await post(payments.fakeDepositIpn(row.provider_id, row.id, 6_000_000))).status, 409);
   // wrong secret
   assert.strictEqual((await post(new MockPaymentProvider('other').fakeDepositIpn(row.provider_id, row.id, row.coins_requested))).status, 400);
   assert.strictEqual(ledger.balance(db, u.id), 0);
   const ok = payments.fakeDepositIpn(row.provider_id, row.id, row.coins_requested);
   assert.strictEqual((await post(ok)).status, 200);
   assert.strictEqual((await post(ok)).status, 200); // replay is a no-op
-  assert.strictEqual(ledger.balance(db, u.id), 50_00);
+  assert.strictEqual(ledger.balance(db, u.id), 600_00);
 });
 
 test('ledger and audit log are append-only and tamper-evident', async () => {

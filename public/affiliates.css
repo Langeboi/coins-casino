@@ -1,0 +1,17 @@
+/* Affiliates page (affiliates.js) */
+.aff-hero h1 { margin: 0 0 6px; }
+.aff-top { display: flex; gap: 20px; align-items: flex-start; justify-content: space-between; }
+.aff-claim { flex: none; min-width: 200px; background: var(--panel2); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; }
+.aff-claim-v { font: 700 24px var(--font-num); display: flex; align-items: center; gap: 8px; }
+.aff-claim .btn-primary:disabled { opacity: .45; cursor: default; }
+.aff-link { display: grid; grid-template-columns: 1fr 260px; gap: 12px; margin-top: 18px; }
+.aff-link .addr-row input { flex: 1; min-width: 0; background: transparent; border: 0; padding: 4px 0; font-family: var(--font-num); color: var(--text); outline: none; }
+.aff-code { margin: 0; }
+.aff-stats { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) { .aff-stats { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) {
+  .aff-top { flex-direction: column; }
+  .aff-claim { width: 100%; box-sizing: border-box; }
+  .aff-link { grid-template-columns: 1fr; }
+}
+.aff-table td, .aff-table th { white-space: nowrap; }

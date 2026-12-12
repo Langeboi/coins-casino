@@ -1,4 +1,5 @@
 const config = require('./config');
+const money = require('./money');
 const ledger = require('./ledger');
 const bonus = require('./bonus');
 const turnover = require('./turnover');
@@ -47,7 +48,7 @@ function createWallet(db, payments) {
     limits.checkDeposit(db, userId, coins);
     const id = Number(db.prepare('INSERT INTO deposits (user_id, currency, coins_requested) VALUES (?, ?, ?)').run(userId, code, coins).lastInsertRowid);
     try {
-      const p = await payments.createDeposit({ orderId: id, coins, code, callbackUrl: `${config.PUBLIC_URL}/api/webhooks/payments/deposit` });
+      const p = await payments.createDeposit({ orderId: id, coins, usd: money.coinsToUsd(coins), code, callbackUrl: `${config.PUBLIC_URL}/api/webhooks/payments/deposit` });
       db.prepare('UPDATE deposits SET provider_id = ?, address = ?, crypto_amount = ? WHERE id = ?').run(p.providerId, p.address, p.cryptoAmount, id);
       return { id, currency: code, coins, address: p.address, cryptoAmount: p.cryptoAmount, extraId: p.extraId || null, status: 'waiting' };
     } catch (e) {
@@ -67,7 +68,7 @@ function createWallet(db, payments) {
       if (ev.priceCoins !== undefined && ev.priceCoins !== d.coins_requested) throw new AppError('Deposit amount mismatch', 409);
       if (ev.currency && ev.currency !== d.currency) throw new AppError('Deposit currency mismatch', 409);
       if (ev.status === 'finished') {
-        const coins = Math.min(Math.floor(ev.usdPaid * 100), d.coins_requested);
+        const coins = Math.min(money.usdToCoins(ev.usdPaid), d.coins_requested);
         if (!(coins > 0)) throw new AppError('Nothing to credit');
         db.prepare("UPDATE deposits SET status = 'credited', coins_credited = ?, credited_at = datetime('now') WHERE id = ?").run(coins, d.id);
         const after = ledger.post(db, d.user_id, 'deposit', coins, `deposit:${d.id}`);
@@ -86,7 +87,7 @@ function createWallet(db, payments) {
     return addr ? applyAddressEvent(addr, ev) : applyDepositEvent(ev);
   }
 
-  // ------------------------------------------------------------ Rates (USD per coin, cached)
+  // ------------------------------------------------------------ Rates (USD per unit of each crypto, cached)
   let rateCache = { at: 0, rates: {} };
   let rateFetch = null;
   let rateFailedAt = 0;
@@ -202,7 +203,7 @@ function createWallet(db, payments) {
         db.prepare('UPDATE deposits SET status = ? WHERE id = ?').run(status, d.id);
         return { status };
       }
-      const coins = Math.floor(Number((paid * rate * 100).toFixed(6))); // toFixed: 99.9999999 from float maths is 100
+      const coins = money.usdToCoins(paid * rate);
       // Responsible gambling and dust: the money is real, so it is never dropped, but it is not credited
       // automatically. An admin credits it or sends it back.
       let hold = null;
@@ -303,7 +304,7 @@ function createWallet(db, payments) {
     const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(id);
     let amount;
     try {
-      amount = await payments.estimateCrypto(w.currency, (w.coins - w.fee) / 100); // the fee stays with the house
+      amount = await payments.estimateCrypto(w.currency, money.coinsToUsd(w.coins - w.fee)); // the fee stays with the house
       if (!(Number(amount) > 0)) throw new Error(`bad estimate ${amount}`);
       db.prepare('UPDATE withdrawals SET crypto_amount = ? WHERE id = ?').run(String(amount), id);
     } catch (e) {

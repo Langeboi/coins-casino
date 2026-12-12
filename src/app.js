@@ -13,6 +13,7 @@ const turnover = require('./turnover');
 const profile = require('./profile');
 const limits = require('./limits');
 const vip = require('./vip');
+const referrals = require('./referrals');
 const { tx } = require('./db');
 const { AppError } = require('./errors');
 const multer = require('multer');
@@ -24,14 +25,28 @@ const { createKyc } = require('./kyc');
 const { createStats, toCsv } = require('./stats');
 const { createChat } = require('./chat');
 const { createTips } = require('./tips');
+const { createSupport } = require('./support');
+const history = require('./history');
+const rewards = require('./rewards');
+const { createRain } = require('./rain');
+const { createRaces } = require('./races');
+const { createPromos } = require('./promos');
+const { createPerks } = require('./perks');
+const fxLib = require('./fx');
 const roulette = require('./games/roulette');
+const mega = require('./games/mega');
 const crash = require('./games/crash');
 const baccarat = require('./games/baccarat');
 const blackjack = require('./games/blackjack');
 const dice = require('./games/dice');
 const plinko = require('./games/plinko');
+const mines = require('./games/mines');
+const limbo = require('./games/limbo');
+const towers = require('./games/towers');
+const coinflip = require('./games/coinflip');
+const jackpot = require('./games/jackpot');
 
-function createApp({ db, payments }) {
+function createApp({ db, payments, fx = fxLib.createFx() }) {
   const app = express();
   const wallet = createWallet(db, payments);
   app.locals.wallet = wallet;
@@ -41,6 +56,9 @@ function createApp({ db, payments }) {
   const rouletteTable = roulette.createRoulette(db);
   rouletteTable.start();
   app.locals.roulette = rouletteTable;
+  const megaTable = mega.createMega(db);
+  megaTable.start();
+  app.locals.mega = megaTable;
   const crashTable = crash.createCrash(db);
   crashTable.start();
   app.locals.crash = crashTable;
@@ -48,6 +66,23 @@ function createApp({ db, payments }) {
   const chat = createChat(db);
   app.locals.chat = chat;
   const tips = createTips(db, chat);
+  // PvP: coinflip lobbies and the shared jackpot pot.
+  const coinflipTable = coinflip.createCoinflip(db);
+  app.locals.coinflip = coinflipTable;
+  const jackpotTable = jackpot.createJackpot(db, { chat });
+  jackpotTable.start();
+  app.locals.jackpot = jackpotTable;
+  const support = createSupport(db);
+  // Promotions: chat rain, wager races, promo codes, reloads, the daily case and achievements (all pay through rewards.js).
+  rewards.init(db);
+  const rain = createRain(db, chat);
+  rain.start();
+  app.locals.rain = rain;
+  const races = createRaces(db, chat);
+  races.start();
+  app.locals.races = races;
+  const promos = createPromos(db);
+  const perks = createPerks(db);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1, fields: 5, fieldSize: 1024, parts: 8 } });
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
@@ -87,10 +122,10 @@ function createApp({ db, payments }) {
   };
 
   app.get('/api/config', (req, res) => res.json({
-    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
-    minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
+    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers, pvp: config.pvp, coinflip: config.coinflip, jackpot: config.jackpot,
+    coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
-    chat: { maxLength: config.chat.maxLength }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
+    chat: { maxLength: config.chat.maxLength }, referrals: { commission: config.referrals.commission, lateLinkDays: config.referrals.lateLinkDays }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
   }));
 
   app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
@@ -99,7 +134,12 @@ function createApp({ db, payments }) {
     const id = auth.signup(db, req.body || {});
     res.cookie('sid', auth.createSession(db, id, meta(req)), cookieOpts);
     audit.log(db, { actorId: id, action: 'signup', ip: ipOf(req) });
-    return auth.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+    // A referral code that can't be used never blocks the signup: the account is made and the reason is returned.
+    let referral = null;
+    if (req.body?.referralCode) {
+      try { referral = { linked: true, ...referrals.link(db, id, req.body.referralCode, { ip: ipOf(req) }) }; } catch (e) { referral = { linked: false, error: e.message }; }
+    }
+    return { ...auth.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)), referral };
   }));
   app.post('/api/login', limit('login-ip', 30, 15 * MIN),
     limit('login-email', 10, 15 * MIN, (req) => String(req.body?.email || '').toLowerCase().slice(0, 200)),
@@ -116,6 +156,7 @@ function createApp({ db, payments }) {
 
   // Public: the shared roulette table (names shown as "Ann T."). Marks your own bets when logged in.
   app.get('/api/games/roulette/state', wrap((req) => rouletteTable.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
+  app.get('/api/games/mega/state', wrap((req) => megaTable.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
   // Public: the shared crash round. Long-poll: pass ?v=<version> from the last answer and it replies the
   // moment anything changes (a bet, a cash-out, launch, crash, new round), or after 15 s.
   app.get('/api/games/crash/state', (req, res, next) => {
@@ -128,6 +169,19 @@ function createApp({ db, payments }) {
       res.json(crashTable.state(userId));
     }).catch(next);
   });
+  // Public: PvP coinflip lobbies and the jackpot pot. Long-poll like crash (?v=<version>).
+  const longPoll = (table, before) => (req, res, next) => {
+    const userId = auth.userFromToken(db, req.cookies.sid)?.id ?? null;
+    let open = true;
+    res.on('close', () => { open = false; });
+    table.waitForChange(req.query.v, 15_000).then(() => {
+      if (!open) return;
+      before?.();
+      res.json(table.state(userId));
+    }).catch(next);
+  };
+  app.get('/api/games/coinflip/state', longPoll(coinflipTable));
+  app.get('/api/games/jackpot/state', longPoll(jackpotTable, () => jackpotTable.tick()));
   // Public: chat. Long-poll like crash: pass ?v=<version> and it answers on the next message or after 25 s.
   app.get('/api/chat', (req, res, next) => {
     const s = auth.fromToken(db, req.cookies.sid), viewer = s?.user;
@@ -137,7 +191,7 @@ function createApp({ db, payments }) {
     res.on('close', () => { open = false; });
     chat.waitForChange(req.query.v, 25_000).then(() => {
       if (!open) return;
-      res.json(chat.state({ admin: isStaff }));
+      res.json({ ...chat.state({ admin: isStaff }), rain: rain.state(viewer?.id ?? null) });
     }).catch(next);
   });
   // Public: latest settled bets for the lobby feed. Names are shown as "First L." like the roulette table.
@@ -147,6 +201,9 @@ function createApp({ db, payments }) {
   const liveRow = (r) => ({ id: r.id, game: r.game, amount: r.amount, payout: r.payout, at: r.created_at,
     name: `${r.first_name}${r.last_name ? ` ${r.last_name[0].toUpperCase()}.` : ''}` });
   app.get('/api/bets/live', (req, res) => res.json({ all: liveAll.all().map(liveRow), big: liveBig.all().map(liveRow) }));
+  // Public: both wager races with their leaderboards (your own place too when logged in).
+  app.get('/api/races', wrap((req) => races.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
+  app.get('/api/rain', wrap((req) => rain.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
   app.use('/api', requireUser, limit('api-user', 300, MIN, byUser));
   app.post('/api/chat', limit('chat-ip', 30, MIN), wrap((req) => chat.post(req.user, req.body?.text)));
   // Gift Coins to another player: { messageId } from the Tip button or { name } from /tip, plus { amount } in Coins.
@@ -155,15 +212,41 @@ function createApp({ db, payments }) {
     logAudit(req, 'tip_sent', `tip:${r.id}`, { amount: r.amount });
     return r;
   }));
+  // Chat rain: join the open one, or start / add to one from your own balance.
+  app.post('/api/rain/join', limit('rain-join', 20, MIN, byUser), wrap((req) => rain.join(req.user, ipOf(req))));
+  app.post('/api/rain', limit('rain-add', 10, MIN, byUser), wrap((req) => {
+    const r = rain.contribute(req.user, req.body || {});
+    logAudit(req, 'rain_contributed', `rain:${r.rainId}`, { amount: r.amount });
+    return r;
+  }));
+  // Rewards page: reloads, the daily case, achievements and promo codes.
+  app.get('/api/rewards', wrap((req) => perks.status(req.user.id)));
+  app.post('/api/rewards/reload/:period', limit('reward-claim', 20, MIN, byUser), wrap((req) => perks.claimReload(req.user.id, req.params.period, ipOf(req))));
+  app.post('/api/rewards/case', limit('reward-claim', 20, MIN, byUser), wrap((req) => perks.openCase(req.user.id, ipOf(req))));
+  app.post('/api/rewards/achievements/:id/claim', limit('reward-claim', 20, MIN, byUser), wrap((req) => perks.claimAchievement(req.user.id, String(req.params.id))));
+  // Promo codes: few tries, so codes can't be guessed.
+  app.post('/api/promo/redeem', limit('promo-user', 10, 15 * MIN, byUser), limit('promo-ip', 20, 15 * MIN), wrap((req) => {
+    const r = promos.redeem(req.user, req.body?.code, ipOf(req));
+    logAudit(req, 'promo_redeemed', `promo:${r.code}`, { amount: r.amount, mode: r.mode });
+    return r;
+  }));
   app.get('/api/me', wrap((req) => ({
     ...auth.publicUser(req.user), bonus: bonus.activeSummary(db, req.user.id), wagering: turnover.status(db, req.user.id),
     avatar: profile.avatarInfo(db, req.user.id), exclusion: limits.activeExclusion(db, req.user.id),
-    level: vip.level(db, req.user.id),
-    ...(req.user.is_admin ? { adminQueue: wallet.queueCounts() } : {}),
+    level: vip.level(db, req.user.id), supportUnread: support.unreadCount(req.user.id),
+    ...(req.user.is_admin ? { adminQueue: { ...wallet.queueCounts(), support: support.waitingCount() } } : {}),
   })));
 
   // Profile: avatar, stats, account settings
   const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.avatar.maxBytes, files: 1 } });
+  // Fiat currencies for the deposit page (display only: balances stay in Coins).
+  app.get('/api/fx', wrap(() => fx.table()));
+  app.post('/api/profile/currency', wrap((req) => {
+    const code = String(req.body?.currency || '').toUpperCase();
+    if (!fxLib.isSupported(code)) throw new AppError('Unsupported currency', 400);
+    db.prepare('UPDATE users SET display_currency = ? WHERE id = ?').run(code, req.user.id);
+    return { displayCurrency: code };
+  }));
   app.get('/api/profile/stats', wrap((req) => profile.stats(db, req.user.id)));
   app.post('/api/profile/avatar/preset', wrap((req) => profile.setAvatarPreset(db, req.user.id, req.body?.preset)));
   app.post('/api/profile/avatar', avatarUpload.single('file'), wrap((req) => profile.uploadAvatar(db, req.user.id, req.file)));
@@ -216,14 +299,45 @@ function createApp({ db, payments }) {
     if (cs !== undefined && (typeof cs !== 'string' || !/^[\w-]{1,64}$/.test(cs))) throw new AppError('Client seed: 1-64 letters, digits, - or _');
     return tx(db, () => fair.rotate(db, req.user.id, cs));
   }));
+  // Active seed pair plus the last 20 revealed ones (for the verifier page).
+  app.get('/api/fair/seeds', wrap((req) => history.seeds(db, req.user.id, fair)));
+
+  // Personal bet history and stats. Filters: ?game=&from=YYYY-MM-DD&to=YYYY-MM-DD&outcome=win|loss|push&page=&pageSize=
+  app.get('/api/bets/history', wrap((req) => history.list(db, req.user.id, req.query)));
+  app.get('/api/bets/stats', wrap((req) => history.stats(db, req.user.id, req.query)));
+  app.get('/api/bets/:id(\\d+)', wrap((req) => history.one(db, req.user.id, req.params.id)));
+
+  // Support tickets (Help page). Staff answer them under /api/admin/support.
+  const ticketLimit = limit('support', 30, HOUR, byUser);
+  app.get('/api/support/tickets', wrap((req) => support.list(req.user.id)));
+  app.post('/api/support/tickets', ticketLimit, wrap((req) => support.create(req.user, req.body || {})));
+  app.get('/api/support/tickets/:id', wrap((req) => support.get(req.user.id, req.params.id)));
+  app.post('/api/support/tickets/:id/reply', ticketLimit, wrap((req) => support.reply(req.user, req.params.id, req.body || {})));
+  app.post('/api/support/tickets/:id/close', wrap((req) => support.close(req.user.id, req.params.id)));
 
   // Games
   app.use('/api/games', limit('games', 600, MIN, byUser)); // ~10 bets a second
   app.post('/api/games/roulette/bet', wrap((req) => rouletteTable.placeBet(req.user.id, req.body || {})));
+  app.post('/api/games/mega/bet', wrap((req) => megaTable.placeBet(req.user.id, req.body || {})));
   app.post('/api/games/crash/bet', wrap((req) => { crashTable.tick(); return crashTable.placeBet(req.user.id, req.body || {}); }));
   app.post('/api/games/crash/cashout', wrap((req) => { crashTable.tick(); return crashTable.cashout(req.user.id); }));
+  app.post('/api/games/coinflip', wrap((req) => coinflipTable.create(req.user.id, req.body || {})));
+  app.post('/api/games/coinflip/:id/join', wrap((req) => coinflipTable.join(req.user.id, req.params.id)));
+  app.post('/api/games/coinflip/:id/bot', wrap((req) => coinflipTable.callBot(req.user.id, req.params.id)));
+  app.post('/api/games/coinflip/:id/cancel', wrap((req) => coinflipTable.cancel(req.user.id, req.params.id)));
+  app.post('/api/games/jackpot/enter', wrap((req) => { jackpotTable.tick(); return jackpotTable.enter(req.user.id, req.body || {}); }));
+  app.post('/api/games/jackpot/leave', wrap((req) => jackpotTable.leave(req.user.id)));
   app.post('/api/games/dice', wrap((req) => dice.play(db, req.user.id, req.body || {})));
   app.post('/api/games/plinko', wrap((req) => plinko.play(db, req.user.id, req.body || {})));
+  // Mines and Towers: one open round per game. GET returns it (or null) so a reload can pick it back up.
+  for (const [name, g] of [['mines', mines], ['towers', towers]]) {
+    app.get(`/api/games/${name}`, wrap((req) => ({ round: g.active(db, req.user.id) })));
+    app.post(`/api/games/${name}/start`, wrap((req) => g.start(db, req.user.id, req.body || {})));
+    app.post(`/api/games/${name}/pick`, wrap((req) => g.pick(db, req.user.id, req.body || {})));
+    app.post(`/api/games/${name}/cashout`, wrap((req) => g.cashout(db, req.user.id)));
+    app.post(`/api/games/${name}/auto`, wrap((req) => g.auto(db, req.user.id, req.body || {})));
+  }
+  app.post('/api/games/limbo', wrap((req) => limbo.play(db, req.user.id, req.body || {})));
   app.post('/api/games/baccarat', wrap((req) => baccarat.play(db, req.user.id, req.body || {})));
   app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));
   app.post('/api/games/blackjack/start', wrap((req) => blackjack.start(db, req.user.id, req.body || {})));
@@ -269,8 +383,9 @@ function createApp({ db, payments }) {
     app.post('/api/dev/simulate-address-deposit', wrap(async (req) => {
       const a = db.prepare('SELECT * FROM deposit_addresses WHERE user_id = ? AND currency = ?').get(req.user.id, String(req.body?.currency));
       if (!a) throw new AppError('Open the deposit address for that coin first', 404);
-      const usd = Number(req.body?.coins);
-      if (!(usd > 0 && usd <= 100_000)) throw new AppError('Enter an amount');
+      const coins = Number(req.body?.coins);
+      if (!(coins > 0 && coins <= 100_000 * config.COINS_PER_USD)) throw new AppError('Enter an amount');
+      const usd = coins / config.COINS_PER_USD;
       const cryptoPaid = await payments.estimateCrypto(a.currency, usd);
       const need = byCode(a.currency).confirmations;
       const paymentId = `mock-pay-${crypto.randomBytes(6).toString('hex')}`;
@@ -292,6 +407,17 @@ function createApp({ db, payments }) {
   // Levels and rakeback (the balance menu in the top bar)
   app.get('/api/vip', wrap((req) => vip.status(db, req.user.id)));
   app.post('/api/vip/rakeback/claim', limit('rakeback', 30, MIN, byUser), wrap((req) => tx(db, () => vip.claim(db, req.user.id))));
+  app.post('/api/vip/rewards/claim', limit('vip-rewards', 30, MIN, byUser), wrap((req) => tx(db, () => vip.claimRewards(db, req.user.id))));
+
+  // Referrals / affiliates
+  app.get('/api/affiliate', wrap((req) => referrals.status(db, req.user.id)));
+  app.post('/api/affiliate/claim', limit('affiliate-claim', 30, MIN, byUser), wrap((req) => tx(db, () => referrals.claim(db, req.user.id))));
+  app.post('/api/affiliate/code', limit('affiliate-code', 10, HOUR, byUser), wrap((req) => {
+    const r = referrals.setCode(db, req.user.id, req.body?.code);
+    logAudit(req, 'referral_code_changed', null, r);
+    return r;
+  }));
+  app.post('/api/affiliate/referrer', limit('affiliate-link', 10, HOUR, byUser), wrap((req) => referrals.link(db, req.user.id, req.body?.code, { ip: ipOf(req), late: true })));
 
   // Bonus
   app.get('/api/bonus', wrap((req) => bonus.status(db, req.user.id)));
@@ -342,7 +468,7 @@ function createApp({ db, payments }) {
     const cents = Math.round(Number(req.body?.coins) * 100);
     const reason = String(req.body?.reason || '').trim().slice(0, 200);
     if (!Number.isInteger(cents) || cents === 0) throw new AppError('Enter a non-zero amount of Coins');
-    if (Math.abs(cents) > 1_000_000_00) throw new AppError('Amount is too large');
+    if (Math.abs(cents) > 12_000_000_00) throw new AppError('Amount is too large');
     if (!reason) throw new AppError('Add a reason');
     const userId = Number(req.params.id);
     const out = tx(db, () => ({ balance: ledger.post(db, userId, 'admin_adjustment', cents, `admin:${req.user.id}: ${reason}`) }));
@@ -405,6 +531,43 @@ function createApp({ db, payments }) {
     const out = chat.mute(req.body?.userId, req.body?.minutes, req.body?.reason, req.user.id);
     logAudit(req, 'chat_mute', `user:${Number(req.body?.userId)}`, { minutes: Number(req.body?.minutes), reason: req.body?.reason ?? null });
     return out;
+  }));
+  app.get('/api/admin/support', wrap((req) => ({ waiting: support.waitingCount(), tickets: support.queue(String(req.query.view || 'open')) })));
+  app.get('/api/admin/support/:id', wrap((req) => support.adminGet(req.params.id)));
+  app.post('/api/admin/support/:id/reply', wrap((req) => {
+    const out = support.adminReply(req.user, req.params.id, req.body || {});
+    logAudit(req, 'support_reply', `ticket:${out.id}`, { close: !!req.body?.close });
+    return out;
+  }));
+  app.post('/api/admin/support/:id/status', wrap((req) => {
+    const out = support.adminSetStatus(req.params.id, req.body?.status);
+    logAudit(req, 'support_status', `ticket:${out.id}`, { status: out.status });
+    return out;
+  }));
+  // Promotions admin: settings for rain / races / reloads / daily case / achievements, promo codes, rain history.
+  app.get('/api/admin/rewards', wrap(() => ({
+    settings: rewards.settingsView(), promos: promos.list(), rains: rain.recent(20), ipGuard: config.rewards.ipGuard,
+    races: db.prepare('SELECT race, settled_at, winners FROM race_results ORDER BY settled_at DESC LIMIT 10').all().map((r) => ({ ...r, winners: JSON.parse(r.winners) })),
+  })));
+  app.post('/api/admin/rewards/settings/:section', wrap((req) => {
+    const out = rewards.saveSettings(db, String(req.params.section), req.body?.values, req.user.id);
+    logAudit(req, 'reward_settings_changed', `settings:${out.section}`, out.changed);
+    return out;
+  }));
+  app.post('/api/admin/promos', wrap((req) => {
+    const p = promos.create(req.user.id, req.body || {});
+    logAudit(req, 'promo_created', `promo:${p.code}`, { amount: p.amount, mode: p.mode, maxUses: p.max_uses });
+    return p;
+  }));
+  app.post('/api/admin/promos/:id/active', wrap((req) => {
+    const p = promos.setActive(req.params.id, !!req.body?.active);
+    logAudit(req, p.active ? 'promo_enabled' : 'promo_disabled', `promo:${p.code}`);
+    return p;
+  }));
+  app.post('/api/admin/rain/start', wrap((req) => {
+    const r = rain.adminStart(req.user.id, req.body?.coins);
+    logAudit(req, 'rain_started', `rain:${r.id}`, { pot: r.pot });
+    return r;
   }));
   app.get('/api/admin/audit', wrap(() => audit.recent(db, 200)));
   // Tamper check: every balance equals its ledger, and the audit chain is unbroken.

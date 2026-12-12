@@ -1,4 +1,7 @@
-// Central configuration. All money is stored as integer cents of a Coin (1 Coin = 100 cents ≈ 1 USD).
+// Central configuration. All money is stored as integer cents of a Coin (1 Coin = 100 cents).
+// Exchange rate: 1 USD = COINS_PER_USD Coins. Every Coin amount below is sized for this rate.
+// Changing it on a live site also needs existing balances rescaled: src/db.js does that once at startup
+// (see rescaleForCoinRate) by comparing it with the rate the database was last run with.
 module.exports = {
   // MODE:
   //   play    - mock payment provider, "simulate deposit" button, no real funds (default)
@@ -57,7 +60,8 @@ module.exports = {
   TRUST_PROXY: Number(process.env.TRUST_PROXY || 0),
   DB_PATH: process.env.DB_PATH || 'casino.db',
   MIN_AGE: 18,
-  MIN_BET: 10, // 0.10 Coins
+  COINS_PER_USD: 12,
+  MIN_BET: 1_00, // 1 Coin (≈ 0.08 USD)
   // No maximum bet: any stake up to your balance. MAX_AMOUNT is only an overflow guard (keeps
   // stake x the biggest multiplier well inside safe integer range).
   MAX_AMOUNT: 99_999_999_99, // 99,999,999.99 Coins (crash: amount x 100000 stays under 2^53)
@@ -75,10 +79,25 @@ module.exports = {
     spinSeconds: 8, // 6s spin animation + 2s showing the result
     jackpot: {
       streak: 3, // green this many rounds in a row pays the jackpot to that round's green bets
-      seed: 100_00, // pool restarts here after a payout (100 Coins)
+      seed: 1_200_00, // pool restarts here after a payout (1,200 Coins ≈ 100 USD)
       contributionPercent: 0.5, // share of every roulette bet added to the pool (paid by the house)
-      dripPerRound: 5, // 0.05 Coins added every round so the pool keeps counting up; 0 to turn off
+      dripPerRound: 60, // 0.60 Coins (≈ 0.05 USD) added every round so the pool keeps counting up; 0 to turn off
     },
+  },
+  // Mega Roulette: one shared wheel, bet on a multiplier. A win pays the multiplier on top of the stake
+  // (1x pays 1:1, 50x pays 50:1). Segment counts (54 in all, each segment equally likely):
+  //   1x  25 segments  46.3% chance  returns 2x   RTP 92.6%
+  //   2x  17 segments  31.5% chance  returns 3x   RTP 94.4%
+  //   5x   8 segments  14.8% chance  returns 6x   RTP 88.9%
+  //   50x  1 segment    1.9% chance  returns 51x  RTP 94.4%  (about once every 54 rounds)
+  //   dead 3 segments   5.6% chance  pays nobody
+  // 54 segments can't give every bet the same edge; 108 segments (2/51/34/17 + 4 dead) gives exactly 5.6% on all,
+  // at the cost of thinner segments. Change a count and the wheel is rebuilt to match.
+  mega: {
+    counts: { 50: 1, 0: 3, 5: 8, 2: 17, 1: 25 },
+    bettingSeconds: 20,
+    closingSeconds: 2.5,
+    spinSeconds: 14, // ~11 s teasing spin + 3 s showing the result
   },
   // Shared rounds: after each crash the crashed screen stays up for bettingSeconds while everyone bets
   // on the next round, then the rocket launches.
@@ -113,6 +132,21 @@ module.exports = {
   // Dice: roll 0.00-99.99. Multiplier = (1 - houseEdge) * 100 / winChance, so every bet returns 94%.
   // maxChance 93% keeps the lowest multiplier above 1x (0.94 / 0.93 = 1.0107x): every winning roll pays more than the stake.
   dice: { houseEdge: 0.06, minChance: 0.01, maxChance: 93 },
+  // Mines: a 5x5 grid hides 1-24 mines. Each safe tile raises the multiplier; cash out any time, or hit a mine and lose.
+  // Multiplier after k safe tiles = (1 - houseEdge) / P(k safe tiles in a row), rounded down to 0.01x, so every
+  // cash-out point returns 94%. With 1 mine the first tile pays 0.97x (below the stake); from the second it pays more.
+  mines: { houseEdge: 0.06, tiles: 25, maxMultiplier: 1_000_000 },
+  // Limbo: pick a target multiplier; the result is (1 - houseEdge) / (1 - roll), so P(result >= target) = 94% / target.
+  limbo: { houseEdge: 0.06, minTarget: 1.01, maxTarget: 1_000_000 },
+  // Towers: climb 9 rows, picking one tile per row. Each difficulty sets tiles per row and how many hide a skull.
+  // Multiplier after k rows = (1 - houseEdge) / (safe / tiles)^k, rounded down to 0.01x (94% at every step).
+  towers: {
+    houseEdge: 0.06, rows: 9, maxMultiplier: 1_000_000,
+    difficulties: {
+      easy: { tiles: 4, bombs: 1 }, medium: { tiles: 3, bombs: 1 }, hard: { tiles: 2, bombs: 1 },
+      expert: { tiles: 3, bombs: 2 }, master: { tiles: 4, bombs: 3 },
+    },
+  },
   plinko: {
     // Payout tables (stake included), listed edge -> center for one half of the board; the other half mirrors.
     // Each table is tuned to ~94% RTP (same 6% edge as crash and dice). test/unit.test.js checks every one.
@@ -125,6 +159,32 @@ module.exports = {
     },
     // Extreme mode: always 16 rows. 10,000x needs all 16 bounces the same way: 1 in 65,536 per edge.
     extreme: { rows: 16, table: [10000, 400, 40, 6, 1.6, 0.4, 0.2, 0, 0] },
+  },
+
+  // Player vs player games. The house takes houseCut of every pot (stake included) and never plays a side,
+  // except the coinflip house bot, which takes the open side at the same odds (winner gets 2 x stake x 0.95).
+  // Stakes count towards wagering, levels and rakeback when the game is decided (not when the stake is
+  // put down), so cancelled coinflips and jackpot entries taken back never count.
+  pvp: {
+    houseCut: 0.05,
+    // Two accounts of one person could pass bonus money to each other through a PvP pot, so PvP is closed
+    // while a deposit bonus is active. Set true to allow it anyway.
+    allowWithBonus: false,
+  },
+  coinflip: {
+    maxOpenPerPlayer: 5, // open (unjoined) games one player can have at once
+    // The creator can call the house bot to take the other side. Seconds the game must have been open first
+    // (0 = straight away).
+    botAfterSeconds: 0,
+    flipSeconds: 8, // longest coin animation (each flip is random, about 3-8 s); the result is decided at the join, this is only for the browser
+  },
+  jackpot: {
+    roundSeconds: 30, // countdown that starts once a second player has joined the pot
+    spinSeconds: 7, // the wheel spin after the draw
+    showSeconds: 4, // winner shown before the next round opens
+    maxEntriesPerPlayer: 10, // deposits one player can make into one round
+    maxPlayers: 50,
+    announceMinCoins: 1_200_00, // wins at or over this (1,200 Coins ≈ 100 USD) are announced in chat
   },
 
   // Live chat shown beside every game.
@@ -144,38 +204,144 @@ module.exports = {
   // Rules against abuse (bonus laundering, stolen accounts, spam):
   tips: {
     enabled: true,
-    minCoins: 1_00, // smallest tip
-    maxCoins: 1_000_00, // largest single tip
-    dailyMaxCoins: 5_000_00, // most a player can send in any 24 hours
+    minCoins: 12_00, // smallest tip (≈ 1 USD)
+    maxCoins: 12_000_00, // largest single tip (≈ 1,000 USD)
+    dailyMaxCoins: 60_000_00, // ≈ 5,000 USD, most a player can send in any 24 hours
     cooldownMs: 10_000, // gap between two tips from one player
     perHour: 20, // and at most this many an hour
     requireKyc: true, // sender must be verified, same as for withdrawals (received tips can be withdrawn)
-    minLevel: 3, // sender must have reached this level (level 3 = 90 Coins wagered), so fresh accounts can't tip
-    announceMinCoins: 1_00, // tips at or over this are announced in chat
+    minLevel: 3, // sender must have reached this level (level 3 = 1,080 Coins wagered), so fresh accounts can't tip
+    announceMinCoins: 12_00, // tips at or over this are announced in chat
+  },
+
+  // ---------------------------------------------------------------- Promotions (src/rewards.js and friends)
+  // Every free reward goes through rewards.grant() and is paid one of two ways:
+  //   cash  - normal Coins, but counted as a deposit for the 3x deposit wagering rule (like a received tip), so a
+  //           free reward can't be withdrawn without being played through or paying the early-withdrawal fee
+  //   bonus - a bonus with its own wagering (wagerMultiplier x the amount, 45x by default). Locks withdrawals until
+  //           wagered or forfeited, and the bonus max bet applies, exactly like the deposit bonuses.
+  // Admins can change most of the numbers below on the Admin page (saved in the database, they win over this file).
+  rewards: {
+    // Alt-account guard: a reward that anyone can claim (rain, daily case, reloads, promo codes) can only be claimed by
+    // one account per IP address. Accounts that have logged in from the same IP count as the same player.
+    // Off in play mode, where every test account comes from the same computer.
+    ipGuard: process.env.REWARDS_IP_GUARD ? process.env.REWARDS_IP_GUARD === '1' : process.env.MODE === 'live' || process.env.MODE === 'sandbox',
+  },
+  // Chat rain: a pot split evenly between the players who join it while it is open.
+  rain: {
+    enabled: true,
+    everyMinutes: 30, // the house starts a rain this often
+    potCoins: 120_00, // house pot per rain (≈ 10 USD)
+    joinSeconds: 60, // how long each rain stays open for joining
+    maxEntries: 100,
+    // Who can join: level, recent real wagering and recent chatting keep throwaway accounts out.
+    minLevel: 2, // level 2 = 480 Coins wagered in total
+    minWager24h: 60_00, // must have wagered 60 Coins (≈ 5 USD) in the last 24 hours
+    chattedWithinMinutes: 60, // must have said something in chat in the last hour (0 = not needed)
+    requireKyc: false,
+    mode: 'cash',
+    // Players can start a rain or add to an open one from their own balance. Same rules as tipping.
+    player: { enabled: true, minCoins: 60_00, maxCoins: 12_000_00, dailyMaxCoins: 60_000_00, minLevel: 3, requireKyc: true },
+  },
+  // Wager races: everyone's wagering in the period is ranked and the top places win prizes when it ends.
+  // Blackjack counts 10% (its edge is ~0.6%), every other game 100%, like the bonus wagering.
+  races: {
+    enabled: true,
+    daily: { prizes: [250_00, 150_00, 90_00, 50_00, 30_00, 10_00, 10_00, 10_00], minWager: 60_00 }, // 600 Coins ≈ 50 USD, ends 00:00 UTC
+    weekly: { prizes: [1200_00, 720_00, 480_00, 360_00, 240_00, 180_00, 120_00, 120_00, 90_00, 90_00], minWager: 600_00 }, // 3,600 Coins ≈ 300 USD, ends Monday 00:00 UTC
+    weight: { blackjack: 0.1 },
+    mode: 'cash',
+  },
+  // Reload bonuses: claim once a day / once a week. The amount depends on your level ([from level, Coins cents]),
+  // but is never more than capEdgeShare of the house edge on what you wagered in the period before (so a reload
+  // is always a share of what the house expects to have won from you, and an idle account gets nothing).
+  reload: {
+    enabled: true,
+    daily: [[5, 6_00], [10, 12_00], [25, 30_00], [50, 60_00], [100, 120_00], [150, 240_00], [400, 600_00], [1000, 1_200_00]],
+    weekly: [[5, 30_00], [10, 60_00], [25, 150_00], [50, 300_00], [100, 600_00], [150, 1_200_00], [400, 3_000_00], [1000, 6_000_00]],
+    capEdgeShare: 0.5,
+    mode: 'cash',
+  },
+  // Daily free case: one free open per day (UTC) for players who have deposited and reached minLevel.
+  // [prize in cents, weight]. Expected value with these numbers: ~0.67 Coins a day.
+  dailyCase: {
+    enabled: true,
+    minLevel: 1,
+    requireDeposit: true,
+    prizes: [[10, 500], [25, 300], [50, 120], [1_00, 50], [5_00, 20], [12_00, 8], [120_00, 2]],
+    mode: 'cash',
+  },
+  // Promo codes are made on the Admin page. These are the defaults for a new code.
+  promos: { defaultMode: 'bonus', defaultWagerMultiplier: 45 },
+  // Achievement rewards in cents (0 = badge only). The achievements themselves are listed in src/achievements.js.
+  achievements: {
+    enabled: true,
+    rewards: {
+      first_bet: 1_00, wager_1k: 6_00, wager_10k: 30_00, wager_100k: 150_00, wager_1m: 600_00,
+      multi_10x: 1_00, multi_100x: 5_00, multi_1000x: 25_00, all_games: 6_00, first_deposit: 6_00,
+      race_podium: 30_00, rain_catcher: 0, chatter: 0, big_win: 0,
+    },
+    mode: 'cash',
   },
 
   // Player levels. Everyone starts at level 0 and levels up from the total amount they have wagered.
-  // Reaching level L takes levelBase x L² wagered in total, so each level costs 20 Coins more than the last:
-  // level 1 = 10 Coins, 10 = 1,000, 100 = 100,000, 500 = 2.5M, 1000 = 10M, 2000 = 40M. There is no top level.
-  // Levels are a badge only (profile, top bar, chat); rakeback below does not depend on them.
+  // Reaching level L takes levelBase x L² wagered in total, so each level costs 240 Coins (≈ 20 USD) more than the last:
+  // level 1 = 120 Coins, 10 = 12,000, 100 = 1.2M, 500 = 30M, 1000 = 120M, 2000 = 480M. There is no top level.
+  // Tiers come with perks (below): a rakeback boost and level-up rewards.
   vip: {
-    levelBase: 10_00,
+    levelBase: 120_00, // 120 Coins ≈ 10 USD
     // [first level, name, colour]. The colour tints the level badge.
     tiers: [
       [0, 'Unranked', '#93a0b4'], [1, 'Bronze', '#d08b4f'], [10, 'Silver', '#c3ccd9'], [50, 'Gold', '#f2b632'],
       [150, 'Platinum', '#4fd6c4'], [400, 'Diamond', '#6aa9ff'], [1000, 'Obsidian', '#a77bff'], [2000, 'Legend', '#ff5d8f'],
     ],
+    // VIP perks, one row per tier above (same order). Every reward is a share of the house edge on the player's own
+    // bets (stake x the game's edge from rakeback.edge x the share), never a fixed amount, so no tier can be farmed
+    // at a profit, blackjack included.
+    //   rakebackBoost - percentage points added to the weekly rakeback share (Gold on the 5% step gets 7%)
+    //   levelUp       - % of the edge on bets made since the last level-up, paid out at each new level
+    perks: [
+      { rakebackBoost: 0, levelUp: 5 }, // Unranked
+      { rakebackBoost: 0, levelUp: 5 }, // Bronze
+      { rakebackBoost: 1, levelUp: 6 }, // Silver
+      { rakebackBoost: 2, levelUp: 7 }, // Gold
+      { rakebackBoost: 3, levelUp: 8 }, // Platinum
+      { rakebackBoost: 4, levelUp: 9 }, // Diamond
+      { rakebackBoost: 5, levelUp: 10 }, // Obsidian
+      { rakebackBoost: 5, levelUp: 10 }, // Legend
+    ],
+    // Reaching a new tier also pays this % of the edge on every bet made in the tier before it, on top of the level-up reward.
+    tierUp: 5,
+    minClaim: 1, // cents
+  },
+  // Worst case for the house (a Legend on the top weekly rakeback step who was referred by an affiliate):
+  // rakeback 20 + 5, level-up 10, tier-up 5, affiliate commission 10 = 50% of the edge. Typical players get
+  // 15-25% back, and the house keeps at least half of its edge on every bet. test/referrals.test.js checks this.
+
+  // Referrals / affiliates. Every player gets a link (/?ref=CODE). Players who sign up with it are theirs for life, and
+  // the referrer earns commission = the referred player's stake x the game's house edge x commission %, claimable
+  // any time from the Affiliates page. Since it is a share of the edge, the house always keeps most of what a referred
+  // player is expected to lose, and referring yourself can never pay (you'd lose the full edge to get 10% of it back).
+  referrals: {
+    commission: 10, // % of the house edge
+    minClaim: 1, // cents
+    // A code can be added after signup until the account is this old, as long as it has made no deposit yet.
+    lateLinkDays: 7,
+    // Self-referral guards: refuse the link when the new account shares a signup/login IP or a postal address
+    // with the referrer. Turn blockSameIp off if many real players share one IP (cafés, campuses, carrier NAT).
+    blockSameIp: true,
+    blockSameAddress: true,
   },
   // Rakeback: a share of the house edge on every bet is paid back, claimable any time from the balance menu.
   // The share grows with how much the player has wagered this week (weeks start Monday 00:00 UTC).
   // Rakeback = stake x the game's house edge x the share, so it is always a slice of the expected profit:
   // at 6% edge, 5% -> 0.30% of the stake, 20% -> 1.20%. The house keeps 80-95% of its edge.
   rakeback: {
-    // [weekly wager in cents needed, share of the house edge in %]
-    weekly: [[0, 5], [500_00, 7.5], [2_500_00, 10], [10_000_00, 12.5], [50_000_00, 15], [250_000_00, 20]],
+    // [weekly wager in cents needed, share of the house edge in %]. 0 / 500 / 2.5k / 10k / 50k / 250k USD.
+    weekly: [[0, 5], [6_000_00, 7.5], [30_000_00, 10], [120_000_00, 12.5], [600_000_00, 15], [3_000_000_00, 20]],
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
     // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus).
-    edge: { roulette: 0.06, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, blackjack: 0.005 },
+    edge: { roulette: 0.06, mega: 0.055, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, mines: 0.06, limbo: 0.06, towers: 0.06, blackjack: 0.005, coinflip: 0.05, jackpot: 0.05 },
     minClaim: 1, // cents (0.01 Coins)
   },
 
@@ -183,13 +349,13 @@ module.exports = {
     matchPercent: 100, // 100% match of first deposit
     // Match per deposit: 1st deposit 100%, 2nd 50%, 3rd 75%. Each has the same cap, minimum and wagering.
     depositMatches: [100, 50, 75],
-    maxBonus: 100_00, // up to 100 Coins
-    minDeposit: 10_00, // 10 Coins
+    maxBonus: 1_200_00, // up to 1,200 Coins (≈ 100 USD)
+    minDeposit: 120_00, // 120 Coins (≈ 10 USD)
     wagerMultiplier: 45, // bonus amount x45 must be wagered
-    maxBetWhileActive: 10_00, // 10 Coins
+    maxBetWhileActive: 120_00, // 120 Coins (≈ 10 USD)
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
+    wagerContribution: { roulette: 1, mega: 1, crash: 1, blackjack: 0.1, baccarat: 1, coinflip: 1, jackpot: 1 },
   },
 
   // Every deposit has to be bet 3x before it can be withdrawn. Withdrawing earlier is allowed, but 15% of the
@@ -211,19 +377,21 @@ module.exports = {
 
   // minCoins/maxCoins apply to fixed-amount deposit requests. Payments to a permanent address are credited at
   // whatever arrives; ones under addressMinCoins are kept for an admin instead of credited (dust).
-  deposits: { minCoins: 10_00, maxCoins: 50_000_00, addressMinCoins: Number(process.env.DEPOSIT_ADDRESS_MIN || 1_00), rateCacheSeconds: 60 },
+  // Defaults: 120 / 600,000 / 12 Coins (≈ 10 / 50,000 / 1 USD).
+  deposits: { minCoins: 120_00, maxCoins: 600_000_00, addressMinCoins: Number(process.env.DEPOSIT_ADDRESS_MIN || 12_00), rateCacheSeconds: 60 },
   withdrawals: {
-    minCoins: 20_00,
+    minCoins: 240_00, // ≈ 20 USD
     requireKyc: true,
     // manual   - every withdrawal waits in the admin panel; you send the crypto yourself and mark it paid (default)
     // provider - approved withdrawals are paid out through NOWPayments, small ones automatically (limits below)
     payouts: process.env.WITHDRAWAL_PAYOUTS === 'provider' ? 'provider' : 'manual',
     // Withdrawals at or under this go out automatically; larger ones wait for an admin (AML review).
-    autoApproveMaxCoins: Number(process.env.WITHDRAWAL_AUTO_APPROVE_MAX || 500_00),
+    autoApproveMaxCoins: Number(process.env.WITHDRAWAL_AUTO_APPROVE_MAX || 6_000_00),
+    // Defaults ≈ 500 USD per withdrawal, 1,000 USD per player per day, 5,000 USD per hour, 100,000 USD max.
     // Caps on automatic payouts, so a stolen account or a bug can't drain the hot wallet. Over a cap, the
     // withdrawal waits for an admin instead.
-    autoApproveDailyPerUser: Number(process.env.WITHDRAWAL_AUTO_DAILY_PER_USER || 1_000_00),
-    autoApproveHourlyTotal: Number(process.env.WITHDRAWAL_AUTO_HOURLY_TOTAL || 5_000_00),
-    maxCoins: Number(process.env.WITHDRAWAL_MAX || 100_000_00),
+    autoApproveDailyPerUser: Number(process.env.WITHDRAWAL_AUTO_DAILY_PER_USER || 12_000_00),
+    autoApproveHourlyTotal: Number(process.env.WITHDRAWAL_AUTO_HOURLY_TOTAL || 60_000_00),
+    maxCoins: Number(process.env.WITHDRAWAL_MAX || 1_200_000_00),
   },
 };

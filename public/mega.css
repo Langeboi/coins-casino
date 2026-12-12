@@ -1,0 +1,61 @@
+/* Mega Roulette. Shares the timer bar, status row and bet columns with roulette.css. */
+.mega { --m1: #3d8bfd; --m2: #22c47a; --m5: #ff4d6d; --m50: #f2b632; --m0: #2a3647; }
+.m-head { margin-bottom: 8px; }
+.m-drought { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--bg); border: 1px solid #f2b63240; font-size: 13px; font-weight: 700; font-family: var(--font-num); color: #ffd98a; }
+.m-drought.hot { background: #f2b63222; border-color: var(--accent); animation: m-hot 1s ease-in-out infinite; }
+.m-gem { width: 10px; height: 10px; background: var(--accent); transform: rotate(45deg); border-radius: 2px; box-shadow: 0 0 8px var(--accent); }
+@keyframes m-hot { 50% { box-shadow: 0 0 18px #f2b63288; } }
+
+.m-wheel-wrap { position: relative; display: flex; justify-content: center; padding: 22px 0 8px;
+  background: radial-gradient(closest-side, #ffffff08, transparent 70%); transition: background .4s; }
+.m-wheel-wrap.m-tense { background: radial-gradient(closest-side, #f2b63233, transparent 75%); }
+.m-wheel-box { position: relative; max-width: 100%; }
+.m-wheel-box canvas { display: block; border-radius: 50%; box-shadow: 0 14px 40px #0008; }
+.m-pointer { position: absolute; left: 50%; top: -12px; width: 28px; height: 30px; transform: translateX(-50%); transform-origin: 50% 10%; z-index: 3; filter: drop-shadow(0 3px 4px #000b); }
+.m-hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 66%; aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; text-align: center; }
+.m-hub-big { font: 800 clamp(34px, 11vw, 64px)/1 var(--font-num); font-variant-numeric: tabular-nums; }
+.m-hub-sub { font-size: 12.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); min-height: 16px; }
+.m-hub[data-mode=urgent] .m-hub-big { color: #ff8f6b; }
+.m-hub[data-mode=rolling] .m-hub-big::after { content: ''; display: block; width: 26px; height: 26px; border-radius: 50%; border: 3px solid #ffffff22; border-top-color: var(--accent); animation: m-rot .8s linear infinite; }
+.m-hub[data-mode=result] .m-hub-big { animation: m-pop .4s ease-out; }
+@keyframes m-rot { to { transform: rotate(360deg); } }
+@keyframes m-pop { from { transform: scale(.6); opacity: 0; } }
+
+.m-res { font-family: var(--font-num); font-weight: 800; }
+.m-res-1 { color: #7fb2ff; } .m-res-2 { color: #5fe0a2; } .m-res-5 { color: #ff8098; } .m-res-0 { color: var(--muted); }
+.m-res-50 { color: var(--accent); text-shadow: 0 0 14px #f2b63299; }
+
+.m-history { display: flex; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
+.m-chip { flex: none; min-width: 34px; padding: 2px 6px; border-radius: 6px; text-align: center; font: 700 11.5px/16px var(--font-num); color: #fff; background: var(--m0, #2a3647); }
+.m-chip-1 { background: #3d8bfd; } .m-chip-2 { background: #22c47a; } .m-chip-5 { background: #ff4d6d; }
+.m-chip-50 { background: #f2b632; color: #2f2814; box-shadow: 0 0 10px #f2b63299; } .m-chip-0 { background: #2a3647; color: var(--muted); }
+
+.m-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.m-bet { padding: 12px 14px; }
+.m-bet b { font-family: var(--font-num); font-size: 18px; }
+.m-bet-1 { background: var(--m1); } .m-bet-2 { background: var(--m2); } .m-bet-5 { background: var(--m5); }
+.m-bet-50 { background: linear-gradient(135deg, #f7c84a, #d99a12); color: #2f2814; box-shadow: 0 0 18px #f2b63240; }
+.m-bet-50 .r-x { background: #2f281422; }
+.m-bet:disabled { opacity: .55; cursor: default; }
+.m-bet.m-hit { opacity: 1; box-shadow: 0 0 0 2px #fff, 0 0 22px #ffffff55; }
+
+.m-seg { display: flex; }
+.m-seg button { flex: 1; padding: 0 6px; }
+.bet-panel .m-seg .m-pick-1.on { background: #3d8bfd; color: #fff; } .bet-panel .m-seg .m-pick-2.on { background: #22c47a; color: #fff; }
+.bet-panel .m-seg .m-pick-5.on { background: #ff4d6d; color: #fff; } .bet-panel .m-seg .m-pick-50.on { background: #f2b632; color: #2f2814; }
+#mautobox .auto-row { margin-top: 0; }
+
+.m-odds { margin-top: auto; padding: 12px; border-radius: 10px; background: var(--bg); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.m-odds-head { font-weight: 700; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+.m-odds-row { display: grid; grid-template-columns: 12px 44px 1fr auto; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.m-sw { width: 12px; height: 12px; border-radius: 3px; }
+.m-odds-note { margin: 2px 0 0; font-size: 12px; }
+
+@media (max-width: 900px) {
+  .m-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .m-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .m-wheel-wrap { padding-top: 20px; }
+  .m-history { max-width: 100%; }
+}

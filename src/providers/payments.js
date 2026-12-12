@@ -1,6 +1,6 @@
-// Crypto payment provider interface (1 Coin = 1 USD):
+// Crypto payment provider interface. Providers work in USD; src/money.js converts to Coins (config.COINS_PER_USD):
 //   currencies(): [{ code, name, network }]
-//   createDeposit({ orderId, coins, code, callbackUrl }): Promise<{ providerId, address, cryptoAmount }>
+//   createDeposit({ orderId, coins, usd, code, callbackUrl }): Promise<{ providerId, address, cryptoAmount }>
 //   parseDepositWebhook(rawBody, headers): { providerId, orderId, status, usdPaid }   (throws on bad signature)
 //       status: waiting | confirming | finished | partially_paid | failed | expired
 //   estimateCrypto(code, usd): Promise<string>     crypto amount worth `usd`
@@ -14,6 +14,7 @@
 const crypto = require('node:crypto');
 const { request } = require('./http');
 const { totp } = require('./totp');
+const money = require('../money');
 
 // `provider` is the NOWPayments ticker. Check GET /v1/currencies on your account if one is rejected.
 // confirmations: what the network usually needs before the provider reports the payment as final (shown to players).
@@ -53,11 +54,11 @@ class NowPaymentsProvider {
     return request(this.cfg.baseUrl + path, { ...opts, headers: { 'x-api-key': this.cfg.apiKey, ...(opts.headers || {}) } });
   }
 
-  async createDeposit({ orderId, coins, code, callbackUrl }) {
+  async createDeposit({ orderId, usd, code, callbackUrl }) {
     const c = byCode(code);
     const p = await this.api('/v1/payment', {
       method: 'POST',
-      body: { price_amount: coins / 100, price_currency: 'usd', pay_currency: c.provider, ipn_callback_url: callbackUrl, order_id: String(orderId), order_description: `Coins deposit #${orderId}` },
+      body: { price_amount: usd, price_currency: 'usd', pay_currency: c.provider, ipn_callback_url: callbackUrl, order_id: String(orderId), order_description: `Coins deposit #${orderId}` },
     });
     return { providerId: String(p.payment_id), address: p.pay_address, cryptoAmount: String(p.pay_amount), extraId: p.payin_extra_id || null };
   }
@@ -75,7 +76,7 @@ class NowPaymentsProvider {
     const cur = byProvider(b.pay_currency);
     return {
       providerId: String(b.payment_id), orderId: String(b.order_id), status: b.payment_status, usdPaid: Number(b.price_amount) * paidRatio,
-      priceCoins: Math.round(Number(b.price_amount) * 100), currency: cur ? cur.code : undefined,
+      priceCoins: money.priceToCoins(b.price_amount), currency: cur ? cur.code : undefined,
       // Permanent-address deposits: a re-deposit names the first payment on the address in parent_payment_id.
       parentId: b.parent_payment_id ? String(b.parent_payment_id) : String(b.payment_id),
       cryptoPaid: b.actually_paid !== undefined && b.actually_paid !== null ? String(b.actually_paid) : null,
@@ -165,15 +166,15 @@ const MOCK_PRICES = { BTC: 95000, ETH: 3500, USDT: 1, 'USDT-ERC20': 1, USDC: 1, 
 class MockPaymentProvider {
   constructor(secret = 'mock-ipn-secret') { this.secret = secret; this.payments = new Map(); }
   currencies() { return publicList(); }
-  async createDeposit({ orderId, coins, code }) {
+  async createDeposit({ orderId, coins, usd, code }) {
     const providerId = `mock-${crypto.randomBytes(6).toString('hex')}`;
-    const cryptoAmount = await this.estimateCrypto(code, coins / 100);
+    const cryptoAmount = await this.estimateCrypto(code, usd);
     this.payments.set(providerId, { orderId, coins, cryptoAmount });
     return { providerId, address: `mock-${code.toLowerCase()}-${crypto.randomBytes(12).toString('hex')}`, cryptoAmount };
   }
   // Builds a signed IPN like the real provider would send. Used by the "simulate deposit" button and tests.
   fakeDepositIpn(providerId, orderId, coins, status = 'finished') {
-    const body = JSON.stringify({ payment_id: providerId, order_id: String(orderId), payment_status: status, price_amount: coins / 100 });
+    const body = JSON.stringify({ payment_id: providerId, order_id: String(orderId), payment_status: status, price_amount: money.coinsToUsd(coins) });
     return { body, headers: { 'x-mock-signature': this.sign(body) } };
   }
   sign(body) { return crypto.createHmac('sha256', this.secret).update(body).digest('hex'); }
@@ -186,7 +187,7 @@ class MockPaymentProvider {
     if (b.parent_payment_id) {
       return { providerId: b.payment_id, parentId: b.parent_payment_id, status: b.payment_status, currency: b.pay_currency, cryptoPaid: b.actually_paid, usdAtFiat: null, txHash: b.payin_hash || null, confirmations: b.confirmations ?? null };
     }
-    return { providerId: b.payment_id, orderId: b.order_id, status: b.payment_status, usdPaid: Number(b.price_amount), priceCoins: Math.round(Number(b.price_amount) * 100) };
+    return { providerId: b.payment_id, orderId: b.order_id, status: b.payment_status, usdPaid: Number(b.price_amount), priceCoins: money.priceToCoins(b.price_amount) };
   }
   async estimateCrypto(code, usd) { return (Math.ceil((usd / MOCK_PRICES[code]) * 1e8) / 1e8).toFixed(8); } // round up: a simulated 120 is credited as 120
   async rates() { return { ...MOCK_PRICES }; }

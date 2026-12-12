@@ -1,5 +1,5 @@
-// FeatureSpins: player levels and rakeback. The balance in the top bar opens a small menu with your level,
-// progress to the next one and claimable rakeback. The Bonuses page lists every tier and rate.
+// FeatureSpins: player levels, VIP tiers and rakeback. The balance in the top bar opens a small menu with your level,
+// progress to the next one, claimable VIP rewards and rakeback. The Bonuses page lists every tier, its perks and rate.
 // Uses app.js helpers ($, esc, api, coins, toast, state, setBalance...) at call time.
 
 function vipTier(level) {
@@ -33,12 +33,36 @@ function rakebackHtml(s) {
   const canClaim = r.available >= r.minClaim;
   const next = r.next ? `Wager <b>◎ ${coins(r.next.at - r.weekWagered)}</b> more this week for ${fmtShare(r.next.share)}.` : 'You are on the top rakeback rate.';
   return `<div class="rb">
-      <div class="rb-head"><span>Rakeback</span><span class="rb-rate">${fmtShare(r.share)} of house edge</span></div>
+      <div class="rb-head"><span>Rakeback</span><span class="rb-rate">${fmtShare(r.share)} of house edge${r.boost ? ` <span class="rb-boost" title="${esc(s.tier.name)} tier boost">+${fmtShare(r.boost)}</span>` : ''}</span></div>
       <div class="rb-claim"><b><span class="coin-dot"></span>${coins(r.available)}</b>
         <button class="btn-primary rb-btn" ${canClaim ? '' : 'disabled'}>Claim</button></div>
       <div class="rb-note">About ◎ ${r.perHundred.toFixed(2)} back per ◎ 100 wagered. ${next}</div>
       <div class="rb-week"><span>This week <b>◎ ${coins(r.weekWagered)}</b></span><span>Resets in ${fmtLeft(r.weekEndsAt - Date.now())}</span></div>
     </div>`;
+}
+
+const tierPerks = (i) => { const p = state.cfg?.vip?.perks || []; return p[i] || p[p.length - 1] || { rakebackBoost: 0, levelUp: 0 }; };
+
+// VIP rewards: paid at every level-up (and a bigger one at every new tier), claimed like rakeback.
+function rewardsHtml(s) {
+  const r = s.rewards;
+  const canClaim = r.available >= r.minClaim;
+  return `<div class="rb vr">
+      <div class="rb-head"><span>VIP rewards</span><span class="rb-rate">${fmtShare(s.perks.levelUp)} of edge per level</span></div>
+      <div class="rb-claim"><b><span class="coin-dot"></span>${coins(r.available)}</b>
+        <button class="btn-primary vr-btn" ${canClaim ? '' : 'disabled'}>Claim</button></div>
+      <div class="rb-note">Building up for level ${(s.level + 1).toLocaleString()}: <b>◎ ${coins(r.pendingLevel)}</b>${s.nextTier ? ` · ${esc(s.nextTier.name)} bonus: <b>◎ ${coins(r.pendingTier)}</b>` : ''}</div>
+    </div>`;
+}
+
+async function claimRewards(btn, after) {
+  btn.disabled = true;
+  try {
+    const r = await api('/api/vip/rewards/claim', { method: 'POST' });
+    setBalance(r.balance);
+    toast(`◎ ${coins(r.claimed)} VIP rewards added to your balance`);
+  } catch (e) { toast(e.message, true); }
+  after?.();
 }
 
 async function claimRakeback(btn, after) {
@@ -92,8 +116,10 @@ async function openBalanceMenu() {
     </div>
     ${levelProgressHtml(s)}
     <div class="bm-wager" data-wagering="compact"></div>
+    ${rewardsHtml(s)}
     ${rakebackHtml(s)}
-    <nav class="bm-links"><a href="#/wallet">Wallet</a><a href="#/bonuses">Bonuses</a><a href="#/profile">Profile</a></nav>`;
+    <nav class="bm-links"><a href="#/wallet">Wallet</a><a href="#/bonuses">VIP</a><a href="#/affiliates">Affiliates</a><a href="#/profile">Profile</a></nav>`;
+  m.querySelector('.vr-btn').addEventListener('click', (e) => claimRewards(e.currentTarget, () => { if (balanceMenu.el === m) openBalanceMenu(); }));
   m.querySelector('.rb-btn').addEventListener('click', (e) => claimRakeback(e.currentTarget, () => { if (balanceMenu.el === m) openBalanceMenu(); }));
   m.querySelectorAll('.bm-links a').forEach((a) => a.addEventListener('click', closeBalanceMenu));
   paintWagering();
@@ -113,29 +139,47 @@ addEventListener('resize', placeBalanceMenu);
 addEventListener('hashchange', closeBalanceMenu);
 
 // ------------------------------------------------------------------ Bonuses page card
+const vipWhen = (iso) => new Date(String(iso).replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
 async function renderVipCard(el) {
   const v = state.cfg.vip;
   const s = state.me ? await api('/api/vip').catch(() => null) : null;
+  const myTier = s ? v.tiers.findIndex((t) => t[1] === s.tier.name) : -1;
   const tiers = v.tiers.map((t, i) => {
     const to = v.tiers[i + 1] ? v.tiers[i + 1][0] - 1 : null;
-    return `<tr><td>${levelBadge(t[0])} <b style="color:${esc(t[2])}">${esc(t[1])}</b></td><td>${t[0].toLocaleString()}${to === null ? '+' : to > t[0] ? `–${to.toLocaleString()}` : ''}</td><td>◎ ${coins(v.levelBase * t[0] * t[0])}</td></tr>`;
+    const p = tierPerks(i);
+    return `<tr class="${i === myTier ? 'mine' : ''}"><td>${levelBadge(t[0])} <b style="color:${esc(t[2])}">${esc(t[1])}</b></td><td>${t[0].toLocaleString()}${to === null ? '+' : to > t[0] ? `–${to.toLocaleString()}` : ''}</td><td>◎ ${coins(v.levelBase * t[0] * t[0])}</td>
+      <td>${p.rakebackBoost ? `<span class="win">+${fmtShare(p.rakebackBoost)}</span>` : '<span class="muted">–</span>'}</td><td>${fmtShare(p.levelUp)}</td><td>${i ? fmtShare(v.tierUp) : '<span class="muted">–</span>'}</td></tr>`;
   }).join('');
   const rates = v.rakeback.map((r, i) => {
-    const mine = s && s.rakeback.share === r[1];
-    return `<tr class="${mine ? 'mine' : ''}"><td>◎ ${coins(r[0])}${v.rakeback[i + 1] ? '' : '+'}</td><td>${fmtShare(r[1])}</td><td>◎ ${(0.06 * r[1]).toFixed(2)}</td></tr>`;
+    const mine = s && s.rakeback.baseShare === r[1];
+    const boost = s ? s.rakeback.boost : 0;
+    return `<tr class="${mine ? 'mine' : ''}"><td>◎ ${coins(r[0])}${v.rakeback[i + 1] ? '' : '+'}</td><td>${fmtShare(r[1] + boost)}</td><td>◎ ${(0.06 * (r[1] + boost)).toFixed(2)}</td></tr>`;
   }).join('');
+  const recent = s?.rewards.recent || [];
   el.innerHTML = `<div class="card vip-card">
-    <h2>Levels &amp; rakeback</h2>
-    <p class="muted">Everyone starts at level 0. Every Coin you bet counts towards your level, and each level takes a little more wagering than the last (level 1 is ◎ ${coins(v.levelBase)}, level 100 is ◎ ${coins(v.levelBase * 10000)}). There's no top level.</p>
-    ${s ? `<div class="vip-me">${levelBadge(s.level, 'big')}<div style="flex:1;min-width:0"><div class="bm-title">Level ${s.level.toLocaleString()} <span style="color:${esc(s.tier.color)}">${esc(s.tier.name)}</span></div>${levelProgressHtml(s)}</div></div>` : ''}
+    <h2>VIP levels, perks &amp; rakeback</h2>
+    <p class="muted">Everyone starts at level 0. Every Coin you bet counts towards your level, and each level takes a little more wagering than the last (level 1 is ◎ ${coins(v.levelBase)}, level 100 is ◎ ${coins(v.levelBase * 10000)}). There's no top level. Higher tiers get a bigger rakeback share and bigger level-up rewards.</p>
+    ${s ? `<div class="vip-me">${levelBadge(s.level, 'big')}<div style="flex:1;min-width:0"><div class="bm-title">Level ${s.level.toLocaleString()} <span style="color:${esc(s.tier.color)}">${esc(s.tier.name)}</span>
+      <span class="vip-perk-chips">${s.perks.rakebackBoost ? `<span class="vip-chip">+${fmtShare(s.perks.rakebackBoost)} rakeback</span>` : ''}<span class="vip-chip">${fmtShare(s.perks.levelUp)} level-up</span></span></div>${levelProgressHtml(s)}</div></div>` : ''}
+    <h3>Tiers and perks</h3>
+    <div class="table-scroll"><table class="list vip-tiers"><tr><th>Tier</th><th>Levels</th><th>Total wagered</th><th>Rakeback boost</th><th>Level-up reward</th><th>Tier-up bonus</th></tr>${tiers}</table></div>
+    <p class="muted small"><b>Level-up reward:</b> every time you reach a new level you get this share of the house edge on the bets you made since your last level-up. <b>Tier-up bonus:</b> reaching a new tier also pays ${fmtShare(v.tierUp)} of the edge on everything you bet in the tier before. <b>Rakeback boost:</b> added on top of your weekly rakeback share. Rewards are claimed from the balance at the top.</p>
     <div class="vip-cols">
-      <div><h3>Tiers</h3><table class="list"><tr><th>Tier</th><th>Levels</th><th>Total wagered</th></tr>${tiers}</table></div>
       <div><h3>Rakeback</h3>
         <p class="muted small" style="margin-top:0">Part of the house edge on every bet comes back to you. The more you wager in a week, the bigger the share. Claim it any time from the balance at the top. Weeks reset Monday 00:00 UTC; rakeback you haven't claimed stays.</p>
-        <table class="list"><tr><th>Wagered this week</th><th>Share of edge</th><th>Back per ◎ 100</th></tr>${rates}</table>
-        <p class="muted small">Back per ◎ 100 is for 6% edge games (roulette, crash, dice, plinko, baccarat). Blackjack's edge is only about 0.6%, so it earns much less.</p>
+        <table class="list"><tr><th>Wagered this week</th><th>Share of edge${s && s.rakeback.boost ? ` (${esc(s.tier.name)})` : ''}</th><th>Back per ◎ 100</th></tr>${rates}</table>
+        <p class="muted small">Back per ◎ 100 is for 6% edge games (roulette, crash, dice, plinko, mines, limbo, towers, baccarat). Blackjack's edge is only about 0.6%, so it earns much less, and builds VIP rewards slower too.</p>
         ${s ? rakebackHtml(s) : ''}
+      </div>
+      <div><h3>VIP rewards</h3>
+        ${s ? `${rewardsHtml(s)}
+          <h4 class="vr-h">Recent rewards</h4>
+          ${recent.length ? `<table class="list small"><tr><th>When</th><th>For</th><th>Amount</th></tr>${recent.map((r) => `<tr><td>${esc(vipWhen(r.at))}</td><td>${r.kind === 'tier' ? `Reaching <b>${esc(r.tier)}</b>` : `Level ${r.level.toLocaleString()}`}</td><td>◎ ${coins(r.amount)}</td></tr>`).join('')}</table>`
+            : '<p class="muted small">Your first reward comes at level 1 (◎ ' + coins(v.levelBase) + ' wagered).</p>'}`
+          : '<p class="muted small" style="margin-top:0"><a href="#/signup" style="color:var(--accent)">Sign up</a> to start levelling up.</p>'}
       </div>
     </div></div>`;
   el.querySelector('.rb-btn')?.addEventListener('click', (e) => claimRakeback(e.currentTarget, () => renderVipCard(el)));
+  el.querySelector('.vr-btn')?.addEventListener('click', (e) => claimRewards(e.currentTarget, () => renderVipCard(el)));
 }

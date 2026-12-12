@@ -6,7 +6,7 @@
 .promo h2 .coin-dot { width: 22px; height: 22px; box-shadow: inset 0 0 0 5px #c58f17; }
 .promo p { margin: 0; }
 .promo-kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; }
-.promo-blue { background: #1d3a6b; } .promo-blue .promo-kicker { color: #a9cbff; } .promo-blue p { color: #c4d6f3; }
+.promo-blue { background: linear-gradient(135deg, #1f4c7a, #183654); } .promo-blue .promo-kicker { color: #a9cbff; } .promo-blue p { color: #c4d6f3; }
 .promo-green { background: #182a20; border: 1px solid #2a4a36; } .promo-green .promo-kicker { color: #8fe0a8; } .promo-green p { color: #b8d8be; }
 .promo-btn { align-self: flex-start; margin-top: auto; background: #fff; color: #10161f; font-weight: 700; padding: 10px 18px; border-radius: 8px; }
 .promo-btn:hover { background: #e6ebf2; }
@@ -37,3 +37,15 @@
 .feed-game { font-weight: 600; }
 @media (max-width: 1100px) { .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .promo-row { grid-template-columns: 1fr; } .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .feed th:nth-child(3), .feed td:nth-child(3) { display: none; } }
+
+/* Stake-inspired tiles: borderless, rounded, lift and glow on hover. */
+.game-art { border: 0; border-radius: 10px; box-shadow: 0 2px 6px #0004; transition: box-shadow .15s, filter .15s; }
+.game-card:hover .game-art { box-shadow: 0 10px 24px #0007; filter: brightness(1.12); }
+.game-meta b { font-size: 13.5px; }
+.promo { border-radius: 12px; }
+.promo-green { border: 0; background: linear-gradient(135deg, #17402b, #13281f); }
+.promo-btn { border-radius: 6px; }
+.promo-btn-green { background: var(--cta); color: var(--cta-ink); } .promo-btn-green:hover { background: var(--cta-hover); }
+.pill-tabs { background: var(--bg); }
+.feed-wrap { border-radius: 10px; }
+.feed tbody tr:hover td { background: var(--panel2); }

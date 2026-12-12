@@ -13,7 +13,22 @@ async function api(path, { method = 'GET', body, form } = {}) {
   const res = await fetch(path, opts);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { data, status: res.status });
+  if (method === 'POST' && path.startsWith('/api/games/')) gameSound(path, body, data); // settings.js
   return data;
+}
+// Sounds for every game without touching each one: a bet sound when a bet is accepted, a cash-out sound,
+// and a win (or big win) chime when the balance goes up shortly after a bet.
+const lastBet = { at: 0, stake: 0 };
+function gameSound(path, body, data) {
+  if (/cashout/.test(path)) return sfx.play('cashout');
+  if (/blackjack\/action/.test(path)) return sfx.play('card');
+  const stake = data?.totalBet ?? data?.stake ?? Math.round(Number(body?.amount) * 100);
+  if (stake > 0) { lastBet.at = Date.now(); lastBet.stake = stake; }
+  sfx.play('bet');
+}
+function noteBalance(before, after) {
+  if (!(after > before) || Date.now() - lastBet.at > 90_000) return;
+  sfx.play(prefs.bigWins && lastBet.stake && after - before >= 10 * lastBet.stake ? 'bigwin' : 'win');
 }
 
 function toast(msg, err = false) {
@@ -26,10 +41,12 @@ function toast(msg, err = false) {
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
 
 async function refreshMe() {
+  const before = state.me?.balance;
   try { state.me = await api('/api/me'); } catch { state.me = null; }
+  if (state.me && before !== undefined) noteBalance(before, state.me.balance);
   renderAccount();
 }
-function setBalance(cents) { if (state.me) { const changed = state.me.balance !== cents; state.me.balance = cents; renderAccount(); if (changed) refreshWagering(); } }
+function setBalance(cents) { if (state.me) { noteBalance(state.me.balance, cents); const changed = state.me.balance !== cents; state.me.balance = cents; renderAccount(); if (changed) refreshWagering(); } }
 
 function renderAccount() {
   startChat.refresh?.();
@@ -47,25 +64,27 @@ function renderAccount() {
   paintWagering();
   right.innerHTML = `<a href="#/bonuses" class="icon-btn" title="Bonuses" aria-label="Bonuses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg></a>
     <a href="#/profile" class="profile-btn" title="Profile">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span>${levelBadge(state.me.level?.level)}</a>`;
+  const helpLink = document.querySelector('#sidebar a[href="#/help"] span');
+  if (helpLink) helpLink.innerHTML = state.me.supportUnread ? `Help & support <span class="nav-count" title="New replies from support">${state.me.supportUnread}</span>` : 'Help & support';
   const adminLink = document.querySelector('#sidebar a[href="#/admin"] span');
   if (adminLink) adminLink.innerHTML = state.me.isAdmin ? `Admin${adminBadge()}` : 'Admin';
 }
 
 function adminBadge() {
   const q = state.me.adminQueue;
-  const n = q ? q.withdrawals + q.heldDeposits : 0;
-  return n ? ` <span class="nav-count" title="Withdrawals and held deposits waiting">${n}</span>` : '';
+  const n = q ? q.withdrawals + q.heldDeposits + (q.support || 0) : 0;
+  return n ? ` <span class="nav-count" title="Withdrawals, held deposits and support tickets waiting">${n}</span>` : '';
 }
 
 function amountInput(id, value = '1.00') {
   return `<label>Bet amount (Coins)
-    <div class="amount-tools"><input id="${id}" type="number" step="0.01" min="0.1" value="${value}" style="width:130px">
+    <div class="amount-tools"><input id="${id}" type="number" step="0.01" min="${(state.cfg?.minBet || 100) / 100}" value="${value}" style="width:130px">
     <button data-mul="0.5">½</button><button data-mul="2">2×</button><button data-max>Max</button></div></label>`;
 }
 // Bet amount for the left bet panel: the input with ½ / 2× / Max attached. wireAmount() wires it the same way.
 function panelAmount(id, value = '1.00', label = 'Bet amount') {
   return `<div class="pa"><div class="pa-head"><span>${label}</span><span class="pa-unit">Coins</span></div>
-    <div class="pa-field amount-tools"><span class="coin-dot"></span><input id="${id}" type="number" step="0.01" min="0.1" value="${value}" aria-label="${label}">
+    <div class="pa-field amount-tools"><span class="coin-dot"></span><input id="${id}" type="number" step="0.01" min="${(state.cfg?.minBet || 100) / 100}" value="${value}" aria-label="${label}">
     <button data-mul="0.5">½</button><button data-mul="2">2×</button><button data-max>Max</button></div></div>`;
 }
 function wireAmount(id) {
@@ -508,6 +527,7 @@ function viewSignup(v) {
       <label>Address<input name="addressLine1" required autocomplete="address-line1"></label>
       <div class="grid2"><label>City<input name="city" required autocomplete="address-level2"></label><label>Postal code<input name="postalCode" required autocomplete="postal-code"></label></div>
       <label>Country (2-letter code)<input name="country" required maxlength="2" placeholder="DK" autocomplete="country"></label>
+      <label>Referral code (optional)<input name="referralCode" value="${esc(savedReferral())}" maxlength="16" spellcheck="false" autocomplete="off"></label>
       <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="welcomeBonus" checked> Claim deposit bonuses: ${(b.depositMatches || [b.matchPercent]).join('% / ')}% on your first ${(b.depositMatches || [1]).length} deposits, up to ${coins(b.maxBonus)} Coins each (${b.wagerMultiplier}x wagering)</label>
       <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acceptTerms" required> I am 18 or older and accept the terms</label>
       <button class="btn-primary">Create account</button></div></form></div>`;
@@ -517,8 +537,14 @@ function viewSignup(v) {
     const body = Object.fromEntries(fd);
     body.welcomeBonus = fd.has('welcomeBonus');
     body.acceptTerms = fd.has('acceptTerms');
-    await api('/api/signup', { method: 'POST', body });
-    await refreshMe(); toast('Welcome! Make a deposit to get started.'); location.hash = '#/wallet';
+    if (!body.referralCode) delete body.referralCode;
+    const r = await api('/api/signup', { method: 'POST', body });
+    forgetReferral();
+    await refreshMe();
+    // A code that couldn't be used doesn't stop the signup; say why.
+    if (r.referral && !r.referral.linked) toast(`Account created, but the referral code wasn't added: ${r.referral.error}`, true);
+    else toast(r.referral ? `Welcome! You joined through ${r.referral.referrer}'s link. Make a deposit to get started.` : 'Welcome! Make a deposit to get started.');
+    location.hash = '#/wallet';
   }));
 }
 
@@ -538,7 +564,7 @@ async function viewAdmin(v) {
     throw e;
   }
   const intOk = integrity.ledger.ok && integrity.auditLog.ok;
-  v.innerHTML = `<div id="admin-payments"></div>
+  v.innerHTML = `<div id="admin-support"></div><div id="admin-payments"></div><div id="admin-rewards"></div>
     <div class="card"><h1>Players</h1>
       <div class="row"><input id="usearch" placeholder="Search by email or name" style="flex:1"><button id="ugo">Search</button></div>
       <div id="ulist" style="margin-top:12px"></div></div>
@@ -572,6 +598,8 @@ async function viewAdmin(v) {
   $('#usearch').addEventListener('keydown', (e) => e.key === 'Enter' && loadUsers());
   loadUsers();
   renderAdminPayments($('#admin-payments')).catch((e) => toast(e.message, true)); // wallet.js
+  renderAdminSupport($('#admin-support')).catch((e) => toast(e.message, true)); // help.js
+  renderAdminRewards($('#admin-rewards')).catch((e) => toast(e.message, true)); // rewards.js
   v.querySelectorAll('[data-kyc]').forEach((b) => b.addEventListener('click', guard(async () => {
     await api(`/api/admin/kyc/${b.dataset.kyc}`, { method: 'POST', body: { decision: b.dataset.d, note: $(`[data-note="${b.dataset.kyc}"]`).value } });
     toast('Saved'); viewAdmin(v);
@@ -579,10 +607,12 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { lobby: viewLobby, roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
+const routes = { lobby: viewLobby, roulette: viewRoulette, mega: viewMega, crash: viewCrash, dice: viewDice, plinko: viewPlinko, mines: viewMines, limbo: viewLimbo, towers: viewTowers, blackjack: viewBlackjack, baccarat: viewBaccarat, coinflip: viewCoinflip, jackpot: viewJackpot, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, affiliates: viewAffiliates, rewards: viewRewards, races: viewRaces, admin: viewAdmin, stats: (v) => viewStats(v), // viewStats lives in admin-stats.js
+  bets: (v, sub) => viewBets(v, sub), fairness: (v, sub) => viewFairness(v, sub), help: (v, sub) => viewHelp(v, sub), settings: (v) => viewSettings(v) }; // history.js, fairness.js, help.js, settings.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
-  // Desktop: the menu button collapses the sidebar to an icon rail (remembered). Phones: it opens the drawer.
+  // Desktop (1280px+): the menu button collapses the sidebar to an icon rail (remembered).
+  // Laptops and half-width windows show the rail by default and the button opens the full menu over the page; phones and tablets get a drawer.
   const SIDE_KEY = 'side-collapsed', menuBtn = $('#menu-btn');
   const setCollapsed = (on) => {
     document.body.classList.toggle('side-collapsed', on);
@@ -594,14 +624,16 @@ function wireShell() {
   // Labels become tooltips when only the icons show.
   document.querySelectorAll('.side-nav a').forEach((a) => { a.title = a.textContent.trim(); });
   menuBtn.addEventListener('click', () => {
-    if (innerWidth <= 900) document.body.classList.toggle('side-open');
+    if (innerWidth < 1280) document.body.classList.toggle('side-open');
     else setCollapsed(!document.body.classList.contains('side-collapsed'));
   });
   $('#side-scrim').addEventListener('click', () => document.body.classList.remove('side-open'));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') document.body.classList.remove('side-open'); });
+  addEventListener('resize', () => { if (innerWidth >= 1280) document.body.classList.remove('side-open'); });
   const search = $('#game-search');
   const go = () => {
     const q = search.value.trim().toLowerCase();
-    const hit = ['roulette', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko'].find((g) => q && g.startsWith(q));
+    const hit = q.startsWith('mega') ? 'mega' : ['roulette', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'].find((g) => q && g.startsWith(q));
     if (hit) { location.hash = '#/' + hit; search.value = ''; search.blur(); }
   };
   search.addEventListener('change', go);
@@ -619,8 +651,10 @@ async function route() {
 }
 
 (async function init() {
+  const referred = captureReferral(); // affiliates.js: /?ref=CODE
   state.cfg = await api('/api/config');
   await refreshMe();
+  if (referred && !state.me && !location.hash) location.hash = '#/signup';
   startChat(); // chat.js
   wireShell();
   addEventListener('hashchange', route);
