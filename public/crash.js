@@ -1,6 +1,6 @@
 // Crash: one shared rocket for everybody, like the roulette wheel. Loaded before app.js and uses its
 // helpers ($, api, esc, coins, toast, amountInput…) at call time.
-// The server runs the rounds: after each crash the crashed screen stays up for 12 s while everyone bets
+// The server runs the rounds: after each crash the crashed screen stays up for 10 s while everyone bets
 // on the next round (one countdown), then the rocket launches.
 // The client follows them with a long-poll (/api/games/crash/state?v=…) that answers on every change,
 // and animates e^(growth * t) on the server's clock in between. The crash point never reaches the

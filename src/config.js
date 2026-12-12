@@ -74,7 +74,7 @@ module.exports = {
     // Spec said "12:1 for green": set green to 12 for that, which lowers green RTP to 80%.
     payout: { red: 2, black: 2, green: 14 },
     // Shared wheel: everyone bets in the same window, then it spins.
-    bettingSeconds: 20,
+    bettingSeconds: 10, // new-round countdown (10 s for every round game)
     closingSeconds: 2.5, // "Bets closing…": bets are refused, then the wheel spins
     spinSeconds: 8, // 6s spin animation + 2s showing the result
     jackpot: {
@@ -95,13 +95,13 @@ module.exports = {
   // at the cost of thinner segments. Change a count and the wheel is rebuilt to match.
   mega: {
     counts: { 50: 1, 0: 3, 5: 8, 2: 17, 1: 25 },
-    bettingSeconds: 20,
+    bettingSeconds: 10,
     closingSeconds: 2.5,
     spinSeconds: 14, // ~11 s teasing spin + 3 s showing the result
   },
   // Shared rounds: after each crash the crashed screen stays up for bettingSeconds while everyone bets
   // on the next round, then the rocket launches.
-  crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007, bettingSeconds: 12 },
+  crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007, bettingSeconds: 10 },
   // Standard payouts: wins pay 1:1 (winPays 2), blackjack 3:2. House edge ~0.6% with perfect basic strategy.
   // Lowering winPays raises it (1.88 = 6.0%), but the strategy chart in public/blackjack.js must then be recomputed.
   // npm run house-edge shows the edge for the current rules.
@@ -179,7 +179,7 @@ module.exports = {
     flipSeconds: 8, // longest coin animation (each flip is random, about 3-8 s); the result is decided at the join, this is only for the browser
   },
   jackpot: {
-    roundSeconds: 30, // countdown that starts once a second player has joined the pot
+    roundSeconds: 10, // countdown that starts once a second player has joined the pot
     spinSeconds: 7, // the wheel spin after the draw
     showSeconds: 4, // winner shown before the next round opens
     maxEntriesPerPlayer: 10, // deposits one player can make into one round

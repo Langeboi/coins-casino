@@ -50,5 +50,13 @@ if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', c
 const app = createApp({ db, payments });
 if (app.locals.chainWatcher) app.locals.chainWatcher.start();
 const server = app.listen(config.PORT, config.HOST, () => console.log(`FeatureSpins [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    fail(`Port ${config.PORT} is already in use, so this copy did NOT start. Whatever already runs on that port (often pm2) keeps serving the code it started with.\n`
+      + 'If pm2 runs the site, restart it instead of using npm start:  pm2 restart coins\n'
+      + `Otherwise stop whatever uses port ${config.PORT} first, or start on another port: PORT=3001 npm start`);
+  }
+  throw e;
+});
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
