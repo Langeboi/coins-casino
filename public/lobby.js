@@ -2,6 +2,8 @@
 const LOBBY_GAMES = [
   { id: 'roulette', name: 'Roulette', tag: 'Red, black or 14x green', tone: 'red',
     art: '<circle cx="48" cy="48" r="38" fill="#ef4b5a"/><circle cx="48" cy="48" r="26" fill="#1b222e"/><circle cx="48" cy="48" r="10" fill="#35c27d"/>' },
+  { id: 'mega', name: 'Mega Roulette', tag: '1x, 2x, 5x or a rare 50x', tone: 'amber',
+    art: '<circle cx="48" cy="52" r="36" fill="#3d8bfd"/><path d="M48 52L48 16A36 36 0 0 1 81 38Z" fill="#9b6bff"/><path d="M48 52L81 38A36 36 0 0 1 74 77Z" fill="#ff5d8f"/><path d="M48 52L48 16A36 36 0 0 0 44 16.2Z" fill="#f2b632"/><circle cx="48" cy="52" r="17" fill="#1b222e"/><path d="M40 4h16l-8 13z" fill="#fff"/>' },
   { id: 'crash', name: 'Crash', tag: 'Cash out before it pops', tone: 'blue',
     art: '<path d="M10 84C42 82 66 58 84 14" fill="none" stroke="#6aa8ff" stroke-width="7" stroke-linecap="round"/><circle cx="84" cy="14" r="7" fill="#f2b632"/>' },
   { id: 'blackjack', name: 'Blackjack', tag: 'Beat the dealer to 21', tone: 'green',
