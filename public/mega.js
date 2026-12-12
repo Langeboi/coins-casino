@@ -43,7 +43,7 @@ function viewMega(v) {
         <div class="m-wheel-wrap" id="mwrap">
           <div class="m-wheel-box" id="mbox">
             <canvas id="mwheel"></canvas>
-            <svg class="m-pointer" id="mptr" viewBox="0 0 30 44" aria-hidden="true"><defs><linearGradient id="mptrg" x1="0" x2="1"><stop offset="0" stop-color="#ffd76a"/><stop offset=".5" stop-color="#f2b632"/><stop offset="1" stop-color="#c98a0e"/></linearGradient></defs><path d="M15 42 L3 14 A12 12 0 1 1 27 14 Z" fill="url(#mptrg)" stroke="#0b1017" stroke-width="2.5" stroke-linejoin="round"/><circle cx="15" cy="12" r="4.5" fill="#0b1017"/><circle cx="15" cy="12" r="2" fill="#fff3c4"/></svg>
+            <svg class="m-pointer" id="mptr" viewBox="0 0 28 30" aria-hidden="true"><path d="M3 3 H25 L14 27 Z" fill="#f4f6fa" stroke="#0b1017" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 6 H20 L14 19 Z" fill="#f2b632"/></svg>
             <div class="m-hub" id="mhub"><span class="m-hub-big" id="mhubbig">…</span><span class="m-hub-sub" id="mhubsub">Connecting…</span></div>
           </div>
         </div>
@@ -85,7 +85,7 @@ function viewMega(v) {
 
   // ---------------------------------------------------------------- drawing
   // Wheel geometry, as fractions of the radius: segments run from the hub to the rim ring.
-  const SEG_IN = 0.34, SEG_OUT = 0.9, PEG_R = 0.945;
+  const SEG_IN = 0.8, SEG_OUT = 0.985;
   const shade = (hex, k) => {
     const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(k < 0 ? c * (1 + k) : c + (255 - c) * k);
     return `rgb(${f(n >> 16)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
@@ -105,48 +105,36 @@ function viewMega(v) {
     const S = face.width, c = S / 2, R = S / 2 - 2 * dpr;
     const n = L.wheel.length, step = (Math.PI * 2) / n;
     g.translate(c, c);
-    // Rim ring: brushed slate, lighter at the top.
-    const rim = g.createLinearGradient(0, -R, 0, R);
-    rim.addColorStop(0, '#3a475b'); rim.addColorStop(0.5, '#1d2533'); rim.addColorStop(1, '#2b3546');
-    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = rim; g.fill();
-    g.beginPath(); g.arc(0, 0, R * SEG_OUT + 3 * dpr, 0, Math.PI * 2); g.fillStyle = '#0b1017'; g.fill();
-    // Segments: solid colour, a touch darker towards the hub, a thin highlight along the outer edge.
+    // Dark base the ring tiles sit on; the gaps between tiles show it.
+    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = '#0d131b'; g.fill();
+    // Ring of flat colour tiles with a small gap between each.
+    const gap = Math.min(step * 0.18, (1.6 * dpr) / (R * SEG_OUT));
     for (let i = 0; i < n; i++) {
-      const col = MEGA_COLORS[L.wheel[i]];
-      const a0 = -Math.PI / 2 + i * step, a1 = a0 + step;
-      const grad = g.createRadialGradient(0, 0, R * SEG_IN, 0, 0, R * SEG_OUT);
-      grad.addColorStop(0, shade(col, -0.45)); grad.addColorStop(0.55, col); grad.addColorStop(1, shade(col, 0.12));
+      const p = L.wheel[i], col = MEGA_COLORS[p];
+      const a0 = -Math.PI / 2 + i * step + gap / 2, a1 = a0 + step - gap;
       g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a1); g.arc(0, 0, R * SEG_IN, a1, a0, true); g.closePath();
-      g.fillStyle = grad; g.fill();
+      g.fillStyle = col; g.fill();
+      // Lighter outer lip gives each tile a bit of shape without a gradient wash.
+      g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a1); g.arc(0, 0, R * (SEG_OUT - 0.035), a1, a0, true); g.closePath();
+      g.fillStyle = '#ffffff2e'; g.fill();
+      g.beginPath(); g.arc(0, 0, R * (SEG_IN + 0.03), a0, a1); g.arc(0, 0, R * SEG_IN, a1, a0, true); g.closePath();
+      g.fillStyle = '#00000038'; g.fill();
     }
-    // Dividers between segments.
-    g.strokeStyle = '#0b1017'; g.lineWidth = 2 * dpr;
-    for (let i = 0; i < n; i++) {
-      const a = -Math.PI / 2 + i * step;
-      g.beginPath(); g.moveTo(Math.cos(a) * R * SEG_IN, Math.sin(a) * R * SEG_IN); g.lineTo(Math.cos(a) * R * SEG_OUT, Math.sin(a) * R * SEG_OUT); g.stroke();
-    }
-    // The 50x segment: a soft gold glow and a star near the rim.
+    // The 50x tile glows.
     const top = L.wheel.indexOf('50');
     if (top >= 0) {
-      const a0 = -Math.PI / 2 + top * step, am = a0 + step / 2;
-      g.save(); g.shadowColor = '#ffd166'; g.shadowBlur = 16 * dpr;
-      g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a0 + step); g.arc(0, 0, R * SEG_IN, a0 + step, a0, true); g.closePath();
-      g.strokeStyle = '#fff1c2'; g.lineWidth = 2 * dpr; g.stroke(); g.restore();
-      g.save(); g.rotate(am); g.translate(R * (SEG_OUT - 0.09), 0);
-      const sr = R * 0.045;
-      g.beginPath();
-      for (let k = 0; k < 10; k++) { const rr = k % 2 ? sr * 0.45 : sr, aa = (k * Math.PI) / 5; g.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); }
-      g.closePath(); g.fillStyle = '#fffaf0'; g.fill(); g.restore();
+      const a0 = -Math.PI / 2 + top * step + gap / 2, a1 = a0 + step - gap;
+      g.save(); g.shadowColor = '#ffd166'; g.shadowBlur = 18 * dpr;
+      g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a1); g.arc(0, 0, R * SEG_IN, a1, a0, true); g.closePath();
+      g.strokeStyle = '#fff1c2'; g.lineWidth = 1.5 * dpr; g.stroke(); g.restore();
     }
-    // Pegs on the rim, one per divider: the pointer clicks over these.
-    for (let i = 0; i < n; i++) {
-      const a = -Math.PI / 2 + i * step, x = Math.cos(a) * R * PEG_R, y = Math.sin(a) * R * PEG_R;
-      g.beginPath(); g.arc(x, y, R * 0.017, 0, Math.PI * 2); g.fillStyle = '#e9edf3'; g.fill();
-      g.beginPath(); g.arc(x - R * 0.005, y - R * 0.005, R * 0.007, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
-    }
-    // Hub: dark disc with a thin gold ring (the HTML countdown sits on top).
-    g.beginPath(); g.arc(0, 0, R * SEG_IN, 0, Math.PI * 2); g.fillStyle = '#0b1017'; g.fill();
-    g.beginPath(); g.arc(0, 0, R * SEG_IN - 3 * dpr, 0, Math.PI * 2); g.strokeStyle = '#f2b63266'; g.lineWidth = 2 * dpr; g.stroke();
+    // Big dark centre with two faint rings and soft light from the top.
+    const disc = g.createLinearGradient(0, -R * 0.75, 0, R * 0.75);
+    disc.addColorStop(0, '#1c2533'); disc.addColorStop(1, '#111821');
+    g.beginPath(); g.arc(0, 0, R * (SEG_IN - 0.04), 0, Math.PI * 2); g.fillStyle = disc; g.fill();
+    g.strokeStyle = '#ffffff12'; g.lineWidth = 1.5 * dpr;
+    g.beginPath(); g.arc(0, 0, R * (SEG_IN - 0.04), 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(0, 0, R * (SEG_IN - 0.11), 0, Math.PI * 2); g.strokeStyle = '#ffffff0a'; g.stroke();
     L.face = face;
   }
 
