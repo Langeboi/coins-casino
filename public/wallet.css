@@ -50,3 +50,11 @@
   .coin-list { grid-template-columns: 1fr 1fr; } .coin-list h2 { grid-column: 1 / -1; }
   .wallet-head { flex-direction: column; align-items: stretch; } .wallet-bal { align-items: flex-start; }
 }
+.req-list .warnrow { color: var(--primary-hover); }
+.wd-wager { background: var(--panel2); border-radius: 10px; padding: 12px; margin-top: 12px; }
+.wd-wager .wbar-track { background: var(--bg); }
+.fee-box { background: rgba(242,182,50,.08); border: 1px solid rgba(242,182,50,.4); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+.fee-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.fee-row b { font-family: var(--font-num); }
+.fee-row.fee { color: var(--accent); }
+.fee-row.total { border-top: 1px solid rgba(242,182,50,.3); padding-top: 6px; font-size: 15px; }

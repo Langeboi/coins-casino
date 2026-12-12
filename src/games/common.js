@@ -2,6 +2,7 @@ const config = require('../config');
 const ledger = require('../ledger');
 const bonus = require('../bonus');
 const vip = require('../vip');
+const turnover = require('../turnover');
 const fair = require('../fair');
 const limits = require('../limits');
 const { AppError } = require('../errors');
@@ -24,6 +25,7 @@ function placeBet(db, userId, game, amount) {
   ledger.post(db, userId, 'bet', -amount, game);
   bonus.onWager(db, userId, amount, game);
   vip.onWager(db, userId, amount, game);
+  turnover.onWager(db, userId, amount);
   return fair.nextRoll(db, userId);
 }
 

@@ -91,10 +91,13 @@ async function openBalanceMenu() {
         <div class="muted small">${s.nextTier ? `${esc(s.nextTier.name)} at level ${s.nextTier.level.toLocaleString()}` : 'Top tier reached'}</div></div>
     </div>
     ${levelProgressHtml(s)}
+    <div class="bm-wager" data-wagering="compact"></div>
     ${rakebackHtml(s)}
-    <nav class="bm-links"><a href="#/wallet">Wallet</a><a href="#/bonuses">All levels</a><a href="#/profile">Profile</a></nav>`;
+    <nav class="bm-links"><a href="#/wallet">Wallet</a><a href="#/bonuses">Bonuses</a><a href="#/profile">Profile</a></nav>`;
   m.querySelector('.rb-btn').addEventListener('click', (e) => claimRakeback(e.currentTarget, () => { if (balanceMenu.el === m) openBalanceMenu(); }));
   m.querySelectorAll('.bm-links a').forEach((a) => a.addEventListener('click', closeBalanceMenu));
+  paintWagering();
+  refreshWagering(0);
   placeBalanceMenu();
 }
 

@@ -258,89 +258,114 @@ async function profileFair(el) {
 }
 
 // ------------------------------------------------------------------ Bonuses
+const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th'];
 async function viewBonuses(v) {
-  const o = state.cfg.welcomeBonus;
-  const b = state.me ? await api('/api/bonus') : { welcome: null, active: null, history: [], offer: o };
+  const o = state.cfg.welcomeBonus, dw = state.cfg.depositWagering;
+  const matches = o.depositMatches || [o.matchPercent];
+  const offersCfg = matches.map((m, i) => ({ deposit: i + 1, kind: ['welcome', 'deposit_2', 'deposit_3'][i] || `deposit_${i + 1}`, matchPercent: m }));
+  const b = state.me ? await api('/api/bonus') : { welcome: null, active: null, history: [], offer: o, offers: offersCfg, next: offersCfg[0] };
+  if (state.me) { state.me.bonus = b.active; }
   const a = b.active;
-  const welcomeBadge = {
-    eligible: ['Active on your first deposit', 'ok'], claimed: ['Claimed', ''], opted_out: ['Turned off', 'warn'], expired: ['No longer available', ''],
-  }[b.welcome] || null;
+  const offerState = (of) => {
+    if (!state.me) return null;
+    const h = b.history.find((x) => x.kind === of.kind);
+    if (h) return h.status === 'active' ? ['Wagering', 'warn'] : h.status === 'completed' ? ['Completed', 'ok'] : ['Forfeited', ''];
+    if (!b.next || of.deposit < b.next.deposit) return ['Not claimed', ''];
+    if (of.deposit === b.next.deposit) return b.welcome === 'opted_out' ? ['Turned off', 'warn'] : ['Your next deposit', 'ok'];
+    return ['Coming up', ''];
+  };
   const exampleDeposit = 50_00;
-  const exBonus = Math.min(Math.floor((exampleDeposit * o.matchPercent) / 100), o.maxBonus);
+  const exBonus = Math.min(Math.floor((exampleDeposit * matches[0]) / 100), o.maxBonus);
 
   v.innerHTML = `
-    <div class="card"><h1>Bonuses</h1><p class="muted" style="margin:0">Current offers, how wagering works and the rules that apply.</p></div>
-    <div id="vip-card"></div>
-    ${a ? `<div class="card bonus-active"><h2>Your active bonus</h2>
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <div><div class="muted">Bonus</div><div class="stat-v">◎ ${coins(a.amount)}</div></div>
-        <div><div class="muted">Wagered</div><div class="stat-v">◎ ${coins(a.wagered)} <span class="muted" style="font-size:15px">/ ${coins(a.wagerRequired)}</span></div></div>
-        <div><div class="muted">Left to wager</div><div class="stat-v">◎ ${coins(a.wagerRequired - a.wagered)}</div></div>
-      </div>
-      <div class="progress" style="margin:14px 0 8px"><div style="width:${Math.min(100, (100 * a.wagered) / a.wagerRequired).toFixed(1)}%"></div></div>
-      <p class="muted">${((100 * a.wagered) / a.wagerRequired).toFixed(1)}% complete. Max bet ◎ ${coins(o.maxBetWhileActive)} until it's done. Withdrawals unlock when wagering is complete.</p>
-      <div class="row"><button class="btn-ghost" id="forfeit">Forfeit bonus</button>
-        <span class="muted small" style="align-self:center">Forfeiting removes ◎ ${coins(a.amount)} (or what's left, if your balance is lower) and unlocks withdrawals right away.</span></div>
+    <div class="card"><h1>Bonuses</h1><p class="muted" style="margin:0">Deposit bonuses, your wagering progress, levels and the rules that apply.</p></div>
+    ${state.me && (a || state.me.wagering?.remaining > 0) ? `<div class="card bonus-active ${a ? '' : 'dep-only'}">
+      <div class="card-head"><h2 style="margin:0">Your wagering</h2><span class="live-dot">Live</span></div>
+      ${a ? `<p class="muted small" style="margin:4px 0 14px">Withdrawals are locked until your bonus wagering is complete or you forfeit the bonus. Max bet ◎ ${coins(o.maxBetWhileActive)} while a bonus is active.</p>`
+        : `<p class="muted small" style="margin:4px 0 14px">Deposits need to be wagered ${dw.multiplier}x before they can be withdrawn without a fee.</p>`}
+      <div data-wagering="full"></div>
+      ${a && a.bonuses.length > 1 ? `<table class="list small" style="margin-top:14px"><tr><th>Bonus</th><th>Amount</th><th>Wagered</th></tr>${a.bonuses.map((x) => `<tr><td>${esc(x.name)}</td><td>◎ ${coins(x.amount)}</td><td>◎ ${coins(x.wagered)} / ${coins(x.wagerRequired)}</td></tr>`).join('')}</table><p class="muted small">Bets clear the oldest bonus first.</p>` : ''}
+      ${a ? `<div class="row" style="margin-top:14px"><button class="btn-ghost" id="forfeit">Forfeit bonus${a.bonuses.length > 1 ? 'es' : ''}</button>
+        <span class="muted small" style="align-self:center">Forfeiting removes ◎ ${coins(a.amount)} in bonus money (or what's left, if your balance is lower) and unlocks withdrawals right away.</span></div>` : ''}
     </div>` : ''}
 
     <div class="card offer">
-      <div class="offer-head">
-        <div class="offer-tag">${o.matchPercent}%</div>
-        <div style="flex:1">
-          <h2 style="margin:0">Welcome bonus: ${o.matchPercent}% up to ◎ ${coins(o.maxBonus)}</h2>
-          <div class="muted">On your first deposit of ◎ ${coins(o.minDeposit)} or more · ${o.wagerMultiplier}x wagering</div>
-        </div>
-        ${welcomeBadge ? `<span class="badge ${welcomeBadge[1]}">${welcomeBadge[0]}</span>` : ''}
+      <div class="card-head"><div><h2 style="margin:0">Deposit bonuses</h2>
+        <div class="muted">Your first ${matches.length} deposits each get a bonus, up to ◎ ${coins(o.maxBonus)} each · min. deposit ◎ ${coins(o.minDeposit)} · ${o.wagerMultiplier}x wagering</div></div>
+        ${b.welcome === 'opted_out' ? '<button class="btn-primary" id="optin">Turn deposit bonuses on</button>' : ''}
       </div>
-      ${b.welcome === 'eligible' ? '<div class="row" style="margin-top:12px"><a href="#/wallet"><button class="btn-primary">Deposit now</button></a><button class="btn-ghost" id="optout">I don\'t want the bonus</button></div>' : ''}
-      ${b.welcome === 'opted_out' ? '<div class="row" style="margin-top:12px"><button class="btn-primary" id="optin">Turn the welcome bonus on</button></div>' : ''}
-      ${!state.me ? '<div class="row" style="margin-top:12px"><a href="#/signup"><button class="btn-primary">Sign up to claim</button></a></div>' : ''}
+      <div class="offer-grid">${(b.offers || offersCfg).map((of) => {
+        const st = offerState(of);
+        const isNext = state.me && b.next && of.deposit === b.next.deposit && b.welcome === 'eligible';
+        return `<div class="offer-tile ${isNext ? 'next' : ''} ${st && ['Completed', 'Forfeited', 'Not claimed', 'Wagering'].includes(st[0]) ? 'used' : ''}">
+          <div class="offer-tile-top"><span class="offer-n">${ORDINAL[of.deposit - 1]} deposit</span>${st ? `<span class="badge ${st[1]}">${st[0]}</span>` : ''}</div>
+          <div class="offer-pct">${of.matchPercent}%</div>
+          <div class="muted small">match up to ◎ ${coins(o.maxBonus)}</div>
+          <div class="offer-ex small">Full ◎ ${coins(o.maxBonus)} bonus from a ◎ ${coins(Math.ceil((o.maxBonus * 100) / of.matchPercent))} deposit</div>
+        </div>`;
+      }).join('')}</div>
+      ${b.welcome === 'eligible' ? '<div class="row" style="margin-top:14px"><a href="#/wallet"><button class="btn-primary">Deposit now</button></a><button class="btn-ghost" id="optout">I don\'t want deposit bonuses</button></div>' : ''}
+      ${!state.me ? '<div class="row" style="margin-top:14px"><a href="#/signup"><button class="btn-primary">Sign up to claim</button></a></div>' : ''}
 
       <h3>Try it</h3>
       <div class="row calc">
-        <label>First deposit (Coins)<input id="calcdep" type="number" min="0" step="1" value="${exampleDeposit / 100}" style="width:140px"></label>
+        <label>Deposit<select id="calcn" style="width:150px">${matches.map((m, i) => `<option value="${m}" ${b.next && b.next.deposit === i + 1 ? 'selected' : ''}>${ORDINAL[i]} deposit (${m}%)</option>`).join('')}</select></label>
+        <label>Amount (Coins)<input id="calcdep" type="number" min="0" step="1" value="${exampleDeposit / 100}" style="width:130px"></label>
         <div><div class="muted small">Bonus</div><b id="calcbonus"></b></div>
         <div><div class="muted small">You start with</div><b id="calctotal"></b></div>
         <div><div class="muted small">To wager</div><b id="calcwager"></b></div>
       </div>
       <p class="muted small" id="calcnote"></p>
 
-      <h3>How wagering works</h3>
+      <h3>How bonus wagering works</h3>
       <p class="muted">The bonus is added to your balance straight away and you can play with it. Before you can withdraw, the total of your bets must reach
         <b>${o.wagerMultiplier} times the bonus amount</b>. Every bet counts, win or lose. For example, a ◎ ${coins(exampleDeposit)} first deposit gives a ◎ ${coins(exBonus)} bonus,
-        so you need to place ◎ ${coins(exBonus * o.wagerMultiplier)} in bets, such as ${Math.ceil((exBonus * o.wagerMultiplier) / 100)} bets of ◎ 1.00. The wagering requirement counts the bonus only, not your deposit.</p>
+        so you need to place ◎ ${coins(exBonus * o.wagerMultiplier)} in bets. Your progress bar is under your balance at the top and fills up as you play.</p>
 
       <h3>Rules and requirements</h3>
       <ol class="rules">
-        <li>One welcome bonus per person. It applies only to your first deposit, and only if it is turned on when that deposit is credited.</li>
-        <li>Minimum qualifying deposit is ◎ ${coins(o.minDeposit)}. Smaller first deposits don't get the bonus, and later deposits can't claim it.</li>
-        <li>The bonus is ${o.matchPercent}% of your first deposit, up to a maximum of ◎ ${coins(o.maxBonus)}.</li>
-        <li>Wagering requirement: ${o.wagerMultiplier}x the bonus amount must be bet before you can withdraw. Deposit money is not multiplied.</li>
-        <li>All games count 100% towards wagering. Each bet counts by its full stake; a blackjack double counts as the extra stake too.</li>
-        <li>Maximum bet while a bonus is active is ◎ ${coins(o.maxBetWhileActive)} per bet. Larger bets are refused.</li>
-        <li>Withdrawals are locked while a bonus is active. When wagering is complete the bonus becomes normal Coins and everything can be withdrawn.</li>
+        <li>Your ${matches.map((m, i) => `${ORDINAL[i]} deposit gets ${m}%`).join(', ')}, each up to a maximum of ◎ ${coins(o.maxBonus)}. One set per person.</li>
+        <li>Each bonus applies to that deposit number only. A deposit under ◎ ${coins(o.minDeposit)}, or made with bonuses turned off, doesn't get its bonus, and it can't be claimed later.</li>
+        <li>Wagering requirement: ${o.wagerMultiplier}x the bonus amount must be bet before you can withdraw.</li>
+        <li>If you deposit again before a bonus is wagered, both bonuses run together: their requirements add up and your bets clear the oldest one first.</li>
+        <li>Roulette, crash, dice, plinko and baccarat count 100% of each stake. Blackjack counts 10%, because its house edge is much lower.</li>
+        <li>Maximum bet while a bonus is active is ◎ ${coins(o.maxBetWhileActive)} per bet. Betting red and black in the same roulette round isn't allowed.</li>
+        <li><b>Withdrawals are locked while a bonus is active.</b> When wagering is complete the bonus becomes normal Coins and everything can be withdrawn.</li>
         <li>You can forfeit an active bonus at any time. This removes the bonus amount from your balance (or your whole balance if it is lower) and unlocks withdrawals. Wagering already done is not refunded.</li>
-        <li>You can turn the welcome bonus on or off from this page at any time before your first deposit is credited.</li>
+        <li>You can turn deposit bonuses on or off from this page at any time before your ${ORDINAL[matches.length - 1]} deposit.</li>
         <li>Identity verification (KYC) is still needed before any withdrawal. Bonuses gained through duplicate accounts, abuse of game rules or collusion can be removed.</li>
       </ol>
     </div>
 
+    <div class="card offer">
+      <h2 style="margin-top:0">Deposit wagering (${dw.multiplier}x)</h2>
+      <p class="muted">Every deposit has to be wagered <b>${dw.multiplier} times</b> before it can be withdrawn for free. This applies to all deposits, with or without a bonus, and every game counts its full stake.
+        If you withdraw before that, <b>${dw.earlyWithdrawalFeePercent}% of the part that hasn't been wagered through yet</b> is kept as a fee. You always see the exact fee before you confirm a withdrawal.</p>
+      <p class="muted">Example: you deposit ◎ 100.00 and need to wager ◎ 300.00. After ◎ 150.00 in bets, ◎ 50.00 is still un-wagered. Withdrawing ◎ 80.00 then costs ${dw.earlyWithdrawalFeePercent}% of ◎ 50.00 = ◎ ${coins((50_00 * dw.earlyWithdrawalFeePercent) / 100)} and you receive ◎ ${coins(80_00 - (50_00 * dw.earlyWithdrawalFeePercent) / 100)}. Winnings beyond your deposit are never charged.</p>
+    </div>
+
+    <div id="vip-card"></div>
+
     ${state.me ? `<div class="card bonus-history"><h2>Bonus history</h2>${b.history.length ? `<table class="list"><tr><th>Date</th><th>Bonus</th><th>Amount</th><th>Wagered</th><th>Status</th></tr>
-      ${b.history.map((h) => `<tr><td>${esc(fmtDate(h.created_at))}</td><td>${h.kind === 'welcome' ? 'Welcome bonus' : esc(h.kind)}</td><td>${coins(h.amount)}</td>
+      ${b.history.map((h) => `<tr><td>${esc(fmtDate(h.created_at))}</td><td>${esc(h.name || h.kind)}</td><td>${coins(h.amount)}</td>
         <td>${coins(h.wagered)} / ${coins(h.wager_required)}</td><td><span class="badge ${h.status === 'completed' ? 'ok' : h.status === 'active' ? 'warn' : ''}">${esc(h.status)}</span></td></tr>`).join('')}</table>`
       : '<p class="muted">No bonuses yet.</p>'}</div>` : ''}`;
 
+  paintWagering();
+  refreshWagering(0);
   const calc = () => {
+    const pct = Number($('#calcn').value);
     const dep = Math.max(0, Math.round(Number($('#calcdep').value) * 100) || 0);
     const ok = dep >= o.minDeposit;
-    const bonusAmt = ok ? Math.min(Math.floor((dep * o.matchPercent) / 100), o.maxBonus) : 0;
+    const bonusAmt = ok ? Math.min(Math.floor((dep * pct) / 100), o.maxBonus) : 0;
     $('#calcbonus').textContent = `◎ ${coins(bonusAmt)}`;
     $('#calctotal').textContent = `◎ ${coins(dep + bonusAmt)}`;
     $('#calcwager').textContent = `◎ ${coins(bonusAmt * o.wagerMultiplier)}`;
     $('#calcnote').textContent = !ok ? `Deposit at least ${coins(o.minDeposit)} Coins to qualify.`
-      : (dep * o.matchPercent) / 100 > o.maxBonus ? `The bonus is capped at ${coins(o.maxBonus)} Coins, so depositing more than ${coins((o.maxBonus * 100) / o.matchPercent)} doesn't raise it.` : '';
+      : (dep * pct) / 100 > o.maxBonus ? `The bonus is capped at ${coins(o.maxBonus)} Coins, so depositing more than ${coins((o.maxBonus * 100) / pct)} doesn't raise it.` : '';
   };
   $('#calcdep').addEventListener('input', calc);
+  $('#calcn').addEventListener('change', calc);
   calc();
   const ff = $('#forfeit');
   if (ff) ff.addEventListener('click', guard(async () => {
@@ -349,7 +374,7 @@ async function viewBonuses(v) {
     toast(`Bonus forfeited. ${coins(r.removed)} Coins removed.`); await refreshMe(); viewBonuses(v);
   }));
   renderVipCard($('#vip-card')).catch(() => {});
-  const setOpt = (optIn) => guard(async () => { await api('/api/bonus/welcome', { method: 'POST', body: { optIn } }); toast(optIn ? 'Welcome bonus turned on' : 'Welcome bonus turned off'); viewBonuses(v); });
+  const setOpt = (optIn) => guard(async () => { await api('/api/bonus/welcome', { method: 'POST', body: { optIn } }); toast(optIn ? 'Deposit bonuses turned on' : 'Deposit bonuses turned off'); viewBonuses(v); });
   if ($('#optout')) $('#optout').addEventListener('click', setOpt(false));
   if ($('#optin')) $('#optin').addEventListener('click', setOpt(true));
 }

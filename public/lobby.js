@@ -24,7 +24,7 @@ function viewLobby(v) {
         <section class="promo promo-blue">
           <span class="promo-kicker">WELCOME OFFER</span>
           <h1>Double your first deposit</h1>
-          <p>${wb.matchPercent}% match up to ${coins(wb.maxBonus)} Coins. Wager the bonus ${wb.wagerMultiplier}x to unlock it.</p>
+          <p>${(wb.depositMatches || [wb.matchPercent]).map((m) => `${m}%`).join(' · ')} on your first ${(wb.depositMatches || [1]).length} deposits, up to ${coins(wb.maxBonus)} Coins each. Wager the bonus ${wb.wagerMultiplier}x to unlock it.</p>
           <a class="promo-btn" href="${signedIn ? '#/wallet' : '#/signup'}">${signedIn ? 'Deposit now' : 'Sign up'}</a>
         </section>
         <section class="promo promo-green">

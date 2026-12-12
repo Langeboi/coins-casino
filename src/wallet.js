@@ -1,6 +1,7 @@
 const config = require('./config');
 const ledger = require('./ledger');
 const bonus = require('./bonus');
+const turnover = require('./turnover');
 const limits = require('./limits');
 const { tx } = require('./db');
 const { AppError } = require('./errors');
@@ -67,7 +68,8 @@ function createWallet(db, payments) {
         const coins = Math.min(Math.floor(ev.usdPaid * 100), d.coins_requested);
         if (!(coins > 0)) throw new AppError('Nothing to credit');
         db.prepare("UPDATE deposits SET status = 'credited', coins_credited = ?, credited_at = datetime('now') WHERE id = ?").run(coins, d.id);
-        ledger.post(db, d.user_id, 'deposit', coins, `deposit:${d.id}`);
+        const after = ledger.post(db, d.user_id, 'deposit', coins, `deposit:${d.id}`);
+        turnover.onDeposit(db, d.user_id, coins, after - coins);
         const granted = bonus.onDeposit(db, d.user_id, coins);
         return { credited: coins, bonus: granted };
       }
@@ -176,7 +178,8 @@ function createWallet(db, payments) {
   function creditDeposit(id, coins) {
     const d = db.prepare('SELECT * FROM deposits WHERE id = ?').get(id);
     db.prepare("UPDATE deposits SET status = 'credited', coins_credited = ?, credited_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(coins, id);
-    ledger.post(db, d.user_id, 'deposit', coins, `deposit:${id}`);
+    const after = ledger.post(db, d.user_id, 'deposit', coins, `deposit:${id}`);
+    turnover.onDeposit(db, d.user_id, coins, after - coins);
     const granted = bonus.onDeposit(db, d.user_id, coins);
     return { credited: coins, bonus: granted };
   }
@@ -216,8 +219,17 @@ function createWallet(db, payments) {
     // Checks and debit in one transaction, so two withdrawals at once can't both pass.
     const { id, auto } = tx(db, () => {
       if (bonus.active(db, userId)) throw new AppError('Finish the wagering requirement or forfeit your bonus before withdrawing', 403);
-      ledger.post(db, userId, 'withdrawal', -coins, code);
-      const wid = Number(db.prepare('INSERT INTO withdrawals (user_id, currency, address, coins) VALUES (?, ?, ?, ?)').run(userId, code, address, coins).lastInsertRowid);
+      // Deposits not yet wagered 3x: the player must have seen and accepted the exact fee (the quote endpoint).
+      if (coins > ledger.balance(db, userId)) throw new AppError('Insufficient balance');
+      const q = turnover.quote(db, userId, coins);
+      if (q.fee > 0 && Number(body.acceptFee) !== q.fee) {
+        throw Object.assign(new AppError(`Part of this withdrawal hasn't been wagered ${config.depositWagering.multiplier}x yet, so a ${q.feePercent}% fee of ${(q.fee / 100).toFixed(2)} Coins applies. Confirm the fee to continue.`, 409), { extra: { feeQuote: q } });
+      }
+      turnover.onWithdrawal(db, userId, coins);
+      ledger.post(db, userId, 'withdrawal', -(coins - q.fee), code);
+      if (q.fee > 0) ledger.post(db, userId, 'withdrawal_fee', -q.fee, code);
+      const wid = Number(db.prepare('INSERT INTO withdrawals (user_id, currency, address, coins, fee, wager_cleared) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(userId, code, address, coins, q.fee, q.clears).lastInsertRowid);
       return { id: wid, auto: canAutoApprove(userId, coins, wid) };
     });
     if (auto) return processWithdrawal(id);
@@ -246,7 +258,7 @@ function createWallet(db, payments) {
     const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(id);
     let amount;
     try {
-      amount = await payments.estimateCrypto(w.currency, w.coins / 100);
+      amount = await payments.estimateCrypto(w.currency, (w.coins - w.fee) / 100); // the fee stays with the house
       if (!(Number(amount) > 0)) throw new Error(`bad estimate ${amount}`);
       db.prepare('UPDATE withdrawals SET crypto_amount = ? WHERE id = ?').run(String(amount), id);
     } catch (e) {
@@ -278,7 +290,8 @@ function createWallet(db, payments) {
       if (!w) throw new AppError('Withdrawal not found', 404);
       if (['failed', 'rejected', 'sent', 'cancelled'].includes(w.status)) return false;
       db.prepare("UPDATE withdrawals SET status = ?, note = ?, reviewed_by = COALESCE(?, reviewed_by), updated_at = datetime('now') WHERE id = ?").run(status, note, adminId, id);
-      ledger.post(db, w.user_id, 'withdrawal_refund', w.coins, `withdrawal:${id}`);
+      ledger.post(db, w.user_id, 'withdrawal_refund', w.coins, `withdrawal:${id}`); // includes the fee
+      turnover.onWithdrawalRefund(db, w.user_id, w.wager_cleared);
       return true;
     });
   }
@@ -314,7 +327,7 @@ function createWallet(db, payments) {
   }
 
   function publicWithdrawal(id) {
-    const w = db.prepare('SELECT id, currency, address, coins, crypto_amount, status, tx_hash, created_at FROM withdrawals WHERE id = ?').get(id);
+    const w = db.prepare('SELECT id, currency, address, coins, fee, crypto_amount, status, tx_hash, created_at FROM withdrawals WHERE id = ?').get(id);
     return { ...w, cryptoAmount: w.crypto_amount };
   }
 
@@ -327,7 +340,7 @@ function createWallet(db, payments) {
   const listDeposits = (userId) => db.prepare(`SELECT id, kind, currency, address, crypto_amount, crypto_paid, coins_requested, coins_credited, status, tx_hash, confirmations, note, created_at, credited_at
     FROM deposits WHERE user_id = ? AND NOT (kind = 'invoice' AND status IN ('waiting', 'failed', 'expired') AND created_at < datetime('now', '-1 day')) ORDER BY id DESC LIMIT 30`).all(userId);
   // Rejection notes are shown to the player; internal provider notes are not.
-  const listWithdrawals = (userId) => db.prepare(`SELECT id, currency, address, coins, crypto_amount, status, tx_hash, created_at, updated_at,
+  const listWithdrawals = (userId) => db.prepare(`SELECT id, currency, address, coins, fee, crypto_amount, status, tx_hash, created_at, updated_at,
     CASE WHEN status IN ('rejected', 'cancelled') THEN note END AS note FROM withdrawals WHERE user_id = ? ORDER BY id DESC LIMIT 30`).all(userId);
 
   // ------------------------------------------------------------ Admin queue

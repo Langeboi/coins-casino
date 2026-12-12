@@ -147,13 +147,30 @@ test('take a break blocks bets and deposits, not withdrawals', async () => {
   assert.match(w.data.error, /KYC/);
 });
 
-test('welcome bonus opt in/out before first deposit only', async () => {
+test('deposit bonuses: 100% / 50% / 75% on deposits 1-3, opt in/out while any are left', async () => {
   const c = client();
   await c('/api/signup', { method: 'POST', body: { ...person('wb@x.dk'), welcomeBonus: false } });
   assert.strictEqual((await c('/api/bonus')).data.welcome, 'opted_out');
+  assert.deepStrictEqual((await c('/api/bonus')).data.offers.map((o) => o.matchPercent), [100, 50, 75]);
   assert.strictEqual((await c('/api/bonus/welcome', { method: 'POST', body: { optIn: true } })).data.welcome, 'eligible');
   const r = await deposit(c, 40);
-  assert.strictEqual(r.data.bonus.amount, 4000);
-  assert.strictEqual((await c('/api/bonus')).data.welcome, 'claimed');
+  assert.deepStrictEqual([r.data.bonus.amount, r.data.bonus.wagerRequired], [4000, 4000 * 45]);
+  let b = (await c('/api/bonus')).data;
+  assert.deepStrictEqual([b.welcome, b.next.deposit, b.next.matchPercent], ['eligible', 2, 50]);
+  // 2nd deposit while the first bonus is still active: both run, wagering adds up
+  const r2 = await deposit(c, 40);
+  assert.strictEqual(r2.data.bonus.amount, 2000);
+  b = (await c('/api/bonus')).data;
+  assert.deepStrictEqual([b.active.bonuses.length, b.active.amount, b.active.wagerRequired], [2, 6000, 6000 * 45]);
+  // 3rd deposit: 75%, capped at the max bonus
+  const r3 = await deposit(c, 200);
+  assert.strictEqual(r3.data.bonus.amount, 10000);
+  b = (await c('/api/bonus')).data;
+  assert.deepStrictEqual([b.welcome, b.next], ['claimed', null]);
   assert.strictEqual((await c('/api/bonus/welcome', { method: 'POST', body: { optIn: false } })).status, 400);
+  // A 4th deposit gets nothing; forfeiting removes all three at once
+  assert.strictEqual((await deposit(c, 40)).data.bonus, null);
+  const f = await c('/api/bonus/forfeit', { method: 'POST' });
+  assert.deepStrictEqual([f.data.removed, f.data.forfeited], [16000, 3]);
+  assert.strictEqual((await c('/api/bonus')).data.active, null);
 });

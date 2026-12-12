@@ -2,6 +2,7 @@ const config = require('../config');
 const ledger = require('../ledger');
 const bonus = require('../bonus');
 const vip = require('../vip');
+const turnover = require('../turnover');
 const { tx } = require('../db');
 const { AppError } = require('../errors');
 const fair = require('../fair');
@@ -230,6 +231,7 @@ function charge(db, userId, bet, amount, ref) {
   ledger.post(db, userId, 'bet', -amount, `blackjack:${bet.id}:${ref}`);
   bonus.onWager(db, userId, amount, 'blackjack');
   vip.onWager(db, userId, amount, 'blackjack');
+  turnover.onWager(db, userId, amount);
   db.prepare('UPDATE bets SET amount = amount + ? WHERE id = ?').run(amount, bet.id);
   return { ...bet, amount: bet.amount + amount };
 }

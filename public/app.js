@@ -29,7 +29,7 @@ async function refreshMe() {
   try { state.me = await api('/api/me'); } catch { state.me = null; }
   renderAccount();
 }
-function setBalance(cents) { if (state.me) { state.me.balance = cents; renderAccount(); } }
+function setBalance(cents) { if (state.me) { const changed = state.me.balance !== cents; state.me.balance = cents; renderAccount(); if (changed) refreshWagering(); } }
 
 function renderAccount() {
   startChat.refresh?.();
@@ -44,6 +44,7 @@ function renderAccount() {
   }
   el.innerHTML = `<div class="wallet-group"><button class="balance bal-btn" id="bal-btn" aria-haspopup="dialog" aria-expanded="${balanceMenu.el ? 'true' : 'false'}" title="Level and rakeback"><span class="coin-dot"></span>${coins(state.me.balance)}<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><a href="#/wallet"><button class="btn-primary">Wallet</button></a></div>`;
   $('#bal-btn').addEventListener('click', toggleBalanceMenu);
+  paintWagering();
   right.innerHTML = `<a href="#/bonuses" class="icon-btn" title="Bonuses" aria-label="Bonuses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg></a>
     <a href="#/profile" class="profile-btn" title="Profile">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span>${levelBadge(state.me.level?.level)}</a>`;
   const adminLink = document.querySelector('#sidebar a[href="#/admin"] span');
@@ -507,7 +508,7 @@ function viewSignup(v) {
       <label>Address<input name="addressLine1" required autocomplete="address-line1"></label>
       <div class="grid2"><label>City<input name="city" required autocomplete="address-level2"></label><label>Postal code<input name="postalCode" required autocomplete="postal-code"></label></div>
       <label>Country (2-letter code)<input name="country" required maxlength="2" placeholder="DK" autocomplete="country"></label>
-      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="welcomeBonus" checked> Claim welcome bonus: ${b.matchPercent}% of first deposit up to ${coins(b.maxBonus)} Coins (${b.wagerMultiplier}x wagering)</label>
+      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="welcomeBonus" checked> Claim deposit bonuses: ${(b.depositMatches || [b.matchPercent]).join('% / ')}% on your first ${(b.depositMatches || [1]).length} deposits, up to ${coins(b.maxBonus)} Coins each (${b.wagerMultiplier}x wagering)</label>
       <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acceptTerms" required> I am 18 or older and accept the terms</label>
       <button class="btn-primary">Create account</button></div></form></div>`;
   $('#f').addEventListener('submit', guard(async (e) => {

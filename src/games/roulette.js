@@ -7,6 +7,7 @@ const config = require('../config');
 const ledger = require('../ledger');
 const bonus = require('../bonus');
 const vip = require('../vip');
+const turnover = require('../turnover');
 const limits = require('../limits');
 const fair = require('../fair');
 const { tx } = require('../db');
@@ -140,6 +141,7 @@ function createRoulette(db, { now = Date.now } = {}) {
       ledger.post(db, userId, 'bet', -amount, `roulette:${r.id}`);
       bonus.onWager(db, userId, amount, 'roulette');
       vip.onWager(db, userId, amount, 'roulette');
+      turnover.onWager(db, userId, amount);
       db.prepare(`INSERT INTO roulette_bets (round_id, user_id, color, amount) VALUES (?, ?, ?, ?)
         ON CONFLICT (round_id, user_id, color) DO UPDATE SET amount = amount + excluded.amount`).run(r.id, userId, color, amount);
       const contribution = Math.floor((amount * cfg.jackpot.contributionPercent) / 100);

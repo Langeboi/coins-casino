@@ -143,13 +143,23 @@ module.exports = {
 
   welcomeBonus: {
     matchPercent: 100, // 100% match of first deposit
+    // Match per deposit: 1st deposit 100%, 2nd 50%, 3rd 75%. Each has the same cap, minimum and wagering.
+    depositMatches: [100, 50, 75],
     maxBonus: 100_00, // up to 100 Coins
     minDeposit: 10_00, // 10 Coins
-    wagerMultiplier: 30, // bonus amount x30 must be wagered
+    wagerMultiplier: 45, // bonus amount x45 must be wagered
     maxBetWhileActive: 10_00, // 10 Coins
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
     wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
+  },
+
+  // Every deposit has to be bet 3x before it can be withdrawn. Withdrawing earlier is allowed, but 15% of the
+  // part that is still not wagered through is kept as a fee (shown to the player before they confirm).
+  // All games count the full stake here: this is a money-laundering / card-testing guard, not a bonus.
+  depositWagering: {
+    multiplier: 3,
+    earlyWithdrawalFeePercent: 15,
   },
 
   responsibleGambling: {
