@@ -139,6 +139,21 @@ module.exports = {
     maxMuteMinutes: 7 * 24 * 60,
   },
 
+  // Tipping: players gift Coins to each other from the chat (/tip or the Tip button on a name).
+  // Every tip is two ledger rows in one transaction, so Coins only ever move, they are never created.
+  // Rules against abuse (bonus laundering, stolen accounts, spam):
+  tips: {
+    enabled: true,
+    minCoins: 1_00, // smallest tip
+    maxCoins: 1_000_00, // largest single tip
+    dailyMaxCoins: 5_000_00, // most a player can send in any 24 hours
+    cooldownMs: 10_000, // gap between two tips from one player
+    perHour: 20, // and at most this many an hour
+    requireKyc: true, // sender must be verified, same as for withdrawals (received tips can be withdrawn)
+    minLevel: 3, // sender must have reached this level (level 3 = 90 Coins wagered), so fresh accounts can't tip
+    announceMinCoins: 1_00, // tips at or over this are announced in chat
+  },
+
   // Player levels. Everyone starts at level 0 and levels up from the total amount they have wagered.
   // Reaching level L takes levelBase x L² wagered in total, so each level costs 20 Coins more than the last:
   // level 1 = 10 Coins, 10 = 1,000, 100 = 100,000, 500 = 2.5M, 1000 = 10M, 2000 = 40M. There is no top level.

@@ -258,6 +258,15 @@ body.chat-open { padding-right: var(--chat-w); }
 .chat-msg:hover .chat-mod { display: flex; }
 .chat-mod button { padding: 2px 6px; font-size: 11px; background: var(--line); }
 .chat-jump { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); font-size: 12px; padding: 6px 12px; background: var(--primary); color: #fff; border-radius: 999px; }
+.chat-who { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-who:hover { text-decoration: underline; }
+.chat-tip { padding: 10px 12px; border-top: 1px solid var(--line); background: var(--panel2); flex: none; }
+.chat-tip-head { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.chat-tip-head b { color: var(--text, #fff); }
+.chat-tip-x { margin-left: auto; background: transparent; padding: 0 6px; font-size: 18px; color: var(--muted); }
+.chat-tip-row { display: flex; gap: 6px; }
+.chat-tip-row input { flex: 1; min-width: 0; }
+.chat-tip-row button { padding: 10px 12px; white-space: nowrap; }
 .chat-form { display: flex; gap: 6px; padding: 12px; border-top: 1px solid var(--line); flex: none; }
 .chat-form input { flex: 1; }
 .chat-form button { padding: 10px 12px; }

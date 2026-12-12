@@ -9,6 +9,10 @@ function startChat() {
     <div class="chat-head"><b>Chat</b><span class="chat-online"><i></i><span id="chat-online">0</span> online</span><button class="chat-close" title="Hide chat" aria-label="Hide chat">×</button></div>
     <div class="chat-list" id="chat-list" aria-live="polite"></div>
     <button class="chat-jump hidden" id="chat-jump">New messages ↓</button>
+    <form class="chat-tip hidden" id="chat-tip" autocomplete="off">
+      <div class="chat-tip-head">Tip <b id="chat-tip-name"></b><button type="button" class="chat-tip-x" aria-label="Cancel tip">×</button></div>
+      <div class="chat-tip-row"><input id="chat-tip-amount" type="number" min="${(state.cfg.tips?.minCoins || 100) / 100}" step="0.01" placeholder="Coins" inputmode="decimal"><button class="btn-green" type="submit">Send tip</button></div>
+    </form>
     <form class="chat-form" id="chat-form" autocomplete="off">
       <input id="chat-input" maxlength="${state.cfg.chat?.maxLength || 200}" placeholder="Say something…">
       <button class="btn-primary" type="submit">Send</button>
@@ -54,7 +58,16 @@ function startChat() {
     body.className = 'chat-body';
     const name = document.createElement('div');
     name.className = 'chat-name';
-    name.textContent = m.name;
+    if (m.kind === 'user' && state.cfg.tips?.enabled) {
+      // Click a player's name to tip them. The server finds the player from the message id.
+      const who = document.createElement('button');
+      who.type = 'button';
+      who.className = 'chat-who';
+      who.title = `Tip ${m.name}`;
+      who.textContent = m.name;
+      who.addEventListener('click', () => openTip({ messageId: m.id, name: m.name }));
+      name.appendChild(who);
+    } else name.textContent = m.name;
     if (m.level !== undefined) name.insertAdjacentHTML('afterbegin', `${levelBadge(m.level)} `); // number only, escaped by levelBadge
     if (m.staff) name.insertAdjacentHTML('beforeend', ' <span class="chat-tag staff">STAFF</span>');
     // Bots are always marked. To change how they look, this is the only place.
@@ -110,10 +123,36 @@ function startChat() {
     }
   }
 
+  // Tipping: the Tip box (from a name click) and the /tip Name Amount command both end up here.
+  const tipForm = $('#chat-tip', panel), tipAmount = $('#chat-tip-amount', panel);
+  let tipTarget = null;
+  function openTip(target) {
+    if (!state.me) { location.hash = '#/login'; return; }
+    tipTarget = target;
+    $('#chat-tip-name', panel).textContent = target.name;
+    tipForm.classList.remove('hidden');
+    tipAmount.value = '';
+    tipAmount.focus();
+  }
+  const closeTip = () => { tipTarget = null; tipForm.classList.add('hidden'); };
+  $('.chat-tip-x', panel).addEventListener('click', closeTip);
+  async function sendTip(target, amount) {
+    const r = await api('/api/tips', { method: 'POST', body: { ...(target.messageId ? { messageId: target.messageId } : { name: target.name }), amount } });
+    setBalance(r.balance);
+    toast(`You tipped ${r.to} ${coins(r.amount)} Coins`);
+  }
+  tipForm.addEventListener('submit', guard(async (e) => {
+    e.preventDefault();
+    if (!tipTarget) return;
+    await sendTip(tipTarget, Number(tipAmount.value));
+    closeTip();
+  }));
+
   function composer() {
     const on = !!state.me;
     $('#chat-form', panel).classList.toggle('hidden', !on);
     $('#chat-login', panel).classList.toggle('hidden', on);
+    if (!on) closeTip();
   }
   composer();
   addEventListener('hashchange', () => setTimeout(composer, 300));
@@ -123,6 +162,14 @@ function startChat() {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
+    if (/^\/tip\b/i.test(text)) {
+      // /tip Ann T. 25  (the name can have spaces, the amount is the last word)
+      const m = text.match(/^\/tip\s+(.+?)\s+(\d+(?:[.,]\d{1,2})?)$/i);
+      if (!m) { toast('Use /tip Name Amount, e.g. /tip Ann T. 10, or click a name in chat', true); return; }
+      await sendTip({ name: m[1] }, Number(m[2].replace(',', '.')));
+      input.value = '';
+      return;
+    }
     input.disabled = true;
     try {
       await api('/api/chat', { method: 'POST', body: { text } });
