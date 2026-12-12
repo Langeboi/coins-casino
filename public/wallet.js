@@ -10,6 +10,8 @@ const coinIcon = (code, size = 34) => {
   return `<span class="coin-ic" style="--c:${bg};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.48)}px">${ch}</span>`;
 };
 const curOf = (code) => state.cfg.currencies.find((c) => c.code === code) || { code, name: code, network: '', confirmations: 1 };
+// Coins per USD (1 USD = 12 Coins). Exchange rates from the server are USD per unit of crypto.
+const perUsd = () => state.cfg.coinsPerUsd || 1;
 const fmtCrypto = (v) => {
   const n = Number(v);
   if (!Number.isFinite(n)) return '';
@@ -42,7 +44,7 @@ async function viewWallet(v, sub) {
   clearInterval(walletPoll);
   const tab = WALLET_TABS.some(([k]) => k === sub) ? sub : 'deposit';
   v.innerHTML = `<div class="wallet">
-    <div class="wallet-head"><div><h1>Wallet</h1><div class="muted">1 Coin ≈ 1 USD. Deposits are credited automatically; withdrawals are checked by hand.</div></div>
+    <div class="wallet-head"><div><h1>Wallet</h1><div class="muted">1 USD ≈ ${state.cfg.coinsPerUsd || 1} Coins. Deposits are credited automatically; withdrawals are checked by hand.</div></div>
       <div class="wallet-bal"><span class="muted small">Balance</span><b><span class="c">◎</span> ${coins(state.me.balance)}</b></div></div>
     <nav class="subtabs">${WALLET_TABS.map(([k, label]) => `<a href="#/wallet/${k}" class="${k === tab ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <div id="wtab"></div></div>`;
@@ -88,22 +90,22 @@ async function walletDeposit(el, v) {
           ${a.extraId ? `<label style="margin-top:8px">Memo / tag (required)</label><div class="addr-row"><span class="mono">${esc(a.extraId)}</span><button id="copymemo">Copy</button></div>` : ''}
           <div class="warn-box">Only send <b>${esc(code.replace('-ERC20', ''))}</b> on the <b>${esc(c.network)}</b> network to this address. Other coins or networks will be lost.</div>
           <dl class="dep-facts">
-            <div><dt>Rate</dt><dd>${a.rateUsd ? `1 ${esc(code.replace('-ERC20', ''))} ≈ ${coins(Math.round(a.rateUsd * 100))} Coins` : 'Updating…'}</dd></div>
+            <div><dt>Rate</dt><dd>${a.rateUsd ? `1 ${esc(code.replace('-ERC20', ''))} ≈ ${coins(Math.round(a.rateUsd * perUsd() * 100))} Coins` : 'Updating…'}</dd></div>
             <div><dt>Credited after</dt><dd>${a.confirmations} confirmation${a.confirmations === 1 ? '' : 's'}</dd></div>
             <div><dt>Minimum</dt><dd>${coins(a.minCoins)} Coins</dd></div>
             ${lim ? `<div><dt>Your ${esc(lim.period)} limit left</dt><dd>${coins(lim.remaining)} Coins</dd></div>` : ''}
           </dl>
           ${a.rateUsd ? `<div class="calc-row"><label>You send<input id="calc-crypto" type="number" min="0" step="any" placeholder="0.00"></label><span class="calc-eq">≈</span><label>You get (Coins)<input id="calc-coins" type="number" min="0" step="any" placeholder="0.00"></label></div>` : ''}
           <p class="muted small" style="margin:10px 0 0">This address is yours and doesn't change: you can use it again any time. Payments show up here within about a minute of being sent, and the Coins value is set at the rate when the payment confirms.</p>
-          ${state.cfg.mode === 'play' && state.me.isAdmin ? `<div class="sim-box"><span class="small"><b>Admin test tool (play mode):</b> pretend a payment arrives</span><div class="row"><input id="simcoins" type="number" value="100" min="1" style="width:110px"><button class="btn-green" id="simgo">Simulate ${esc(code.replace('-ERC20', ''))} payment</button></div></div>` : ''}
+          ${state.cfg.mode === 'play' && state.me.isAdmin ? `<div class="sim-box"><span class="small"><b>Admin test tool (play mode):</b> pretend a payment arrives</span><div class="row"><input id="simcoins" type="number" value="${100 * perUsd()}" min="1" style="width:110px"><button class="btn-green" id="simgo">Simulate ${esc(code.replace('-ERC20', ''))} payment</button></div></div>` : ''}
         </div>
       </div>`;
     $('#copyaddr').addEventListener('click', (e) => copyText(a.address, e.target));
     if ($('#copymemo')) $('#copymemo').addEventListener('click', (e) => copyText(a.extraId, e.target));
     if (a.rateUsd) {
       const cc = $('#calc-crypto'), co = $('#calc-coins');
-      cc.addEventListener('input', () => { co.value = cc.value ? (Number(cc.value) * a.rateUsd).toFixed(2) : ''; });
-      co.addEventListener('input', () => { cc.value = co.value ? (Number(co.value) / a.rateUsd).toFixed(8).replace(/\.?0+$/, '') : ''; });
+      cc.addEventListener('input', () => { co.value = cc.value ? (Number(cc.value) * a.rateUsd * perUsd()).toFixed(2) : ''; });
+      co.addEventListener('input', () => { cc.value = co.value ? (Number(co.value) / perUsd() / a.rateUsd).toFixed(8).replace(/\.?0+$/, '') : ''; });
     }
     const sim = $('#simgo');
     if (sim) sim.addEventListener('click', guard(async () => {
@@ -182,7 +184,7 @@ async function walletWithdraw(el, v) {
   const est = () => {
     const code = $('#wcur').value, c = curOf(code), r = rates[code], n = Number($('#wcoins').value);
     $('#wnet').textContent = `${code.replace('-ERC20', '')} (${c.network})`;
-    $('#west').innerHTML = r && n > 0 ? `You get about <b>${esc(fmtCrypto(n / r))} ${esc(code.replace('-ERC20', ''))}</b> at today's rate` : '&nbsp;';
+    $('#west').innerHTML = r && n > 0 ? `You get about <b>${esc(fmtCrypto(n / perUsd() / r))} ${esc(code.replace('-ERC20', ''))}</b> at today's rate` : '&nbsp;';
   };
   // Early-withdrawal fee: quoted live as the amount changes, and the button turns into an explicit confirm.
   let quote = null, qSeq = 0;
@@ -242,7 +244,7 @@ function withdrawalRows(rows, cancel) {
 
 async function walletHistory(el) {
   const w = await api('/api/wallet');
-  const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', withdrawal_fee: 'Early withdrawal fee', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win', tip_sent: 'Tip sent', tip_received: 'Tip received' };
+  const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', withdrawal_fee: 'Early withdrawal fee', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win', tip_sent: 'Tip sent', tip_received: 'Tip received', rate_change: 'Coin rate change' };
   el.innerHTML = `<div class="card"><h2>Deposits</h2>${depositRows(w.deposits)}</div>
     <div class="card"><h2>Withdrawals</h2>${withdrawalRows(w.withdrawals, true)}</div>
     <div class="card"><h2>Transactions</h2>${w.transactions.length ? `<div class="tscroll"><table class="list wallet-table"><tr><th>Date (UTC)</th><th>Type</th><th>Coins</th><th>Balance</th><th>Blockchain</th></tr>
@@ -398,7 +400,7 @@ function adminWithdrawalCard(w, rates, manual, view) {
     <div class="wd-top">
       <div class="wd-amt">${coinIcon(w.currency, 36)}<div><div class="wd-coins">◎ ${coins(net)}</div>
         ${w.fee ? `<div class="small"><span class="flag flag-warn">◎ ${coins(w.coins)} − ◎ ${coins(w.fee)} early-withdrawal fee</span></div>` : ''}
-        <div class="muted small">${r && view === 'pending' ? `≈ <b class="mono">${esc(fmtCrypto(net / 100 / r))} ${esc(sym)}</b> now` : ''}${w.crypto_amount ? ` · sent ${esc(fmtCrypto(w.crypto_amount))} ${esc(sym)}` : ''}</div></div></div>
+        <div class="muted small">${r && view === 'pending' ? `≈ <b class="mono">${esc(fmtCrypto(net / 100 / perUsd() / r))} ${esc(sym)}</b> now` : ''}${w.crypto_amount ? ` · sent ${esc(fmtCrypto(w.crypto_amount))} ${esc(sym)}` : ''}</div></div></div>
       <div class="wd-meta"><span class="muted small">#${w.id} · ${esc(fmtWhen(w.created_at))} UTC</span> ${walletPill(w.status)}</div>
     </div>
     <div class="wd-body">
@@ -413,7 +415,7 @@ function adminWithdrawalCard(w, rates, manual, view) {
       <div class="wd-to">
         <span class="muted small">Send ${esc(sym)} on ${esc(c.network)} to</span>
         <div class="addr-row">${addrLink(w.currency, w.address)}<button class="small" data-copy="${esc(w.address)}">Copy</button></div>
-        ${r && acting ? `<div class="addr-row small"><span class="muted">Amount</span><span class="mono">${esc((net / 100 / r).toFixed(8).replace(/\.?0+$/, ''))}</span><button class="small" data-copy="${esc((net / 100 / r).toFixed(8).replace(/\.?0+$/, ''))}">Copy</button></div>` : ''}
+        ${r && acting ? `<div class="addr-row small"><span class="muted">Amount</span><span class="mono">${esc((net / 100 / perUsd() / r).toFixed(8).replace(/\.?0+$/, ''))}</span><button class="small" data-copy="${esc((net / 100 / perUsd() / r).toFixed(8).replace(/\.?0+$/, ''))}">Copy</button></div>` : ''}
         ${w.note && w.status === 'review' ? `<div class="warn-box small">${esc(w.note)}</div>` : ''}
       </div>
     </div>

@@ -138,7 +138,7 @@ test('NOWPayments IPN signature: sorted JSON, HMAC-SHA512', () => {
   const body = { payment_status: 'finished', payment_id: 5, order_id: '7', price_amount: 50, pay_amount: 0.001, actually_paid: 0.001, pay_currency: 'btc' };
   const sig = crypto.createHmac('sha512', 'secret').update(JSON.stringify(sortDeep(body))).digest('hex');
   const ev = np.parseDepositWebhook(JSON.stringify(body), { 'x-nowpayments-sig': sig });
-  assert.deepStrictEqual(ev, { providerId: '5', orderId: '7', status: 'finished', usdPaid: 50, priceCoins: 5000, currency: 'BTC', parentId: '5', cryptoPaid: '0.001', usdAtFiat: null, txHash: null, confirmations: null });
+  assert.deepStrictEqual(ev, { providerId: '5', orderId: '7', status: 'finished', usdPaid: 50, priceCoins: 60000, currency: 'BTC', parentId: '5', cryptoPaid: '0.001', usdAtFiat: null, txHash: null, confirmations: null });
   // A re-deposit to a permanent address names the first payment on it
   const re = { ...body, payment_id: 9, parent_payment_id: 5, actually_paid_at_fiat: 48.5, payin_hash: 'abc' };
   const sig3 = crypto.createHmac('sha512', 'secret').update(JSON.stringify(sortDeep(re))).digest('hex');
@@ -267,7 +267,8 @@ test('baccarat side bets settle', () => {
 
 test('baccarat bet parsing', () => {
   assert.deepStrictEqual(parseBets({ side: 'tie', amount: 1 }), { bets: { tie: 100 }, stake: 100 });
-  assert.deepStrictEqual(parseBets({ bets: { banker: 2, eitherPair: 0.5, playerPair: 0 } }), { bets: { banker: 200, eitherPair: 50 }, stake: 250 });
+  assert.deepStrictEqual(parseBets({ bets: { banker: 2, eitherPair: 1.5, playerPair: 0 } }), { bets: { banker: 200, eitherPair: 150 }, stake: 350 });
+  assert.throws(() => parseBets({ bets: { banker: 2, eitherPair: 0.5 } })); // under the 1 Coin minimum
   assert.throws(() => parseBets({ bets: { player: 1, banker: 1 } }));
   assert.throws(() => parseBets({ bets: { dragon: 1 } }));
   assert.throws(() => parseBets({ bets: {} }));

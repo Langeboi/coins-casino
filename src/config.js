@@ -1,4 +1,7 @@
-// Central configuration. All money is stored as integer cents of a Coin (1 Coin = 100 cents ≈ 1 USD).
+// Central configuration. All money is stored as integer cents of a Coin (1 Coin = 100 cents).
+// Exchange rate: 1 USD = COINS_PER_USD Coins. Every Coin amount below is sized for this rate.
+// Changing it on a live site also needs existing balances rescaled: src/db.js does that once at startup
+// (see rescaleForCoinRate) by comparing it with the rate the database was last run with.
 module.exports = {
   // MODE:
   //   play    - mock payment provider, "simulate deposit" button, no real funds (default)
@@ -57,7 +60,8 @@ module.exports = {
   TRUST_PROXY: Number(process.env.TRUST_PROXY || 0),
   DB_PATH: process.env.DB_PATH || 'casino.db',
   MIN_AGE: 18,
-  MIN_BET: 10, // 0.10 Coins
+  COINS_PER_USD: 12,
+  MIN_BET: 1_00, // 1 Coin (≈ 0.08 USD)
   // No maximum bet: any stake up to your balance. MAX_AMOUNT is only an overflow guard (keeps
   // stake x the biggest multiplier well inside safe integer range).
   MAX_AMOUNT: 99_999_999_99, // 99,999,999.99 Coins (crash: amount x 100000 stays under 2^53)
@@ -75,9 +79,9 @@ module.exports = {
     spinSeconds: 8, // 6s spin animation + 2s showing the result
     jackpot: {
       streak: 3, // green this many rounds in a row pays the jackpot to that round's green bets
-      seed: 100_00, // pool restarts here after a payout (100 Coins)
+      seed: 1_200_00, // pool restarts here after a payout (1,200 Coins ≈ 100 USD)
       contributionPercent: 0.5, // share of every roulette bet added to the pool (paid by the house)
-      dripPerRound: 5, // 0.05 Coins added every round so the pool keeps counting up; 0 to turn off
+      dripPerRound: 60, // 0.60 Coins (≈ 0.05 USD) added every round so the pool keeps counting up; 0 to turn off
     },
   },
   // Shared rounds: after each crash the crashed screen stays up for bettingSeconds while everyone bets
@@ -144,22 +148,22 @@ module.exports = {
   // Rules against abuse (bonus laundering, stolen accounts, spam):
   tips: {
     enabled: true,
-    minCoins: 1_00, // smallest tip
-    maxCoins: 1_000_00, // largest single tip
-    dailyMaxCoins: 5_000_00, // most a player can send in any 24 hours
+    minCoins: 12_00, // smallest tip (≈ 1 USD)
+    maxCoins: 12_000_00, // largest single tip (≈ 1,000 USD)
+    dailyMaxCoins: 60_000_00, // ≈ 5,000 USD, most a player can send in any 24 hours
     cooldownMs: 10_000, // gap between two tips from one player
     perHour: 20, // and at most this many an hour
     requireKyc: true, // sender must be verified, same as for withdrawals (received tips can be withdrawn)
-    minLevel: 3, // sender must have reached this level (level 3 = 90 Coins wagered), so fresh accounts can't tip
-    announceMinCoins: 1_00, // tips at or over this are announced in chat
+    minLevel: 3, // sender must have reached this level (level 3 = 1,080 Coins wagered), so fresh accounts can't tip
+    announceMinCoins: 12_00, // tips at or over this are announced in chat
   },
 
   // Player levels. Everyone starts at level 0 and levels up from the total amount they have wagered.
-  // Reaching level L takes levelBase x L² wagered in total, so each level costs 20 Coins more than the last:
-  // level 1 = 10 Coins, 10 = 1,000, 100 = 100,000, 500 = 2.5M, 1000 = 10M, 2000 = 40M. There is no top level.
+  // Reaching level L takes levelBase x L² wagered in total, so each level costs 240 Coins (≈ 20 USD) more than the last:
+  // level 1 = 120 Coins, 10 = 12,000, 100 = 1.2M, 500 = 30M, 1000 = 120M, 2000 = 480M. There is no top level.
   // Levels are a badge only (profile, top bar, chat); rakeback below does not depend on them.
   vip: {
-    levelBase: 10_00,
+    levelBase: 120_00, // 120 Coins ≈ 10 USD
     // [first level, name, colour]. The colour tints the level badge.
     tiers: [
       [0, 'Unranked', '#93a0b4'], [1, 'Bronze', '#d08b4f'], [10, 'Silver', '#c3ccd9'], [50, 'Gold', '#f2b632'],
@@ -171,8 +175,8 @@ module.exports = {
   // Rakeback = stake x the game's house edge x the share, so it is always a slice of the expected profit:
   // at 6% edge, 5% -> 0.30% of the stake, 20% -> 1.20%. The house keeps 80-95% of its edge.
   rakeback: {
-    // [weekly wager in cents needed, share of the house edge in %]
-    weekly: [[0, 5], [500_00, 7.5], [2_500_00, 10], [10_000_00, 12.5], [50_000_00, 15], [250_000_00, 20]],
+    // [weekly wager in cents needed, share of the house edge in %]. 0 / 500 / 2.5k / 10k / 50k / 250k USD.
+    weekly: [[0, 5], [6_000_00, 7.5], [30_000_00, 10], [120_000_00, 12.5], [600_000_00, 15], [3_000_000_00, 20]],
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
     // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus).
     edge: { roulette: 0.06, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, blackjack: 0.005 },
@@ -183,10 +187,10 @@ module.exports = {
     matchPercent: 100, // 100% match of first deposit
     // Match per deposit: 1st deposit 100%, 2nd 50%, 3rd 75%. Each has the same cap, minimum and wagering.
     depositMatches: [100, 50, 75],
-    maxBonus: 100_00, // up to 100 Coins
-    minDeposit: 10_00, // 10 Coins
+    maxBonus: 1_200_00, // up to 1,200 Coins (≈ 100 USD)
+    minDeposit: 120_00, // 120 Coins (≈ 10 USD)
     wagerMultiplier: 45, // bonus amount x45 must be wagered
-    maxBetWhileActive: 10_00, // 10 Coins
+    maxBetWhileActive: 120_00, // 120 Coins (≈ 10 USD)
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
     wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
@@ -211,19 +215,21 @@ module.exports = {
 
   // minCoins/maxCoins apply to fixed-amount deposit requests. Payments to a permanent address are credited at
   // whatever arrives; ones under addressMinCoins are kept for an admin instead of credited (dust).
-  deposits: { minCoins: 10_00, maxCoins: 50_000_00, addressMinCoins: Number(process.env.DEPOSIT_ADDRESS_MIN || 1_00), rateCacheSeconds: 60 },
+  // Defaults: 120 / 600,000 / 12 Coins (≈ 10 / 50,000 / 1 USD).
+  deposits: { minCoins: 120_00, maxCoins: 600_000_00, addressMinCoins: Number(process.env.DEPOSIT_ADDRESS_MIN || 12_00), rateCacheSeconds: 60 },
   withdrawals: {
-    minCoins: 20_00,
+    minCoins: 240_00, // ≈ 20 USD
     requireKyc: true,
     // manual   - every withdrawal waits in the admin panel; you send the crypto yourself and mark it paid (default)
     // provider - approved withdrawals are paid out through NOWPayments, small ones automatically (limits below)
     payouts: process.env.WITHDRAWAL_PAYOUTS === 'provider' ? 'provider' : 'manual',
     // Withdrawals at or under this go out automatically; larger ones wait for an admin (AML review).
-    autoApproveMaxCoins: Number(process.env.WITHDRAWAL_AUTO_APPROVE_MAX || 500_00),
+    autoApproveMaxCoins: Number(process.env.WITHDRAWAL_AUTO_APPROVE_MAX || 6_000_00),
+    // Defaults ≈ 500 USD per withdrawal, 1,000 USD per player per day, 5,000 USD per hour, 100,000 USD max.
     // Caps on automatic payouts, so a stolen account or a bug can't drain the hot wallet. Over a cap, the
     // withdrawal waits for an admin instead.
-    autoApproveDailyPerUser: Number(process.env.WITHDRAWAL_AUTO_DAILY_PER_USER || 1_000_00),
-    autoApproveHourlyTotal: Number(process.env.WITHDRAWAL_AUTO_HOURLY_TOTAL || 5_000_00),
-    maxCoins: Number(process.env.WITHDRAWAL_MAX || 100_000_00),
+    autoApproveDailyPerUser: Number(process.env.WITHDRAWAL_AUTO_DAILY_PER_USER || 12_000_00),
+    autoApproveHourlyTotal: Number(process.env.WITHDRAWAL_AUTO_HOURLY_TOTAL || 60_000_00),
+    maxCoins: Number(process.env.WITHDRAWAL_MAX || 1_200_000_00),
   },
 };

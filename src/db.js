@@ -1,3 +1,4 @@
+const config = require('./config');
 const { DatabaseSync } = require('node:sqlite');
 
 const SCHEMA = `
@@ -48,7 +49,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE TABLE IF NOT EXISTS transactions (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
-  type TEXT NOT NULL, -- deposit | withdrawal | bet | win | bonus | bonus_forfeit | withdrawal_refund
+  type TEXT NOT NULL, -- deposit | withdrawal | bet | win | bonus | bonus_forfeit | withdrawal_refund | rate_change | ...
   amount INTEGER NOT NULL, -- signed cents
   balance_after INTEGER NOT NULL,
   ref TEXT,
@@ -247,6 +248,64 @@ function migrate(db) {
   }
 }
 
+// Changing config.COINS_PER_USD on a database that already has players: rescale everything that is still in play
+// once, so each balance, bonus, level, limit and pending withdrawal keeps its USD value. Finished history (settled
+// bets, credited deposits, sent withdrawals, past ledger rows) keeps the numbers it had at the time. Balances move
+// through one 'rate_change' ledger row per player, so the ledger still adds up to every balance.
+// Databases from before the rate setting existed were run at 1 Coin = 1 USD.
+function rescaleForCoinRate(db, rate) {
+  db.exec('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  const saved = db.prepare("SELECT value FROM app_meta WHERE key = 'coins_per_usd'").get();
+  const hasUsers = !!db.prepare('SELECT 1 FROM users LIMIT 1').get();
+  const from = saved ? Number(saved.value) : hasUsers ? 1 : rate;
+  const save = () => db.prepare("INSERT INTO app_meta (key, value) VALUES ('coins_per_usd', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(rate));
+  if (from === rate || !hasUsers) return save();
+  const f = rate / from;
+  const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+  const scale = (table, cols, where = '1') => {
+    if (!has(table)) return;
+    db.exec(`UPDATE ${table} SET ${cols.map((c) => `${c} = CAST(ROUND(${c} * ${f}) AS INTEGER)`).join(', ')} WHERE ${where}`);
+  };
+  const sc = (n) => (typeof n === 'number' ? Math.round(n * f) : n);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const ref = `coin-rate:${from}->${rate}`;
+    const ins = db.prepare("INSERT INTO transactions (user_id, type, amount, balance_after, ref) VALUES (?, 'rate_change', ?, ?, ?)");
+    for (const u of db.prepare('SELECT id, balance FROM users WHERE balance > 0').all()) {
+      const after = sc(u.balance);
+      if (after === u.balance) continue;
+      db.prepare('UPDATE users SET balance = ? WHERE id = ?').run(after, u.id);
+      ins.run(u.id, after - u.balance, after, ref);
+    }
+    scale('bonuses', ['amount', 'wager_required', 'wagered'], "status = 'active'");
+    scale('user_vip', ['wagered', 'rakeback_milli', 'rakeback_claimed']);
+    scale('vip_weekly', ['wagered']);
+    scale('deposit_wagering', ['remaining', 'required']);
+    scale('deposit_limits', ['amount', 'pending_amount']);
+    scale('withdrawals', ['coins', 'fee', 'wager_cleared'], "status IN ('pending_review', 'review', 'processing')");
+    scale('deposits', ['coins_requested'], "status IN ('waiting', 'confirming', 'partially_paid', 'held')");
+    scale('roulette_jackpot', ['amount']);
+    if (has('roulette_rounds')) scale('roulette_bets', ['amount'], "round_id IN (SELECT id FROM roulette_rounds WHERE status != 'settled')");
+    scale('crash_bets', ['amount'], 'settled = 0');
+    // Blackjack hands in progress keep their stakes in the JSON state too.
+    for (const b of db.prepare("SELECT id, amount, result FROM bets WHERE status = 'active'").all()) {
+      const st = JSON.parse(b.result);
+      for (const h of st.hands || []) h.bet = sc(h.bet);
+      if ('amount' in st) st.amount = sc(st.amount);
+      for (const k of Object.keys(st.side || {})) { st.side[k].bet = sc(st.side[k].bet); st.side[k].payout = sc(st.side[k].payout); }
+      if ('sidePayout' in st) st.sidePayout = sc(st.sidePayout);
+      if (st.insurance) { st.insurance.bet = sc(st.insurance.bet); st.insurance.payout = sc(st.insurance.payout); }
+      db.prepare('UPDATE bets SET amount = ?, result = ? WHERE id = ?').run(sc(b.amount), JSON.stringify(st), b.id);
+    }
+    save();
+    db.exec('COMMIT');
+    console.log(`Coin rate changed from ${from} to ${rate} per USD: balances and open amounts rescaled x${f}.`);
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
 function openDb(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
@@ -255,6 +314,7 @@ function openDb(path) {
   migrate(db);
   // First start with levels: everyone keeps the level their past bets earned.
   if (!hadVip) db.exec("INSERT INTO user_vip (user_id, wagered) SELECT user_id, SUM(amount) FROM bets WHERE status = 'settled' GROUP BY user_id");
+  rescaleForCoinRate(db, config.COINS_PER_USD);
   db.exec(GUARDS);
   return db;
 }
@@ -274,4 +334,4 @@ function tx(db, fn) {
   }
 }
 
-module.exports = { openDb, tx };
+module.exports = { openDb, tx, rescaleForCoinRate };

@@ -19,7 +19,7 @@ function viewRoulette(v) {
       <details class="autobet" id="rauto">
         <summary>Autobet <span id="rautostatus" class="muted"></span></summary>
         <div class="auto-row">
-          <label>Amount per color<input id="ab-amt" type="number" step="0.01" min="0.1" value="1.00"></label>
+          <label>Amount per color<input id="ab-amt" type="number" step="0.01" min="${(state.cfg?.minBet || 100) / 100}" value="1.00"></label>
           <div class="ab-field"><span>Colors</span><div class="seg" id="ab-colors">${R_COLORS.map((c) => `<button type="button" class="chip chip-${c}" data-abc="${c}">${cap(c)}</button>`).join('')}</div></div>
           <label>Rounds<input id="ab-rounds" type="number" step="1" min="0" value="10" title="0 = until you stop it"></label>
           <div class="ab-field"><span>On loss</span><div class="seg" id="ab-loss"><button type="button" data-loss="same">Same bet</button><button type="button" data-loss="double">Double</button></div></div>

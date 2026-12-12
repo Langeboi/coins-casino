@@ -88,7 +88,7 @@ function createApp({ db, payments }) {
 
   app.get('/api/config', (req, res) => res.json({
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
-    minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
+    coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
     chat: { maxLength: config.chat.maxLength }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
   }));
@@ -269,8 +269,9 @@ function createApp({ db, payments }) {
     app.post('/api/dev/simulate-address-deposit', wrap(async (req) => {
       const a = db.prepare('SELECT * FROM deposit_addresses WHERE user_id = ? AND currency = ?').get(req.user.id, String(req.body?.currency));
       if (!a) throw new AppError('Open the deposit address for that coin first', 404);
-      const usd = Number(req.body?.coins);
-      if (!(usd > 0 && usd <= 100_000)) throw new AppError('Enter an amount');
+      const coins = Number(req.body?.coins);
+      if (!(coins > 0 && coins <= 100_000 * config.COINS_PER_USD)) throw new AppError('Enter an amount');
+      const usd = coins / config.COINS_PER_USD;
       const cryptoPaid = await payments.estimateCrypto(a.currency, usd);
       const need = byCode(a.currency).confirmations;
       const paymentId = `mock-pay-${crypto.randomBytes(6).toString('hex')}`;
@@ -342,7 +343,7 @@ function createApp({ db, payments }) {
     const cents = Math.round(Number(req.body?.coins) * 100);
     const reason = String(req.body?.reason || '').trim().slice(0, 200);
     if (!Number.isInteger(cents) || cents === 0) throw new AppError('Enter a non-zero amount of Coins');
-    if (Math.abs(cents) > 1_000_000_00) throw new AppError('Amount is too large');
+    if (Math.abs(cents) > 12_000_000_00) throw new AppError('Amount is too large');
     if (!reason) throw new AppError('Add a reason');
     const userId = Number(req.params.id);
     const out = tx(db, () => ({ balance: ledger.post(db, userId, 'admin_adjustment', cents, `admin:${req.user.id}: ${reason}`) }));
