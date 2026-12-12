@@ -605,11 +605,6 @@ async function route() {
 
 (async function init() {
   state.cfg = await api('/api/config');
-  if (state.cfg.mode !== 'live') {
-    const b = $('#test-banner');
-    b.textContent = state.cfg.mode === 'play' ? 'PLAY MONEY MODE: no real crypto moves. Deposits are simulated.' : 'SANDBOX MODE: test networks only, no real money.';
-    b.classList.remove('hidden');
-  }
   await refreshMe();
   startChat(); // chat.js
   wireShell();
