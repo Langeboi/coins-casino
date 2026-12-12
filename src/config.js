@@ -35,7 +35,9 @@ module.exports = {
   DB_PATH: process.env.DB_PATH || 'casino.db',
   MIN_AGE: 18,
   MIN_BET: 10, // 0.10 Coins
-  MAX_BET: 10_000_00, // 10,000 Coins
+  // No maximum bet: any stake up to your balance. MAX_AMOUNT is only an overflow guard (keeps
+  // stake x the biggest multiplier well inside safe integer range).
+  MAX_AMOUNT: 99_999_999_99, // 99,999,999.99 Coins (crash: amount x 100000 stays under 2^53)
 
   roulette: {
     // 15 slots like the classic case-site wheel: 0 = green, 1-7 = red, 8-14 = black.
@@ -46,6 +48,7 @@ module.exports = {
     payout: { red: 2, black: 2, green: 14 },
     // Shared wheel: everyone bets in the same window, then it spins.
     bettingSeconds: 20,
+    closingSeconds: 2.5, // "Bets closing…": bets are refused, then the wheel spins
     spinSeconds: 8, // 6s spin animation + 2s showing the result
     jackpot: {
       streak: 3, // green this many rounds in a row pays the jackpot to that round's green bets
@@ -54,9 +57,9 @@ module.exports = {
       dripPerRound: 5, // 0.05 Coins added every round so the pool keeps counting up; 0 to turn off
     },
   },
-  // Shared rounds like roulette: everyone bets in the same window, the rocket flies, then the crash
-  // stays on screen for a few seconds before the next betting window opens.
-  crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007, bettingSeconds: 20, crashedSeconds: 5 },
+  // Shared rounds: after each crash the crashed screen stays up for bettingSeconds while everyone bets
+  // on the next round, then the rocket launches.
+  crash: { houseEdge: 0.06, maxMultiplier: 1000, growthPerMs: 0.00007, bettingSeconds: 12 },
   // Standard payouts: wins pay 1:1 (winPays 2), blackjack 3:2. House edge ~0.6% with perfect basic strategy.
   // Lowering winPays raises it (1.88 = 6.0%), but the strategy chart in public/blackjack.js must then be recomputed.
   // npm run house-edge shows the edge for the current rules.
@@ -101,78 +104,16 @@ module.exports = {
     extreme: { rows: 16, table: [10000, 400, 40, 6, 1.6, 0.4, 0.2, 0, 0] },
   },
 
-  // In-house slots. Every pay is a multiple of the total bet unless noted. Symbol weights are per cell.
-  // Tuned to ~94% RTP by simulation: npm run slots-rtp (prints every mode; test/slots.test.js checks them).
-  slots: {
-    // Bet sizes offered by the selector (Coins). Any amount between MIN_BET and MAX_BET is accepted by the API.
-    betSizes: [0.1, 0.2, 0.4, 0.5, 1, 2, 4, 5, 10, 20, 50, 100],
-    jamboree: {
-      maxWin: 2500, // win cap per paid spin, free spins included (x bet)
-      // Line pays for 3 / 4 / 5 in a row, as multiples of the line bet (total bet / 20).
-      pays: {
-        king: [40, 150, 750], squid: [25, 100, 400], blob: [15, 60, 250],
-        heart: [10, 30, 100], star: [8, 25, 80], cube: [6, 20, 60], drop: [5, 15, 50],
-      },
-      scatterPays: { 3: 2, 4: 10, 5: 50 },
-      freeSpins: { 3: 10, 4: 12, 5: 15 },
-      retrigger: 5, // 3+ scatters in free spins
-      maxFreeSpins: 60,
-      reels: {
-        base: [0, 1, 2, 3, 4].map((r) => ({ drop: 30, cube: 28, star: 26, heart: 24, blob: 14, squid: 10, king: 7, wild: r >= 1 && r <= 3 ? 9 : 0, scatter: 3.5 })),
-        free: [0, 1, 2, 3, 4].map((r) => ({ drop: 30, cube: 28, star: 26, heart: 24, blob: 14, squid: 10, king: 7, wild: r >= 1 && r <= 3 ? 10.4 : 0, scatter: 2 })),
-      },
-    },
-    cascade: {
-      maxWin: 5000,
-      tiers: [8, 10, 12, 15], // minimum count for each pay column below
-      pays: {
-        nova: [12, 30, 60, 150], ufo: [5, 12, 30, 75], rocket: [3, 6, 15, 45], planet: [2, 4, 12, 30],
-        ruby: [1.2, 2.2, 7.5, 18], amethyst: [1, 1.8, 6, 15], topaz: [0.6, 1.2, 4, 9], emerald: [0.5, 1, 3, 7.5], sapphire: [0.3, 0.75, 2.2, 6],
-      },
-      symbols: {
-        base: { sapphire: 160, emerald: 150, topaz: 140, amethyst: 120, ruby: 110, planet: 90, rocket: 80, ufo: 70, nova: 55, scatter: 17.9, orb: 7 },
-        ante: { sapphire: 160, emerald: 150, topaz: 140, amethyst: 120, ruby: 110, planet: 90, rocket: 80, ufo: 70, nova: 55, scatter: 21.8, orb: 7 },
-        free: { sapphire: 160, emerald: 150, topaz: 140, amethyst: 120, ruby: 110, planet: 90, rocket: 80, ufo: 70, nova: 55, scatter: 10, orb: 53 },
-      },
-      // Orb multiplier values and their weights.
-      orbs: { 2: 400, 3: 300, 4: 240, 5: 200, 6: 160, 8: 120, 10: 100, 12: 70, 15: 60, 20: 40, 25: 30, 50: 12, 100: 6, 250: 2, 500: 1 },
-      scatterPays: { 4: 3, 5: 5, 6: 100 },
-      trigger: 4, // scatters for free spins
-      freeSpins: 15,
-      retrigger: { scatters: 3, spins: 5 },
-      maxFreeSpins: 100,
-      anteCost: 1.25, // "Bonus chance" bet: 1.25x stake, more scatters
-      buyPrice: 100, // bonus buy: x bet, starts the free spins directly
-    },
-    carnival: {
-      maxWin: 66666,
-      maxHeights: [4, 6, 6, 6, 6, 3],
-      // Chance of each reel height per spin (free spins always use full height).
-      heights: [
-        { 2: 3, 3: 4, 4: 3 }, { 2: 2, 3: 3, 4: 3, 5: 2, 6: 1 }, { 2: 2, 3: 3, 4: 3, 5: 2, 6: 1 },
-        { 2: 2, 3: 3, 4: 3, 5: 2, 6: 1 }, { 2: 2, 3: 3, 4: 3, 5: 2, 6: 1 }, { 2: 1, 3: 1 },
-      ],
-      // Pay per way for 3 / 4 / 5 / 6 reels in a row (x bet). A way's pay is multiplied by its wild multipliers.
-      pays: {
-        ringmaster: [0.275, 0.6875, 1.375, 4.125], strongman: [0.22, 0.55, 1.1, 2.75], fortune: [0.165, 0.4125, 0.825, 2.2], mask: [0.1375, 0.33, 0.6875, 1.65],
-        candy: [0.055, 0.11, 0.22, 0.55], balloon: [0.055, 0.11, 0.22, 0.55], popcorn: [0.0412, 0.0825, 0.165, 0.4125], ticket: [0.0412, 0.0825, 0.165, 0.4125],
-      },
-      symbols: {
-        base: [0, 1, 2, 3, 4, 5].map((r) => ({ ticket: 30, popcorn: 30, balloon: 27, candy: 27, mask: 18, fortune: 15, strongman: 12, ringmaster: 10, curse: r >= 1 && r <= 4 ? 4 : 0, scatter: 2.94 })),
-        free: [0, 1, 2, 3, 4, 5].map((r) => ({ ticket: 30, popcorn: 30, balloon: 27, candy: 27, mask: 18, fortune: 15, strongman: 12, ringmaster: 10, curse: r >= 1 && r <= 4 ? 0.9 : 0, scatter: 1.5 })),
-      },
-      // Multiplier a cursed card reveals, with weights.
-      curse: { base: { 2: 50, 3: 25, 4: 12, 5: 8, 10: 5 }, free: { 2: 50, 3: 25, 4: 12, 5: 8, 10: 5 } },
-      freeSpins: { 3: 8, 4: 10, 5: 12, 6: 15 },
-      retrigger: { scatters: 3, spins: 3 },
-      maxFreeSpins: 60,
-      // Bonus buys (price x bet). Higher tiers start the free spins with cursed wilds already stuck on the reels.
-      buyTiers: {
-        normal: { price: 100, spins: 10, startWilds: 0 },
-        better: { price: 250, spins: 10, startWilds: 1, startCurse: { 2: 60, 3: 25, 4: 10, 5: 5 } },
-        super: { price: 2000, spins: 10, startWilds: 3, startCurse: { 2: 32, 3: 31, 4: 19, 5: 18 } },
-      },
-    },
+  // Live chat shown beside every game.
+  chat: {
+    maxLength: 200, // characters per message
+    history: 60, // messages sent to a browser when it opens the chat
+    keep: 5000, // rows kept in the database; older ones are pruned
+    cooldownMs: 1500, // minimum gap between two messages from one player
+    perMinute: 12, // and at most this many a minute
+    duplicateWindowMs: 60_000, // the same text twice within this window is refused
+    allowLinks: false, // links are the usual phishing / spam vector in casino chats
+    maxMuteMinutes: 7 * 24 * 60,
   },
 
   welcomeBonus: {
@@ -183,7 +124,7 @@ module.exports = {
     maxBetWhileActive: 10_00, // 10 Coins
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1, jamboree: 1, cascade: 1, carnival: 1 },
+    wagerContribution: { roulette: 1, crash: 1, blackjack: 0.1, baccarat: 1 },
   },
 
   responsibleGambling: {

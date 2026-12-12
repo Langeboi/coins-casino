@@ -11,33 +11,11 @@ const autobet = { running: false, settings: null, current: 0, played: 0, profit:
 function viewRoulette(v) {
   const cap = (c) => c[0].toUpperCase() + c.slice(1);
   v.innerHTML = `
-    <div class="card roulette">
-      <div class="r-head">
-        <h1>Roulette</h1>
-        <div class="jackpot" title="Green three rounds in a row pays the jackpot to everyone on green that round, split by stake">
-          <span class="jp-label">Green jackpot</span>
-          <span class="jp-amt"><span class="c">◎</span> <span id="rjpamt">–</span></span>
-          <span class="jp-streak" id="rjpstreak"></span>
-        </div>
-      </div>
-      <div class="reel-wrap"><div class="pointer"></div><div class="reel" id="reel"></div></div>
-      <div class="r-timer"><div class="r-timer-bar" id="rbar"></div></div>
-      <div class="r-status">
-        <span id="rtime">Connecting…</span>
-        <div class="history" id="rhist" title="Last results, newest first"></div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="row">${amountInput('ramt')}
-        <div class="amount-tools r-quick"><button data-add="1">+1</button><button data-add="10">+10</button><button data-add="100">+100</button><button data-clear>Clear</button></div>
-      </div>
-      <div class="bet-cols">
-        ${R_COLORS.map((c) => `<div class="bet-col">
-          <button class="r-bet btn-${c}" data-c="${c}"><b>${cap(c)}</b><span class="r-x">${state.cfg.roulette.payout[c]}x</span></button>
-          <div class="col-total" id="rt-${c}"></div>
-          <ul class="col-bets" id="rb-${c}"></ul>
-        </div>`).join('')}
-      </div>
+    <div class="game-layout">
+      <div class="card bet-panel">
+        ${panelAmount('ramt')}
+        <div class="quick-grid"><button data-add="1">+1</button><button data-add="10">+10</button><button data-add="100">+100</button><button data-clear>Clear</button></div>
+        <p class="panel-hint">Click a colour to bet. You can back more than one colour in the same round.</p>
       <details class="autobet" id="rauto">
         <summary>Autobet <span id="rautostatus" class="muted"></span></summary>
         <div class="auto-row">
@@ -50,6 +28,30 @@ function viewRoulette(v) {
         </div>
         <p class="muted ab-info" id="ab-info">Bets the same amount on each picked color every round while this tab is open. Wins go back to the base amount.</p>
       </details>
+      </div>
+      <div class="card game-stage roulette">
+      <div class="r-head">
+        <h1>Roulette</h1>
+        <div class="jackpot" title="Green three rounds in a row pays the jackpot to everyone on green that round, split by stake">
+          <span class="jp-label">Green jackpot</span>
+          <span class="jp-amt"><span class="c">◎</span> <span id="rjpamt">–</span></span>
+          <span class="jp-streak" id="rjpstreak"></span>
+        </div>
+      </div>
+      <div class="reel-wrap"><div class="pointer"></div><div class="reel" id="reel"></div></div>
+      <div class="r-timer" id="rtimer"><div class="r-timer-bar" id="rbar"></div><span class="r-timer-label" id="rtime">Connecting…</span></div>
+      <div class="r-status">
+        <span id="rinfo"></span>
+        <div class="history" id="rhist" title="Last results, newest first"></div>
+      </div>
+      <div class="bet-cols">
+        ${R_COLORS.map((c) => `<div class="bet-col">
+          <button class="r-bet btn-${c}" data-c="${c}"><b>${cap(c)}</b><span class="r-x">${state.cfg.roulette.payout[c]}x</span></button>
+          <div class="col-total" id="rt-${c}"></div>
+          <ul class="col-bets" id="rb-${c}"></ul>
+        </div>`).join('')}
+      </div>
+      </div>
     </div>`;
   wireAmount('ramt');
   const amt = $('#ramt');
@@ -101,6 +103,9 @@ function viewRoulette(v) {
     }
     if (r?.phase !== 'spinning' || local.animatedRound !== r.id || local.resultFor === r.id) drawHistory(st.history);
     drawBets(st);
+    // The jackpot changes when the round settles, which is when the spin starts. Hold the old
+    // value and streak until the wheel stops so the dots don't give the result away.
+    if (r?.phase === 'spinning' && local.resultFor !== r.id && $('#rjpstreak').dataset.s !== undefined) return;
     // Plain value, no count-up animation.
     const jpText = coins(st.jackpot.amount);
     if ($('#rjpamt').textContent !== jpText) $('#rjpamt').textContent = jpText;
@@ -115,7 +120,7 @@ function viewRoulette(v) {
 
   async function spin(r) {
     local.animatedRound = r.id;
-    const remaining = r.bettingEndsAt + SPIN_MS - serverNow();
+    const remaining = (r.spinsAt ?? r.bettingEndsAt) + SPIN_MS - serverNow();
     const jitter = (Math.random() - 0.5) * (TILE - 16);
     const target = `translateX(${center() - TILE * (WHEEL.length * 6 + WHEEL.indexOf(r.slot)) + jitter}px)`;
     restAt(local.restSlot);
@@ -198,22 +203,49 @@ function viewRoulette(v) {
     v.querySelectorAll('[data-c]').forEach((b) => (b.disabled = !betting));
   }
 
+  // Timer: the fill drains and warms from gold to red, the last 5 seconds tick, then a short
+  // red "Bets closing…" phase before the spin.
   function tickClock() {
     if (!alive()) return stop();
     const st = local.st;
-    const bar = $('#rbar'), label = $('#rtime');
-    const setLabel = (html) => { if (label.dataset.h !== html) { label.dataset.h = html; label.innerHTML = html; } };
+    const timer = $('#rtimer'), bar = $('#rbar'), label = $('#rtime'), info = $('#rinfo');
+    const setHtml = (el, html) => { if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } };
+    const setMode = (m) => { if (timer.dataset.mode !== m) timer.dataset.mode = m; };
     if (st?.round) {
       const r = st.round;
-      if (r.phase === 'betting') {
-        const left = Math.max(0, r.bettingEndsAt - serverNow());
-        bar.style.width = `${(left / (st.bettingSeconds * 1000)) * 100}%`;
-        setLabel(left > 0 ? `Rolling in <b>${(left / 1000).toFixed(1)}s</b>` : 'Rolling…');
+      const t = serverNow();
+      if (r.phase === 'betting' && t < r.bettingEndsAt) {
+        const left = r.bettingEndsAt - t;
+        const frac = Math.min(1, left / (st.bettingSeconds * 1000));
+        bar.style.width = `${frac * 100}%`;
+        bar.style.setProperty('--hue', String(Math.round(8 + 37 * Math.min(1, frac * 2)))); // 45 gold → 8 red
+        setMode(left <= 5000 ? 'urgent' : 'betting');
+        const sec = Math.ceil(left / 1000);
+        if (left <= 5000 && timer.dataset.sec !== String(sec)) {
+          timer.dataset.sec = sec;
+          label.classList.remove('tick'); label.offsetWidth; label.classList.add('tick');
+        }
+        setHtml(label, `Rolling in <b>${(left / 1000).toFixed(1)}s</b>`);
+      } else if (r.phase !== 'spinning') {
+        const closingMs = (st.closingSeconds || 0) * 1000;
+        const left = Math.max(0, (r.spinsAt ?? r.bettingEndsAt) - t);
+        bar.style.width = closingMs ? `${(left / closingMs) * 100}%` : '0%';
+        setMode('closing');
+        setHtml(label, 'Bets closing…');
       } else {
         bar.style.width = '0%';
-        setLabel(local.resultFor === r.id
-          ? `${local.resultHtml} <span class="muted">· next round in ${Math.max(0, (r.nextRoundAt - serverNow()) / 1000).toFixed(1)}s</span>`
-          : 'Rolling…');
+        const done = local.resultFor === r.id;
+        setMode(done ? 'result' : 'rolling');
+        setHtml(label, done ? `Next round in <b>${Math.max(0, (r.nextRoundAt - t) / 1000).toFixed(1)}s</b>` : 'Rolling…');
+      }
+      // Status line: the result once the wheel stops, otherwise what's on the table.
+      if (r.phase === 'spinning' && local.resultFor === r.id) setHtml(info, local.resultHtml);
+      else {
+        const all = R_COLORS.flatMap((c) => st.bets[c]);
+        const players = new Set(all.map((b) => (b.mine ? '\u0000me' : b.name))).size;
+        setHtml(info, all.length
+          ? `<span class="muted"><span class="c">◎</span> ${coins(all.reduce((s, b) => s + b.amount, 0))} on the table · ${players} player${players === 1 ? '' : 's'}</span>`
+          : '<span class="muted">No bets yet this round</span>');
       }
     }
     local.raf = requestAnimationFrame(tickClock);

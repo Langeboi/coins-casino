@@ -9,7 +9,6 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "house-edge": "node --disable-warning=ExperimentalWarning scripts/house-edge.js",
-    "slots-rtp": "node scripts/slots-rtp.js",
     "make-admin": "node --disable-warning=ExperimentalWarning scripts/make-admin.js"
   },
   "dependencies": {

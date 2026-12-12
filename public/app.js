@@ -32,23 +32,30 @@ async function refreshMe() {
 function setBalance(cents) { if (state.me) { state.me.balance = cents; renderAccount(); } }
 
 function renderAccount() {
-  const el = $('#account');
+  startChat.refresh?.();
+  const el = $('#account'), right = $('#account-right');
+  document.body.classList.toggle('signed-in', !!state.me);
+  document.body.classList.toggle('is-admin', !!state.me?.isAdmin);
   if (!state.me) {
-    el.innerHTML = `<a href="#/bonuses" class="nav-bonus" title="Bonuses">🎁<span> Bonuses</span></a><a href="#/login" class="btn-ghost" style="padding:8px 14px;border-radius:8px">Log in</a><a href="#/signup"><button class="btn-primary">Sign up</button></a>`;
+    el.innerHTML = '';
+    right.innerHTML = `<a href="#/login" class="btn-ghost top-login">Log in</a><a href="#/signup"><button class="btn-primary">Sign up</button></a>`;
     return;
   }
-  el.innerHTML = `
-    <span class="balance"><span class="c">◎</span> ${coins(state.me.balance)}</span>
-    <a href="#/wallet"><button class="btn-primary">Wallet</button></a>
-    <a href="#/bonuses" class="nav-bonus" title="Bonuses">🎁<span> Bonuses</span></a>
-    <a href="#/profile" class="profile-btn">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span></a>
-    ${state.me.isAdmin ? '<a href="#/stats"><button class="btn-ghost">Stats</button></a><a href="#/admin"><button class="btn-ghost">Admin</button></a>' : ''}`;
+  el.innerHTML = `<div class="wallet-group"><span class="balance"><span class="coin-dot"></span>${coins(state.me.balance)}</span><a href="#/wallet"><button class="btn-primary">Wallet</button></a></div>`;
+  right.innerHTML = `<a href="#/bonuses" class="icon-btn" title="Bonuses" aria-label="Bonuses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg></a>
+    <a href="#/profile" class="profile-btn" title="Profile">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span></a>`;
 }
 
 function amountInput(id, value = '1.00') {
   return `<label>Bet amount (Coins)
     <div class="amount-tools"><input id="${id}" type="number" step="0.01" min="0.1" value="${value}" style="width:130px">
     <button data-mul="0.5">½</button><button data-mul="2">2×</button><button data-max>Max</button></div></label>`;
+}
+// Bet amount for the left bet panel: the input with ½ / 2× / Max attached. wireAmount() wires it the same way.
+function panelAmount(id, value = '1.00', label = 'Bet amount') {
+  return `<div class="pa"><div class="pa-head"><span>${label}</span><span class="pa-unit">Coins</span></div>
+    <div class="pa-field amount-tools"><span class="coin-dot"></span><input id="${id}" type="number" step="0.01" min="0.1" value="${value}" aria-label="${label}">
+    <button data-mul="0.5">½</button><button data-mul="2">2×</button><button data-max>Max</button></div></div>`;
 }
 function wireAmount(id) {
   const input = $('#' + id);
@@ -85,7 +92,8 @@ function viewDice(v) {
   const SPEEDS = { normal: 800, fast: 250, instant: 0 };
   const A = { mode: 'manual', on: false, stopping: false };
   v.innerHTML = `
-    <div class="card"><h1>Dice</h1>
+    <div class="game-layout">
+    <div class="card game-stage dice-stage"><h1>Dice</h1>
       <div class="dice-roll${d.last == null ? ' idle' : ''}" id="droll">${(d.last ?? 50).toFixed(2)}</div>
       <div class="dice-track">
         <div class="dice-bar" id="dbar"></div>
@@ -94,21 +102,21 @@ function viewDice(v) {
       </div>
       <div class="dice-scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
       <div class="history" id="dhist"></div>
+      <p class="muted dice-info">Roll is 0.00–99.99. Drag the line to set your risk: the smaller your winning zone, the higher the payout. Every win pays at least ${diceOdds('under', maxChance).multiplier.toFixed(2)}x. ${(100 * (1 - state.cfg.dice.houseEdge)).toFixed(0)}% RTP on every setting.</p>
     </div>
-    <div class="card dice-panel">
+    <div class="card bet-panel dice-panel">
       <div class="row dice-top">
         <div class="dseg" id="dmode"><button data-mode="manual" class="on">Manual</button><button data-mode="auto">Auto</button></div>
         <div class="dseg" id="dspeed">${Object.keys(SPEEDS).map((s) => `<button data-speed="${s}" class="${s === d.speed ? 'on' : ''}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
       </div>
-      <div class="row">${amountInput('damt')}
-        <label>Multiplier<input id="dmul" type="number" step="0.01" min="1.01" style="width:120px"></label>
-        <label><span id="dtlabel">Roll over</span><input id="dtarget" type="number" step="0.01" style="width:120px"></label>
-        <label>Win chance %<input id="dchance" type="number" step="0.01" style="width:120px"></label>
-        <button id="dflip" title="Switch between roll over and roll under">⇄ Flip</button>
+      ${panelAmount('damt')}
+      <div class="dice-fields">
+        <label>Multiplier<input id="dmul" type="number" step="0.01" min="1.01"></label>
+        <label>Win chance %<input id="dchance" type="number" step="0.01"></label>
+        <label class="dice-target"><span id="dtlabel">Roll over</span><span class="dice-target-row"><input id="dtarget" type="number" step="0.01"><button id="dflip" type="button" title="Switch between roll over and roll under" aria-label="Flip roll over and roll under">⇄</button></span></label>
       </div>
-      <div class="row" style="margin-top:12px">
-        <span class="muted">Quick:</span>
-        ${[1.1, 1.5, 2, 3, 5, 10, 50, 100, 1000].map((m) => `<button class="btn-ghost chip" data-qm="${m}">${m}x</button>`).join('')}
+      <div class="quick-grid quick-mults">
+        ${[1.1, 1.5, 2, 3, 5, 10, 50, 100].map((m) => `<button class="chip" data-qm="${m}">${m}x</button>`).join('')}
       </div>
       <div class="dice-auto hidden" id="dauto">
         <label>Number of bets<input id="dacount" type="number" min="0" step="1" value="0" placeholder="0 = until stopped"></label>
@@ -117,13 +125,11 @@ function viewDice(v) {
         <label>Stop on profit<input id="dastopw" type="number" min="0" step="0.01" placeholder="Off"></label>
         <label>Stop on loss<input id="dastopl" type="number" min="0" step="0.01" placeholder="Off"></label>
       </div>
-      <div class="row" style="margin-top:14px">
-        <button class="btn-primary" id="dgo" style="padding:12px 28px">Roll</button>
-        <span class="muted" id="dprofit"></span>
-      </div>
-      <div class="crash-stats hidden" id="dstats" style="margin-top:10px"></div>
+      <div class="profit-box"><span>Payout on win</span><b class="num" id="dprofit"></b></div>
+      <button class="btn-primary panel-go" id="dgo">Roll</button>
+      <div class="crash-stats hidden" id="dstats"></div>
       <div class="result" id="dres"></div>
-      <p class="muted">Roll is 0.00–99.99. Drag the line to set your risk: the smaller your winning zone, the higher the payout. Every win pays at least ${diceOdds('under', maxChance).multiplier.toFixed(2)}x. ${(100 * (1 - state.cfg.dice.houseEdge)).toFixed(0)}% RTP on every setting.</p>
+    </div>
     </div>`;
   wireAmount('damt');
   const slider = $('#dslider'), btn = $('#dgo'), rollEl = $('#droll'), mark = $('#dmark');
@@ -147,7 +153,7 @@ function viewDice(v) {
       ? `linear-gradient(90deg, var(--red) ${pct}%, var(--green) ${pct}%)`
       : `linear-gradient(90deg, var(--green) ${pct}%, var(--red) ${pct}%)`;
     const amt = Number($('#damt').value) || 0;
-    $('#dprofit').textContent = `Payout on win: ${coins(Math.floor(Math.round(amt * 100) * multiplier))} Coins`;
+    $('#dprofit').textContent = coins(Math.floor(Math.round(amt * 100) * multiplier));
   }
   slider.addEventListener('input', () => setTarget(slider.value));
   $('#dtarget').addEventListener('change', (e) => setTarget(e.target.value));
@@ -191,7 +197,7 @@ function viewDice(v) {
   }));
 
   // ---------------------------------------------------------------- one roll
-  // Spins the big number through random values and slides the marker, then lands on the result.
+  // Spins the big number through random values and slides the arrow, then lands on the result.
   function animate(r) {
     const ms = SPEEDS[d.speed];
     mark.classList.remove('hidden');
@@ -200,9 +206,10 @@ function viewDice(v) {
     mark.style.left = `${r.roll}%`;
     rollEl.className = 'dice-roll rolling';
     const finish = () => {
-      rollEl.textContent = mark.textContent = r.roll.toFixed(2);
+      rollEl.textContent = r.roll.toFixed(2);
+      mark.title = r.roll.toFixed(2);
       rollEl.className = 'dice-roll ' + (r.win ? 'win' : 'lose');
-      mark.className = 'dice-marker ' + (r.win ? 'win-bg' : 'lose-bg');
+      mark.className = 'dice-marker ' + (r.win ? 'win' : 'lose');
     };
     if (!ms) { finish(); return Promise.resolve(); }
     return new Promise((done) => {
@@ -216,7 +223,7 @@ function viewDice(v) {
         if (now - lastTick > 30 + 90 * t * t) {
           lastTick = now;
           const val = (Math.random() * 100).toFixed(2);
-          rollEl.textContent = mark.textContent = val;
+          rollEl.textContent = val;
         }
         requestAnimationFrame(tick);
       })(t0);
@@ -258,7 +265,7 @@ function viewDice(v) {
         A.profit += r.payout - Math.round(A.bet * 100); // cents
         const rule = r.win ? onWin : onLoss;
         A.bet = rule.mode === 'reset' ? base : Math.round(A.bet * (1 + rule.pct / 100) * 100) / 100;
-        A.bet = Math.min(Math.max(A.bet, state.cfg.minBet / 100), state.cfg.maxBet / 100);
+        A.bet = Math.max(A.bet, state.cfg.minBet / 100);
         showStats();
         if (count && A.played >= count) { why = `Autobet finished ${count} bets`; break; }
         if (stopW && A.profit >= stopW * 100) { why = 'Profit target reached'; break; }
@@ -299,26 +306,38 @@ function slotColor(i, n) {
 
 function viewPlinko(v) {
   const p = state.plinko ||= { mode: 'normal', risk: 'normal', rows: 16, history: [], balls: 1 };
+  // Milliseconds a ball takes to fall one row.
+  const SPEEDS = { slow: 300, normal: 200, fast: 110 };
+  p.speed ||= 'normal';
   const maxBalls = state.cfg.plinko.maxBalls || 100;
   const boards = state.cfg.plinko;
   v.innerHTML = `
-    <div class="card"><h1>Plinko</h1>
-      <div class="tabs">
-        <button data-mode="normal">Normal</button>
-        <button data-mode="extreme">Extreme · 10,000x</button>
+    <div class="game-layout">
+    <div class="card game-stage"><h1>Plinko</h1>
+      <div class="row" style="justify-content:space-between">
+        <div class="tabs">
+          <button data-mode="normal">Normal</button>
+          <button data-mode="extreme">Extreme · 10,000x</button>
+        </div>
+        <div class="dseg" id="pspeed" title="Ball speed">${Object.keys(SPEEDS).map((k) => `<button data-speed="${k}" class="${k === p.speed ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
       </div>
       <div class="plinko-wrap"><canvas id="pc"></canvas><div class="plinko-slots" id="pslots"></div></div>
       <div class="history" id="phist"></div>
     </div>
-    <div class="card"><div class="row">${amountInput('pamt')}
-      <label id="priskl">Risk<select id="prisk"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
-      <label id="prowsl">Rows<select id="prows">${Object.keys(boards.normal).map((r) => `<option>${r}</option>`).join('')}</select></label>
-      <label>Balls<div class="amount-tools"><input id="pballs" type="number" min="1" max="${maxBalls}" step="1" value="${p.balls}" style="width:80px">
-        ${[1, 5, 10, 25, 50, 100].filter((n) => n <= maxBalls).map((n) => `<button data-balls="${n}">${n}</button>`).join('')}</div></label>
-      <button class="btn-primary" id="pgo" style="padding:12px 28px">Drop ball</button></div>
-      <div class="muted" id="ptotal" style="margin-top:8px"></div>
+    <div class="card bet-panel plinko-panel">
+      ${panelAmount('pamt')}
+      <div class="dice-fields">
+        <label id="priskl">Risk<select id="prisk"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+        <label id="prowsl">Rows<select id="prows">${Object.keys(boards.normal).map((r) => `<option>${r}</option>`).join('')}</select></label>
+      </div>
+      <div class="pa"><div class="pa-head"><span>Balls per drop</span></div>
+        <div class="balls-row"><input id="pballs" type="number" min="1" max="${maxBalls}" step="1" value="${p.balls}" aria-label="Balls per drop">
+        ${[1, 5, 10, 25, 50, 100].filter((n) => n <= maxBalls).map((n) => `<button data-balls="${n}">${n}</button>`).join('')}</div></div>
+      <div class="muted" id="ptotal"></div>
+      <button class="btn-primary panel-go" id="pgo">Drop ball</button>
       <div class="result" id="pres"></div>
-      <p class="muted" id="pinfo"></p>
+      <p class="muted panel-hint" id="pinfo"></p>
+    </div>
     </div>`;
   wireAmount('pamt');
   const canvas = $('#pc');
@@ -349,11 +368,10 @@ function viewPlinko(v) {
     for (let r = 0; r < n; r++) for (let j = 0; j <= r + 2; j++) {
       ctx.beginPath(); ctx.arc(cx + (j - (r + 2) / 2) * s, top + r * s, Math.max(2, s * 0.1), 0, Math.PI * 2); ctx.fill();
     }
-    const STEP = 110;
     let landed = false;
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i];
-      const t = (now - b.start) / STEP;
+      const t = (now - b.start) / b.step;
       if (t < 0) continue; // queued, not dropped yet
       const r = Math.min(Math.floor(t), n);
       const f = Math.min(t - r, 1);
@@ -380,6 +398,11 @@ function viewPlinko(v) {
       : 'Harder risk moves the value to the edges: bigger multipliers further out, smaller ones in the middle.';
     layout(); draw(performance.now());
   }
+  // Speed applies to the next drop; balls already falling keep their speed.
+  v.querySelectorAll('#pspeed button').forEach((b) => b.addEventListener('click', () => {
+    p.speed = b.dataset.speed;
+    v.querySelectorAll('#pspeed button').forEach((x) => x.classList.toggle('on', x === b));
+  }));
   $('#prisk').value = p.risk; $('#prows').value = p.rows;
   $('#prisk').addEventListener('change', (e) => { p.risk = e.target.value; layout(); draw(performance.now()); });
   $('#prows').addEventListener('change', (e) => { p.rows = Number(e.target.value); layout(); draw(performance.now()); });
@@ -413,12 +436,13 @@ function viewPlinko(v) {
     // Lock board settings while balls are in flight so the board matches the result.
     lock(true);
     inFlight += r.drops.length;
-    // Stagger the drops: quick for big batches so 100 balls still finish in a few seconds.
-    const gap = Math.max(40, Math.min(160, 3000 / r.drops.length));
+    // Stagger the drops: quicker for big batches so 100 balls don't take forever. Scales with ball speed.
+    const step = SPEEDS[p.speed] || SPEEDS.normal;
+    const gap = Math.max(40, Math.min(160, 3000 / r.drops.length)) * (step / SPEEDS.fast);
     const now = performance.now();
     let paid = 0, landedN = 0;
     const landings = r.drops.map((dr, i) => new Promise((done) => {
-      balls.push({ path: dr.path, start: now + i * gap, extreme: dr.mode === 'extreme', done });
+      balls.push({ path: dr.path, start: now + i * gap, step, extreme: dr.mode === 'extreme', done });
     }).then(() => {
       inFlight--; landedN++; paid += dr.payout;
       setBalance(state.me.balance + dr.payout);
@@ -458,7 +482,7 @@ function viewLogin(v) {
       if (err.data?.mfaRequired) { $('#codewrap').classList.remove('hidden'); $('[name=code]').focus(); }
       throw err;
     }
-    await refreshMe(); location.hash = '#/roulette';
+    await refreshMe(); location.hash = '#/';
   }));
 }
 
@@ -606,12 +630,28 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { roulette: viewRoulette, slots: viewSlots, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
+const routes = { lobby: viewLobby, roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
+// Sidebar drawer on small screens and the game search box in the top bar.
+function wireShell() {
+  $('#menu-btn').addEventListener('click', () => document.body.classList.toggle('side-open'));
+  $('#side-scrim').addEventListener('click', () => document.body.classList.remove('side-open'));
+  const search = $('#game-search');
+  const go = () => {
+    const q = search.value.trim().toLowerCase();
+    const hit = ['roulette', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko'].find((g) => q && g.startsWith(q));
+    if (hit) { location.hash = '#/' + hit; search.value = ''; search.blur(); }
+  };
+  search.addEventListener('change', go);
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+}
+
 async function route() {
   // #/name or #/name/sub (e.g. #/profile/limits)
-  const [name = 'roulette', sub] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'roulette').split('/');
-  const fn = routes[name] || viewRoulette;
-  document.querySelectorAll('.games-nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#/' + name));
+  const [name = 'lobby', sub] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'lobby').split('/');
+  const fn = routes[name] || viewLobby; // viewLobby lives in lobby.js
+  document.querySelectorAll('.side-nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === (name === 'lobby' ? '#/' : '#/' + name)));
+  document.body.classList.remove('side-open');
+  window.scrollTo(0, 0);
   try { await fn($('#view'), sub); } catch (e) { toast(e.message, true); }
 }
 
@@ -623,6 +663,8 @@ async function route() {
     b.classList.remove('hidden');
   }
   await refreshMe();
+  startChat(); // chat.js
+  wireShell();
   addEventListener('hashchange', route);
   route();
 })();

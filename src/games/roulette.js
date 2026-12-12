@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS roulette_jackpot (
 function createRoulette(db, { now = Date.now } = {}) {
   const cfg = config.roulette;
   const bettingMs = cfg.bettingSeconds * 1000;
+  const closingMs = (cfg.closingSeconds || 0) * 1000;
   const spinMs = cfg.spinSeconds * 1000;
   db.exec(SCHEMA);
   db.prepare('INSERT OR IGNORE INTO roulette_jackpot (id, amount) VALUES (1, ?)').run(cfg.jackpot.seed);
@@ -115,8 +116,9 @@ function createRoulette(db, { now = Date.now } = {}) {
     const t = now();
     let r = current();
     if (!r) return newRound(t);
-    if (r.status === 'betting' && t >= r.betting_ends_at) { settle(r); r = current(); }
-    if (r.status === 'settled' && t >= r.betting_ends_at + spinMs) newRound(t);
+    // Betting closes at betting_ends_at; the wheel is settled and spins closingMs later.
+    if (r.status === 'betting' && t >= r.betting_ends_at + closingMs) { settle(r); r = current(); }
+    if (r.status === 'settled' && t >= r.betting_ends_at + closingMs + spinMs) newRound(t);
   }
 
   function placeBet(userId, body) {
@@ -128,8 +130,6 @@ function createRoulette(db, { now = Date.now } = {}) {
       limits.assertNotExcluded(db, userId, 'place bets');
       if (!r || r.status !== 'betting' || now() >= r.betting_ends_at) throw new AppError('Betting is closed, wait for the next round');
       const mine = db.prepare('SELECT color, amount FROM roulette_bets WHERE round_id = ? AND user_id = ?').all(r.id, userId);
-      const onColor = mine.find((b) => b.color === color)?.amount || 0;
-      if (onColor + amount > config.MAX_BET) throw new AppError(`Maximum bet is ${config.MAX_BET / 100} Coins per color per round`);
       if (bonus.active(db, userId)) {
         // Max bet applies to the whole round, and red+black together would wager the bonus off at no risk.
         const opposite = { red: 'black', black: 'red' }[color];
@@ -156,6 +156,7 @@ function createRoulette(db, { now = Date.now } = {}) {
     const out = {
       serverTime: t,
       bettingSeconds: cfg.bettingSeconds,
+      closingSeconds: cfg.closingSeconds || 0,
       spinSeconds: cfg.spinSeconds,
       payout: cfg.payout,
       round: null,
@@ -167,8 +168,8 @@ function createRoulette(db, { now = Date.now } = {}) {
     if (r) {
       const settled = r.status === 'settled';
       out.round = {
-        id: r.id, phase: settled ? 'spinning' : 'betting', hash: r.server_seed_hash,
-        bettingEndsAt: r.betting_ends_at, nextRoundAt: r.betting_ends_at + spinMs,
+        id: r.id, phase: settled ? 'spinning' : t >= r.betting_ends_at ? 'closing' : 'betting', hash: r.server_seed_hash,
+        bettingEndsAt: r.betting_ends_at, spinsAt: r.betting_ends_at + closingMs, nextRoundAt: r.betting_ends_at + closingMs + spinMs,
         ...(settled ? { slot: r.slot, color: r.color, serverSeed: r.server_seed, jackpotPaid: r.jackpot_paid } : {}),
       };
       const rows = db.prepare(`SELECT b.id, b.user_id, b.color, b.amount, b.payout, b.jackpot, u.first_name, u.last_name

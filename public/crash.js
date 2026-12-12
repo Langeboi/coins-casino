@@ -1,6 +1,7 @@
 // Crash: one shared rocket for everybody, like the roulette wheel. Loaded before app.js and uses its
 // helpers ($, api, esc, coins, toast, amountInput…) at call time.
-// The server runs the rounds: a betting window, the flight, then the crashed screen for a few seconds.
+// The server runs the rounds: after each crash the crashed screen stays up for 12 s while everyone bets
+// on the next round (one countdown), then the rocket launches.
 // The client follows them with a long-poll (/api/games/crash/state?v=…) that answers on every change,
 // and animates e^(growth * t) on the server's clock in between. The crash point never reaches the
 // browser before the crash.
@@ -78,10 +79,11 @@ function viewCrash(v) {
     const r = st.round;
     if (!r) return;
     // The crash: explode once, on the round we watched fly (or a crash that just happened).
-    if (r.phase === 'crashed' && L.shownRound !== r.id) {
-      L.shownRound = r.id;
-      const fresh = serverNow() - r.crashedAt < 1500;
-      if (fresh || prev?.round?.phase === 'running') { L.endedAt = performance.now(); L.shakeUntil = L.endedAt + 450; boom(); }
+    const lc = st.lastCrash;
+    if (lc && L.shownRound !== lc.id) {
+      L.shownRound = lc.id;
+      const fresh = serverNow() - lc.crashedAt < 1500;
+      if (fresh || prev?.round?.id === lc.id) { L.endedAt = performance.now(); L.shakeUntil = L.endedAt + 450; boom(); }
     }
     if (r.phase === 'betting') onBettingOpen(r);
     renderResult();
@@ -221,14 +223,16 @@ function viewCrash(v) {
 
   // Counts each autobet round once, when our bet in it is settled (cash-out or crash).
   function trackAuto() {
-    const me = L.st.me, r = L.st.round;
-    if (!A.on || !me || !me.settled || A.placedRound !== r.id || A.countedRound === r.id) return;
-    A.countedRound = r.id;
+    if (!A.on || A.placedRound == null || A.countedRound === A.placedRound) return;
+    const { round: r, lastCrash: lc } = L.st;
+    const me = r.id === A.placedRound && L.st.me?.settled ? L.st.me : lc?.id === A.placedRound ? lc.me : null;
+    if (!me) return;
+    A.countedRound = A.placedRound;
     A.played++;
     A.profit += me.payout - me.amount;
     const rule = me.payout > 0 ? A.onWin : A.onLoss;
     A.bet = rule.mode === 'reset' ? A.base : Math.round(A.bet * (1 + rule.pct / 100) * 100) / 100;
-    A.bet = Math.min(Math.max(A.bet, state.cfg.minBet / 100), state.cfg.maxBet / 100);
+    A.bet = Math.max(A.bet, state.cfg.minBet / 100);
     showStats();
     if (A.stopping) return stopAuto('Autobet stopped');
     if (A.count && A.played >= A.count) return stopAuto(`Autobet finished ${A.count} bets`);
@@ -238,13 +242,15 @@ function viewCrash(v) {
 
   // ---------------------------------------------------------------- panels
   function renderResult() {
-    const me = L.st.me, r = L.st.round;
-    if (!me) { if (r.phase === 'betting') cres.textContent = ''; return; }
-    const key = `${r.id}:${me.settled}:${r.phase}`;
+    const { me, round: r, lastCrash: lc } = L.st;
+    // While bets are open, your result from the round that just crashed stays up until you bet again.
+    const shown = me || (r.phase === 'betting' && lc?.me ? { ...lc.me, settled: true, crashPoint: lc.crashPoint } : null);
+    const key = shown ? `${r.id}:${!!me}:${shown.settled}:${r.phase}` : 'none';
     if (L.resultShown === key) return;
     L.resultShown = key;
-    if (me.cashedOutAt) cres.innerHTML = `<span class="win">Cashed out at ${me.cashedOutAt.toFixed(2)}x · won ◎ ${coins(me.payout)}</span>`;
-    else if (me.settled) cres.innerHTML = `<span class="lose">Crashed at ${r.crashPoint?.toFixed(2) ?? '?'}x · −◎ ${coins(me.amount)}</span>`;
+    if (!shown) { cres.textContent = ''; return; }
+    if (shown.cashedOutAt) cres.innerHTML = `<span class="win">Cashed out at ${shown.cashedOutAt.toFixed(2)}x · won ◎ ${coins(shown.payout)}</span>`;
+    else if (shown.settled) cres.innerHTML = `<span class="lose">Crashed${shown.crashPoint ? ` at ${shown.crashPoint.toFixed(2)}x` : ''} · −◎ ${coins(shown.amount)}</span>`;
     else cres.innerHTML = `<span class="muted">◎ ${coins(me.amount)} on this round${me.autoCashout ? ` · auto cash-out ${me.autoCashout.toFixed(2)}x` : ''}</span>`;
   }
 
@@ -253,7 +259,7 @@ function viewCrash(v) {
     const total = bets.reduce((s, b) => s + b.amount, 0);
     $('#cpsum').textContent = bets.length ? `${bets.length} · ◎ ${coins(total)}` : '';
     $('#cplist').innerHTML = bets.length ? bets.map((b) => {
-      const status = b.cashedOutAt ? 'win' : b.payout === 0 || r.phase === 'crashed' ? 'lose' : '';
+      const status = b.cashedOutAt ? 'win' : b.payout === 0 ? 'lose' : '';
       const right = b.cashedOutAt ? `${b.cashedOutAt.toFixed(2)}x · ◎ ${coins(b.payout)}` : status === 'lose' ? 'Crashed' : r.phase === 'running' ? 'Flying' : '';
       return `<li class="${status}${b.mine ? ' mine' : ''}"><span class="n">${esc(b.name)}</span><span class="a">◎ ${coins(b.amount)}</span><span class="o">${right}</span></li>`;
     }).join('') : '<li class="empty muted">No bets yet this round</li>';
@@ -261,7 +267,6 @@ function viewCrash(v) {
 
   function renderHistory() {
     const list = L.st.history.map((h) => h.crashPoint);
-    if (L.st.round.phase === 'crashed') list.unshift(L.st.round.crashPoint);
     $('#chist').innerHTML = list.slice(0, 18).map((m) => `<span class="crash-pill ${m >= 10 ? 'hi' : m >= 2 ? 'ok' : 'lo'}">${m.toFixed(2)}x</span>`).join('');
   }
 
@@ -309,18 +314,20 @@ function viewCrash(v) {
     requestAnimationFrame(frame);
     resize();
     const k = dpr(), W = canvas.width, H = canvas.height;
-    const r = L.st?.round, me = L.st?.me;
+    const r = L.st?.round, me = L.st?.me, lc = L.st?.lastCrash;
     const phase = r?.phase || 'betting';
     const sNow = serverNow();
+    // While bets are open the last round's crash stays on screen (a brand-new server has none yet).
+    const crashed = phase === 'betting' && !!lc;
+    const flying = phase === 'running';
     // The flight runs on the server's clock. Once crashed, the curve stops at the crash.
     let elapsed = 0;
-    if (phase === 'running') elapsed = Math.max(0, sNow - r.startedAt);
-    else if (phase === 'crashed') elapsed = r.crashedAt - r.startedAt;
-    const flying = phase === 'running';
-    const crashed = phase === 'crashed';
+    if (flying) elapsed = Math.max(0, sNow - r.startedAt);
+    else if (crashed) elapsed = lc.crashedAt - lc.startedAt;
     const exact = Math.exp(G * elapsed);
-    const m = crashed ? r.crashPoint : multAt(elapsed);
-    const cashedAt = me?.cashedOutAt;
+    const m = crashed ? lc.crashPoint : multAt(elapsed);
+    const shownBet = crashed ? lc.me : me; // whose cash-out marker to draw
+    const cashedAt = shownBet?.cashedOutAt;
 
     ctx.save();
     if (now < L.shakeUntil) { const s = ((L.shakeUntil - now) / 450) * 8 * k; ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
@@ -366,8 +373,8 @@ function viewCrash(v) {
       ctx.strokeStyle = line; ctx.lineWidth = 4 * k; ctx.lineCap = 'round'; ctx.shadowColor = hot; ctx.shadowBlur = 18 * k; ctx.stroke(); ctx.shadowBlur = 0;
     }
     // everyone's cash-outs as small dots, yours with a label
-    if (phase !== 'betting') {
-      for (const b of L.st.bets) {
+    if (flying || crashed) {
+      if (flying) for (const b of L.st.bets) {
         if (!b.cashedOutAt || b.mine) continue;
         ctx.fillStyle = 'rgba(47,191,113,.7)'; ctx.beginPath(); ctx.arc(X(msTo(b.cashedOutAt)), Y(b.cashedOutAt), 3.5 * k, 0, Math.PI * 2); ctx.fill();
       }
@@ -376,7 +383,7 @@ function viewCrash(v) {
         ctx.fillStyle = '#2fbf71'; ctx.beginPath(); ctx.arc(cx, cy, 6 * k, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * k; ctx.stroke();
         ctx.font = `700 ${12 * k}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-        ctx.fillText(`${cashedAt.toFixed(2)}x · ◎ ${coins(me.payout)}`, cx, cy - 10 * k);
+        ctx.fillText(`${cashedAt.toFixed(2)}x · ◎ ${coins(shownBet.payout)}`, cx, cy - 10 * k);
       }
     }
     if (!crashed) {
@@ -398,23 +405,20 @@ function viewCrash(v) {
     // HUD
     if (!r) { cm.textContent = '…'; return; }
     if (phase === 'betting') {
+      // One countdown: the crashed screen doubles as the betting window for the next round.
       const left = Math.max(0, r.bettingEndsAt - sNow);
-      setHud('crash-mult wait', `${(left / 1000).toFixed(1)}s`, me ? 'You\'re in. Launching soon' : 'Place your bets');
+      const sub = `${me ? 'You\'re in · ' : ''}Next round in ${(left / 1000).toFixed(1)}s`;
+      if (crashed) setHud('crash-mult bust', `<small>CRASHED</small>${lc.crashPoint.toFixed(2)}x`, sub, true);
+      else setHud('crash-mult wait', `${(left / 1000).toFixed(1)}s`, me ? 'You\'re in. Launching soon' : 'Place your bets');
       ctimer.classList.remove('hidden');
       cbar.style.width = `${Math.min(100, (left / (L.st.bettingSeconds * 1000)) * 100)}%`;
       cm.style.transform = '';
-    } else if (phase === 'running') {
+    } else {
       ctimer.classList.add('hidden');
       setHud('crash-mult' + (cashedAt ? ' cashed' : m >= 10 ? ' hot' : m >= 2 ? ' warm' : ''), `${m.toFixed(2)}x`,
         cashedAt ? `You cashed out at ${cashedAt.toFixed(2)}x` : me && !me.settled ? (me.autoCashout ? `Auto cash-out at ${me.autoCashout.toFixed(2)}x` : 'Cash out before it crashes') : 'Round in progress');
       cm.style.transform = `scale(${1 + Math.min(0.25, Math.log10(exact) * 0.12)})`;
       if (me && !me.settled) updateButton();
-    } else {
-      const left = Math.max(0, r.nextRoundAt - sNow);
-      ctimer.classList.remove('hidden');
-      cbar.style.width = `${Math.min(100, (left / (L.st.crashedSeconds * 1000)) * 100)}%`;
-      setHud('crash-mult bust', `<small>CRASHED</small>${r.crashPoint.toFixed(2)}x`, `Next round in ${Math.ceil(left / 1000)}s`, true);
-      cm.style.transform = '';
     }
   }
   function setHud(cls, main, sub, html = false) {

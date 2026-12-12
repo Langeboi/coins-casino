@@ -16,13 +16,13 @@ const multer = require('multer');
 const { createWallet } = require('./wallet');
 const { createKyc } = require('./kyc');
 const { createStats, toCsv } = require('./stats');
+const { createChat } = require('./chat');
 const roulette = require('./games/roulette');
 const crash = require('./games/crash');
 const baccarat = require('./games/baccarat');
 const blackjack = require('./games/blackjack');
 const dice = require('./games/dice');
 const plinko = require('./games/plinko');
-const slots = require('./games/slots');
 
 function createApp({ db, payments }) {
   const app = express();
@@ -34,6 +34,9 @@ function createApp({ db, payments }) {
   const crashTable = crash.createCrash(db);
   crashTable.start();
   app.locals.crash = crashTable;
+  // Live chat. Bots and announcements hook in through app.locals.chat.postAs() / onMessage() (README: Adding bots).
+  const chat = createChat(db);
+  app.locals.chat = chat;
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1, fields: 5, fieldSize: 1024, parts: 8 } });
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
@@ -73,9 +76,10 @@ function createApp({ db, payments }) {
   };
 
   app.get('/api/config', (req, res) => res.json({
-    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), slots: slots.info(),
-    minBet: config.MIN_BET, maxBet: config.MAX_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
+    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
+    minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
+    chat: { maxLength: config.chat.maxLength },
   }));
 
   app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
@@ -113,7 +117,27 @@ function createApp({ db, payments }) {
       res.json(crashTable.state(userId));
     }).catch(next);
   });
+  // Public: chat. Long-poll like crash: pass ?v=<version> and it answers on the next message or after 25 s.
+  app.get('/api/chat', (req, res, next) => {
+    const s = auth.fromToken(db, req.cookies.sid), viewer = s?.user;
+    const isStaff = !!(viewer?.is_admin && viewer.totp_enabled && s.session.mfa_at); // same bar as /api/admin
+    chat.seen(viewer ? `u${viewer.id}` : `ip${ipOf(req)}`);
+    let open = true;
+    res.on('close', () => { open = false; });
+    chat.waitForChange(req.query.v, 25_000).then(() => {
+      if (!open) return;
+      res.json(chat.state({ admin: isStaff }));
+    }).catch(next);
+  });
+  // Public: latest settled bets for the lobby feed. Names are shown as "First L." like the roulette table.
+  const liveBetsSql = (where) => db.prepare(`SELECT b.id, b.game, b.amount, b.payout, b.created_at, u.first_name, u.last_name
+    FROM bets b JOIN users u ON u.id = b.user_id WHERE b.status = 'settled' ${where} ORDER BY b.id DESC LIMIT 15`);
+  const liveAll = liveBetsSql(''), liveBig = liveBetsSql('AND b.payout >= 10 * b.amount AND b.payout > 0');
+  const liveRow = (r) => ({ id: r.id, game: r.game, amount: r.amount, payout: r.payout, at: r.created_at,
+    name: `${r.first_name}${r.last_name ? ` ${r.last_name[0].toUpperCase()}.` : ''}` });
+  app.get('/api/bets/live', (req, res) => res.json({ all: liveAll.all().map(liveRow), big: liveBig.all().map(liveRow) }));
   app.use('/api', requireUser, limit('api-user', 300, MIN, byUser));
+  app.post('/api/chat', limit('chat-ip', 30, MIN), wrap((req) => chat.post(req.user, req.body?.text)));
   app.get('/api/me', wrap((req) => ({
     ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active,
     avatar: profile.avatarInfo(db, req.user.id), exclusion: limits.activeExclusion(db, req.user.id),
@@ -181,7 +205,6 @@ function createApp({ db, payments }) {
   app.post('/api/games/crash/cashout', wrap((req) => { crashTable.tick(); return crashTable.cashout(req.user.id); }));
   app.post('/api/games/dice', wrap((req) => dice.play(db, req.user.id, req.body || {})));
   app.post('/api/games/plinko', wrap((req) => plinko.play(db, req.user.id, req.body || {})));
-  app.post('/api/games/slots/:game', wrap((req) => slots.play(db, req.user.id, req.params.game, req.body || {})));
   app.post('/api/games/baccarat', wrap((req) => baccarat.play(db, req.user.id, req.body || {})));
   app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));
   app.post('/api/games/blackjack/start', wrap((req) => blackjack.start(db, req.user.id, req.body || {})));
@@ -298,6 +321,15 @@ function createApp({ db, payments }) {
     const id = Number(req.params.id);
     wallet.markSent(id, req.user.id);
     logAudit(req, 'withdrawal_marked_sent', `withdrawal:${id}`);
+  }));
+  app.post('/api/admin/chat/:id/delete', wrap((req) => {
+    chat.remove(req.params.id, req.user.id);
+    logAudit(req, 'chat_message_deleted', `chat:${Number(req.params.id)}`);
+  }));
+  app.post('/api/admin/chat/mute', wrap((req) => {
+    const out = chat.mute(req.body?.userId, req.body?.minutes, req.body?.reason, req.user.id);
+    logAudit(req, 'chat_mute', `user:${Number(req.body?.userId)}`, { minutes: Number(req.body?.minutes), reason: req.body?.reason ?? null });
+    return out;
   }));
   app.get('/api/admin/audit', wrap(() => audit.recent(db, 200)));
   // Tamper check: every balance equals its ledger, and the audit chain is unbroken.

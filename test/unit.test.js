@@ -90,25 +90,28 @@ test('shared crash: betting window, cash-outs, auto cash-outs, crash, next round
   t = C.state().round.startedAt + msToReach(3) - 1; C.tick();
   assert.strictEqual(C.state().round.phase, 'running');
   t += 1; C.tick();
+  // The crash opens the next round's betting window at once; the crashed round shows as lastCrash.
+  const crashedAt = t;
   st = C.state(c);
-  assert.strictEqual(st.round.phase, 'crashed');
-  assert.strictEqual(st.round.crashPoint, 3);
-  assert.strictEqual(st.round.serverSeed, seed);
-  assert.strictEqual(st.me.payout, 0);
-  assert.throws(() => C.cashout(c), /crashed/);
+  assert.strictEqual(st.round.phase, 'betting');
+  assert.notStrictEqual(st.round.id, id);
+  assert.strictEqual(st.round.bettingEndsAt, crashedAt + cfg.bettingSeconds * 1000);
+  assert.strictEqual(st.lastCrash.id, id);
+  assert.strictEqual(st.lastCrash.crashPoint, 3);
+  assert.strictEqual(st.lastCrash.crashedAt, crashedAt);
+  assert.strictEqual(st.lastCrash.serverSeed, seed);
+  assert.deepStrictEqual(st.lastCrash.me, { amount: 100, cashedOutAt: null, payout: 0, autoCashout: 3.01 });
+  assert.strictEqual(C.state().lastCrash.me, null, 'no user, no personal result');
+  assert.strictEqual(st.me, null);
+  assert.throws(() => C.cashout(c), /not started/);
   assert.strictEqual(JSON.parse(db.prepare("SELECT result FROM bets WHERE user_id = ? AND game = 'crash'").get(a).result).crashPoint, 3);
   assert.strictEqual(ledger.balance(db, a), 100000 - 100 + 200);
   assert.strictEqual(ledger.balance(db, b), 100000 - 200 + 500);
   assert.strictEqual(ledger.balance(db, c), 100000 - 100);
   for (const u of [a, b, c]) assert.strictEqual(100000 + db.prepare('SELECT SUM(amount) AS s FROM transactions WHERE user_id = ?').get(u).s, ledger.balance(db, u));
-
-  // The crashed screen stays for crashedSeconds, then a new betting window opens.
-  t = st.round.crashedAt + cfg.crashedSeconds * 1000 - 1; C.tick();
-  assert.strictEqual(C.state().round.id, id);
-  t += 1; C.tick();
-  st = C.state();
-  assert.strictEqual(st.round.phase, 'betting');
-  assert.strictEqual(st.round.bettingEndsAt, t + cfg.bettingSeconds * 1000);
+  C.placeBet(a, { amount: 1 }); // bets are open on the crashed screen
+  t = st.round.bettingEndsAt; C.tick();
+  assert.strictEqual(C.state().round.phase, 'running');
   assert.strictEqual(st.history[0].crashPoint, 3);
 });
 
@@ -162,7 +165,7 @@ test('shared roulette: rounds, payouts, jackpot on green streak', () => {
   let t = 1_000_000;
   const R = createRoulette(db, { now: () => t });
   const cfg = config.roulette;
-  const step = () => { t += cfg.bettingSeconds * 1000; R.tick(); t += cfg.spinSeconds * 1000; R.tick(); };
+  const step = () => { t += (cfg.bettingSeconds + cfg.closingSeconds) * 1000; R.tick(); t += cfg.spinSeconds * 1000; R.tick(); };
   R.tick();
   assert.strictEqual(R.state().round.phase, 'betting');
 
@@ -182,7 +185,11 @@ test('shared roulette: rounds, payouts, jackpot on green streak', () => {
   const total = pool + contrib(300) + 3 * contrib(100) + cfg.jackpot.dripPerRound;
   setSeed(greenSeed());
   t += cfg.bettingSeconds * 1000; R.tick();
+  // Bets closing: no more bets, and the result isn't decided or shown yet.
+  assert.strictEqual(R.state(a).round.phase, 'closing');
+  assert.strictEqual(R.state(a).round.color, undefined);
   assert.throws(() => R.placeBet(a, { color: 'red', amount: 1 }), /closed/);
+  t += cfg.closingSeconds * 1000; R.tick();
   const st = R.state(a);
   assert.strictEqual(st.round.color, 'green');
   const mineGreen = st.bets.green.find((x) => x.mine);
@@ -298,4 +305,19 @@ test('house edge math matches known results for standard rules', () => {
   // Punto banco: Player ~1.24%, Banker ~1.06%, Tie 8:1 ~14.4% (8 decks); infinite deck is within a few hundredths.
   const b = baccaratEdges({ payout: { player: 2, banker: 1.95, tie: 9 } });
   assert.ok(Math.abs(b.player - 0.0124) < 0.0005 && Math.abs(b.banker - 0.0106) < 0.0005 && Math.abs(b.tie - 0.1436) < 0.005);
+});
+
+test('no maximum bet: big stakes parse, only absurd amounts and bad input are refused', () => {
+  const { parseAmount } = require('../src/games/common');
+  assert.strictEqual(parseAmount('250000'), 25_000_000);
+  assert.strictEqual(parseAmount(1_000_000.5), 100_000_050);
+  assert.strictEqual(parseAmount('99999999.99'), 9_999_999_999);
+  assert.throws(() => parseAmount('100000000'), /Enter a bet amount/);
+  assert.throws(() => parseAmount(1e12), /too large/);
+  assert.throws(() => parseAmount(-5), /Minimum bet/);
+  assert.throws(() => parseAmount('0.05'), /Minimum bet/);
+  assert.throws(() => parseAmount(Infinity), /Enter a bet amount/);
+  // Biggest stake x biggest multiplier still fits in a safe integer.
+  assert.ok(Number.isSafeInteger(9_999_999_999 * 100_000));
+  assert.ok(parseBets({ bets: { player: '50000', tie: '50000' } }).stake === 10_000_000);
 });

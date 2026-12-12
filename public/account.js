@@ -124,7 +124,7 @@ async function profileAccount(el) {
     toast('Password changed. Other devices were logged out.'); await reloadProfile('account')();
   }));
   $('#logoutOthers').addEventListener('click', guard(async () => { await api('/api/profile/logout-others', { method: 'POST' }); toast('Other devices logged out'); await reloadProfile('account')(); }));
-  $('#logout').addEventListener('click', guard(async () => { await api('/api/logout', { method: 'POST' }); state.me = null; renderAccount(); location.hash = '#/roulette'; }));
+  $('#logout').addEventListener('click', guard(async () => { await api('/api/logout', { method: 'POST' }); state.me = null; renderAccount(); location.hash = '#/'; }));
   const tfs = $('#tfsetup');
   if (tfs) tfs.addEventListener('click', guard(async () => {
     const r = await api('/api/account/2fa/setup', { method: 'POST' });

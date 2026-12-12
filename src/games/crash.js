@@ -1,6 +1,6 @@
 // Shared-table crash: one rocket for everybody, like the roulette wheel.
-// Every round: a betting window (config.crash.bettingSeconds), then the multiplier climbs until the
-// crash point, then the crashed screen stays up for config.crash.crashedSeconds and a new round opens.
+// The moment a round crashes the next one opens for bets: the crashed screen stays up for
+// config.crash.bettingSeconds while everyone bets, then the rocket launches and climbs to its crash point.
 //
 // Provably fair: each round gets a fresh server seed whose SHA-256 hash is public from the moment
 // betting opens. The seed is revealed once the round has crashed.
@@ -75,7 +75,6 @@ function createCrash(db, { now = Date.now } = {}) {
   const pointOf = (r) => roundPoint(r.server_seed, r.id);
   const crashAtOf = (r) => r.betting_ends_at + msToReach(pointOf(r));
   const bettingMs = () => cfg.bettingSeconds * 1000;
-  const crashedMs = () => cfg.crashedSeconds * 1000;
 
   // Long-poll support: every change bumps the version and wakes the waiting requests.
   let version = 1;
@@ -152,8 +151,9 @@ function createCrash(db, { now = Date.now } = {}) {
     if (r.status === 'running') {
       if (t >= crashAtOf(r)) { crash(r); r = current(); } else if (tx(db, () => settleAutos(r, t))) changed();
     }
-    // A round that crashed long ago (server was down) opens the next one now, not in the past.
-    if (r.status === 'crashed' && t >= r.crashed_at + crashedMs()) newRound(t);
+    // The next round's betting window starts at the crash. A round that crashed long ago (server was
+    // down) opens the next window now instead, so it isn't already over.
+    if (r.status === 'crashed') newRound(t - r.crashed_at < 1000 ? r.crashed_at : t);
   }
 
   // When the next thing happens (launch, an auto cash-out, the crash, the next round).
@@ -161,7 +161,7 @@ function createCrash(db, { now = Date.now } = {}) {
     const r = current();
     if (!r) return now();
     if (r.status === 'betting') return r.betting_ends_at;
-    if (r.status === 'crashed') return r.crashed_at + crashedMs();
+    if (r.status === 'crashed') return now();
     const point = pointOf(r);
     const auto = db.prepare('SELECT MIN(auto_cashout) AS m FROM crash_bets WHERE round_id = ? AND settled = 0 AND auto_cashout <= ?').get(r.id, point).m;
     return Math.min(crashAtOf(r), auto ? r.betting_ends_at + msToReach(auto) : Infinity);
@@ -211,20 +211,23 @@ function createCrash(db, { now = Date.now } = {}) {
       version,
       serverTime: t,
       bettingSeconds: cfg.bettingSeconds,
-      crashedSeconds: cfg.crashedSeconds,
       growthPerMs: growth(),
       round: null,
       bets: [],
       me: null,
+      lastCrash: null, // the round before this one: shown as the crashed screen while bets are open
       history: db.prepare("SELECT id, crash_point AS crashPoint FROM crash_rounds WHERE status = 'crashed' ORDER BY id DESC LIMIT 20").all(),
     };
     if (!r) return out;
-    const crashed = r.status === 'crashed';
-    out.round = {
-      id: r.id, phase: r.status, hash: r.server_seed_hash, bettingEndsAt: r.betting_ends_at, startedAt: r.betting_ends_at,
-      ...(crashed ? { crashPoint: r.crash_point, crashedAt: r.crashed_at, nextRoundAt: r.crashed_at + crashedMs(), serverSeed: r.server_seed } : {}),
-    };
-    if (crashed && out.history[0]?.id === r.id) out.history.shift(); // shown as the current round instead
+    out.round = { id: r.id, phase: r.status, hash: r.server_seed_hash, bettingEndsAt: r.betting_ends_at, startedAt: r.betting_ends_at };
+    const last = db.prepare("SELECT * FROM crash_rounds WHERE status = 'crashed' AND id < ? ORDER BY id DESC LIMIT 1").get(r.id);
+    if (last) {
+      const mine = userId != null ? db.prepare('SELECT * FROM crash_bets WHERE round_id = ? AND user_id = ?').get(last.id, userId) : null;
+      out.lastCrash = {
+        id: last.id, crashPoint: last.crash_point, startedAt: last.betting_ends_at, crashedAt: last.crashed_at, serverSeed: last.server_seed, hash: last.server_seed_hash,
+        me: mine ? { amount: mine.amount, cashedOutAt: mine.cashed_out_at, payout: mine.payout, autoCashout: mine.auto_cashout } : null,
+      };
+    }
     const rows = db.prepare(`SELECT b.*, u.first_name, u.last_name FROM crash_bets b JOIN users u ON u.id = b.user_id
       WHERE b.round_id = ? ORDER BY b.amount DESC, b.id`).all(r.id);
     for (const b of rows) {

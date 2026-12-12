@@ -7,12 +7,12 @@ const { AppError } = require('../errors');
 
 function parseAmount(v) {
   if (typeof v === 'string') v = v.trim();
-  if (!((typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && /^\d{1,9}(\.\d{1,2})?$/.test(v)))) {
+  if (!((typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && /^\d{1,8}(\.\d{1,2})?$/.test(v)))) {
     throw new AppError('Enter a bet amount, e.g. 1.50');
   }
   const n = Math.round(Number(v) * 100);
   if (!Number.isFinite(n) || n < config.MIN_BET) throw new AppError(`Minimum bet is ${config.MIN_BET / 100} Coins`);
-  if (n > config.MAX_BET) throw new AppError(`Maximum bet is ${config.MAX_BET / 100} Coins`);
+  if (n > config.MAX_AMOUNT) throw new AppError('That amount is too large');
   return n;
 }
 
