@@ -212,7 +212,7 @@ function viewCoinflip(v) {
     m.innerHTML = `<div class="pvp-sheet cfm">
       <button class="pvp-x" aria-label="Close">×</button>
       <div class="cfm-top">${side(g.creator, g.creator.side, PVP_COLORS[0])}<div class="cfm-mid">${coin3d('cfcoin')}<div class="cfm-pot num"><span class="coin-dot"></span>${coins(g.pot)}</div></div>${side(g.joiner, g.joiner.side, PVP_COLORS[1])}</div>
-      <div class="cfm-res" id="cfres">${replay ? '' : 'Flipping…'}</div>
+      <div class="cfm-res" id="cfres"></div>
       <details class="cfm-fair"><summary>Provably fair</summary>
         <div class="muted">Server seed <code>${esc(g.serverSeed)}</code><br>Hash <code>${esc(g.hash)}</code><br>Client seeds <code>${esc(g.creatorSeed)}</code> : <code>${esc(g.joinerSeed)}</code> · game ${g.id}<br>
         Result = first float of HMAC-SHA256(serverSeed, "${esc(g.creatorSeed)}:${esc(g.joinerSeed)}:${g.id}:0"), heads if under 0.5.</div></details>
@@ -240,9 +240,8 @@ function viewCoinflip(v) {
     const plan = cfFlipPlan(winSide);
     const anim = coinEl.animate(plan.coin, { duration: plan.duration, fill: 'forwards' });
     $('#cfcoin-sh').animate(plan.shadow, { duration: plan.duration, fill: 'forwards' });
-    // While it flies, light up whichever player's side is facing up, and tease in the result line.
+    // While it flies, light up whichever player's side is facing up.
     const cards = [...m.querySelectorAll('.cfm-p')];
-    const res = $('#cfres');
     let lastUp = null;
     (function watch() {
       if (!m.contains(coinEl) || anim.playState === 'finished') return;
@@ -250,7 +249,6 @@ function viewCoinflip(v) {
       if (up !== lastUp) {
         lastUp = up;
         cards.forEach((c) => c.classList.toggle('lean', c.dataset.side === up));
-        res.textContent = up === 'heads' ? 'Gold…?' : 'Silver…?';
       }
       requestAnimationFrame(watch);
     })();
