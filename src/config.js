@@ -230,8 +230,8 @@ module.exports = {
   // Chat rain: a pot split evenly between the players who join it while it is open.
   rain: {
     enabled: true,
-    everyMinutes: 30, // the house starts a rain this often
-    potCoins: 120_00, // house pot per rain (≈ 10 USD)
+    everyMinutes: 60, // the house starts a rain this often
+    potCoins: 24_00, // house pot per rain (≈ 2 USD), so ≈ 48 USD a day in total
     joinSeconds: 60, // how long each rain stays open for joining
     maxEntries: 100,
     // Who can join: level, recent real wagering and recent chatting keep throwaway accounts out.
@@ -247,8 +247,8 @@ module.exports = {
   // Blackjack counts 10% (its edge is ~0.6%), every other game 100%, like the bonus wagering.
   races: {
     enabled: true,
-    daily: { prizes: [250_00, 150_00, 90_00, 50_00, 30_00, 10_00, 10_00, 10_00], minWager: 60_00 }, // 600 Coins ≈ 50 USD, ends 00:00 UTC
-    weekly: { prizes: [1200_00, 720_00, 480_00, 360_00, 240_00, 180_00, 120_00, 120_00, 90_00, 90_00], minWager: 600_00 }, // 3,600 Coins ≈ 300 USD, ends Monday 00:00 UTC
+    daily: { prizes: [50_00, 30_00, 20_00, 10_00, 5_00, 5_00], minWager: 60_00 }, // 120 Coins ≈ 10 USD, ends 00:00 UTC
+    weekly: { prizes: [250_00, 150_00, 100_00, 60_00, 40_00, 20_00, 20_00, 20_00, 20_00, 20_00], minWager: 600_00 }, // 700 Coins ≈ 58 USD, ends Monday 00:00 UTC
     weight: { blackjack: 0.1 },
     mode: 'cash',
   },
@@ -257,18 +257,18 @@ module.exports = {
   // is always a share of what the house expects to have won from you, and an idle account gets nothing).
   reload: {
     enabled: true,
-    daily: [[5, 6_00], [10, 12_00], [25, 30_00], [50, 60_00], [100, 120_00], [150, 240_00], [400, 600_00], [1000, 1_200_00]],
-    weekly: [[5, 30_00], [10, 60_00], [25, 150_00], [50, 300_00], [100, 600_00], [150, 1_200_00], [400, 3_000_00], [1000, 6_000_00]],
-    capEdgeShare: 0.5,
+    daily: [[5, 1_00], [10, 2_00], [25, 5_00], [50, 10_00], [100, 20_00], [150, 40_00], [400, 100_00], [1000, 200_00]],
+    weekly: [[5, 6_00], [10, 12_00], [25, 30_00], [50, 60_00], [100, 120_00], [150, 240_00], [400, 600_00], [1000, 1_200_00]],
+    capEdgeShare: 0.1,
     mode: 'cash',
   },
   // Daily free case: one free open per day (UTC) for players who have deposited and reached minLevel.
-  // [prize in cents, weight]. Expected value with these numbers: ~0.67 Coins a day.
+  // [prize in cents, weight]. Expected value with these numbers: ~0.27 Coins a day.
   dailyCase: {
     enabled: true,
     minLevel: 1,
     requireDeposit: true,
-    prizes: [[10, 500], [25, 300], [50, 120], [1_00, 50], [5_00, 20], [12_00, 8], [120_00, 2]],
+    prizes: [[5, 500], [10, 300], [25, 120], [50, 50], [1_00, 20], [5_00, 8], [50_00, 2]],
     mode: 'cash',
   },
   // Promo codes are made on the Admin page. These are the defaults for a new code.
@@ -277,9 +277,9 @@ module.exports = {
   achievements: {
     enabled: true,
     rewards: {
-      first_bet: 1_00, wager_1k: 6_00, wager_10k: 30_00, wager_100k: 150_00, wager_1m: 600_00,
-      multi_10x: 1_00, multi_100x: 5_00, multi_1000x: 25_00, all_games: 6_00, first_deposit: 6_00,
-      race_podium: 30_00, rain_catcher: 0, chatter: 0, big_win: 0,
+      first_bet: 20, wager_1k: 1_00, wager_10k: 5_00, wager_100k: 30_00, wager_1m: 120_00,
+      multi_10x: 20, multi_100x: 1_00, multi_1000x: 5_00, all_games: 1_00, first_deposit: 1_00,
+      race_podium: 5_00, rain_catcher: 0, chatter: 0, big_win: 0,
     },
     mode: 'cash',
   },
@@ -301,22 +301,22 @@ module.exports = {
     //   rakebackBoost - percentage points added to the weekly rakeback share (Gold on the 5% step gets 7%)
     //   levelUp       - % of the edge on bets made since the last level-up, paid out at each new level
     perks: [
-      { rakebackBoost: 0, levelUp: 5 }, // Unranked
-      { rakebackBoost: 0, levelUp: 5 }, // Bronze
-      { rakebackBoost: 1, levelUp: 6 }, // Silver
-      { rakebackBoost: 2, levelUp: 7 }, // Gold
-      { rakebackBoost: 3, levelUp: 8 }, // Platinum
-      { rakebackBoost: 4, levelUp: 9 }, // Diamond
-      { rakebackBoost: 5, levelUp: 10 }, // Obsidian
-      { rakebackBoost: 5, levelUp: 10 }, // Legend
+      { rakebackBoost: 0, levelUp: 0.5 }, // Unranked
+      { rakebackBoost: 0, levelUp: 0.5 }, // Bronze
+      { rakebackBoost: 1, levelUp: 0.75 }, // Silver
+      { rakebackBoost: 2, levelUp: 1 }, // Gold
+      { rakebackBoost: 3, levelUp: 1.25 }, // Platinum
+      { rakebackBoost: 4, levelUp: 1.5 }, // Diamond
+      { rakebackBoost: 5, levelUp: 2 }, // Obsidian
+      { rakebackBoost: 5, levelUp: 2 }, // Legend
     ],
     // Reaching a new tier also pays this % of the edge on every bet made in the tier before it, on top of the level-up reward.
-    tierUp: 5,
+    tierUp: 1,
     minClaim: 1, // cents
   },
   // Worst case for the house (a Legend on the top weekly rakeback step who was referred by an affiliate):
-  // rakeback 20 + 5, level-up 10, tier-up 5, affiliate commission 10 = 50% of the edge. Typical players get
-  // 15-25% back, and the house keeps at least half of its edge on every bet. test/referrals.test.js checks this.
+  // rakeback 20 + 5, level-up 2, tier-up 1, affiliate commission 10 = 38% of the edge. Typical players get
+  // 6-16% back, and the house keeps well over half of its edge on every bet. test/referrals.test.js checks this.
 
   // Referrals / affiliates. Every player gets a link (/?ref=CODE). Players who sign up with it are theirs for life, and
   // the referrer earns commission = the referred player's stake x the game's house edge x commission %, claimable
