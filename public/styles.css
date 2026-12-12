@@ -103,10 +103,12 @@ button:hover { filter: brightness(1.15); } button:disabled { opacity: .5; cursor
 .dice-roll { font-size: 56px; font-weight: 800; text-align: center; margin: 6px 0 18px; }
 .dice-track { position: relative; height: 40px; margin: 34px 10px 0; }
 .dice-bar { position: absolute; left: 0; right: 0; top: 14px; height: 12px; border-radius: 6px; }
-.dice-track input[type=range] { position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; padding: 0; border: 0; -webkit-appearance: none; appearance: none; }
-.dice-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 34px; border-radius: 6px; background: var(--accent); cursor: grab; }
-.dice-track input[type=range]::-moz-range-thumb { width: 26px; height: 34px; border-radius: 6px; background: var(--accent); border: 0; cursor: grab; }
-.dice-track input[type=range]::-webkit-slider-runnable-track, .dice-track input[type=range]::-moz-range-track { background: transparent; }
+/* The input is wider than the bar by one thumb width so the thumb's centre sits exactly on the target. */
+.dice-track input[type=range] { position: absolute; top: 0; bottom: 0; left: -4px; width: calc(100% + 8px); margin: 0; background: transparent; padding: 0; border: 0; -webkit-appearance: none; appearance: none; }
+.dice-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 30px; border-radius: 3px; background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 4px #0008; cursor: ew-resize; }
+.dice-track input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 8px; height: 30px; border-radius: 3px; background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 4px #0008; cursor: ew-resize; }
+.dice-track input[type=range]::-webkit-slider-runnable-track { background: transparent; }
+.dice-track input[type=range]::-moz-range-track { background: transparent; }
 .dice-marker { position: absolute; top: -32px; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px; font-weight: 800; font-size: 13px; transition: left .35s ease-out; pointer-events: none; color: #fff; }
 .win-bg { background: var(--green); } .lose-bg { background: var(--red); }
 .dice-roll.idle { color: var(--muted); }
