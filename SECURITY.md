@@ -25,7 +25,9 @@ This file has three parts: what the app does to stop cheating and theft, how to 
 - Automatic payouts are capped: 500 Coins per withdrawal, 1,000 Coins per user per 24 hours, 5,000 Coins for the whole site per hour (env `WITHDRAWAL_AUTO_*`). Above a cap, the withdrawal waits for an admin. A stolen account or a bug can't drain the hot wallet.
 - An admin can't approve their own withdrawal.
 
-**Deposits.** Credited only from a signed NOWPayments webhook (HMAC-SHA512 with your IPN secret). The event must match the deposit we created (same price, same coin), and each deposit is credited once, so replaying a webhook does nothing. In play mode the fake signer uses a random secret per start, so nobody can forge play deposits from outside.
+**Self-hosted deposits (default).** The server holds only extended *public* keys and refuses private ones, so a hacked server can't spend deposited funds. Withdrawals are sent by hand from your own wallet. Payments are keyed by transaction and output, so re-reading the chain never credits twice. Ethereum payments are re-checked against a transaction receipt before crediting (reorg protection), and nothing is credited at a price older than 10 minutes. What you trust: the chain data source (use your own node/indexer for real money) and the integrity of `.env` (someone who can edit it could swap in their own xpub, so check the first address on the Admin page against your wallet after every deploy).
+
+**NOWPayments deposits** (with `PAYMENT_PROVIDER=nowpayments`). Credited only from a signed NOWPayments webhook (HMAC-SHA512 with your IPN secret). The event must match the deposit we created (same price, same coin), and each deposit is credited once, so replaying a webhook does nothing. In play mode the fake signer uses a random secret per start, so nobody can forge play deposits from outside.
 
 **Accounts.**
 

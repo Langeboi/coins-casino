@@ -93,7 +93,7 @@ async function walletDeposit(el, v) {
             ${lim ? `<div><span class="muted small">Your ${esc(lim.period)} limit left</span><b>${coins(lim.remaining)} Coins</b></div>` : ''}
           </div>
           ${a.rateUsd ? `<div class="calc-row"><label>You send<input id="calc-crypto" type="number" min="0" step="any" placeholder="0.00"></label><span class="calc-eq">≈</span><label>You get (Coins)<input id="calc-coins" type="number" min="0" step="any" placeholder="0.00"></label></div>` : ''}
-          <p class="muted small" style="margin:10px 0 0">This address is yours and doesn't change: you can use it again any time. The Coins value is set at the rate when the payment confirms.</p>
+          <p class="muted small" style="margin:10px 0 0">This address is yours and doesn't change: you can use it again any time. Payments show up here within about a minute of being sent, and the Coins value is set at the rate when the payment confirms.</p>
           ${state.cfg.mode === 'play' ? `<div class="sim-box"><span class="small"><b>Play mode:</b> pretend a payment arrives</span><div class="row"><input id="simcoins" type="number" value="100" min="1" style="width:110px"><button class="btn-green" id="simgo">Simulate ${esc(code.replace('-ERC20', ''))} payment</button></div></div>` : ''}
         </div>
       </div>`;
@@ -211,14 +211,61 @@ async function walletHistory(el) {
   const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win' };
   el.innerHTML = `<div class="card"><h2>Deposits</h2>${depositRows(w.deposits)}</div>
     <div class="card"><h2>Withdrawals</h2>${withdrawalRows(w.withdrawals, true)}</div>
-    <div class="card"><h2>Balance changes</h2>${w.transactions.length ? `<div class="tscroll"><table class="list wallet-table"><tr><th>Date (UTC)</th><th>Type</th><th>Coins</th><th>Balance</th></tr>
-      ${w.transactions.map((t) => `<tr><td>${esc(fmtWhen(t.created_at))}</td><td>${esc(TYPE[t.type] || t.type)}</td><td class="${t.amount >= 0 ? 'pos' : 'neg'}">${t.amount >= 0 ? '+' : ''}${coins(t.amount)}</td><td>${coins(t.balance_after)}</td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing yet.</p>'}</div>`;
+    <div class="card"><h2>Transactions</h2>${w.transactions.length ? `<div class="tscroll"><table class="list wallet-table"><tr><th>Date (UTC)</th><th>Type</th><th>Coins</th><th>Balance</th><th>Blockchain</th></tr>
+      ${w.transactions.map((t) => `<tr><td>${esc(fmtWhen(t.created_at))}</td><td>${t.currency ? `<span class="coin-cell">${coinIcon(t.currency, 18)} ${esc(TYPE[t.type] || t.type)}</span>` : esc(TYPE[t.type] || t.type)}</td>
+        <td class="${t.amount >= 0 ? 'pos' : 'neg'}">${t.amount >= 0 ? '+' : ''}${coins(t.amount)}${t.cryptoAmount ? `<div class="small muted">${esc(fmtCrypto(t.cryptoAmount))} ${esc(t.currency.replace('-ERC20', ''))}</div>` : ''}</td>
+        <td>${coins(t.balance_after)}</td><td>${t.currency ? txLink(t.currency, t.txHash) : '<span class="muted">–</span>'}</td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing yet.</p>'}</div>`;
   wireCancel(el, $('#view'));
+}
+
+// ------------------------------------------------------------------ Deposit notifications (every page)
+// Polls for deposit changes while logged in: a toast when a payment is first seen on chain, and a pop-up when it
+// is credited.
+const depositSeen = new Set(JSON.parse(sessionStorage.getItem('depositSeen') || '[]'));
+let depositSince = null;
+async function checkDeposits() {
+  if (!state.me || document.hidden) return;
+  const r = await api(`/api/wallet/updates${depositSince ? `?since=${encodeURIComponent(depositSince)}` : ''}`);
+  const first = depositSince === null;
+  depositSince = r.serverTime;
+  if (first) return; // only what happens from now on
+  let credited = false;
+  for (const d of r.deposits) {
+    const key = `${d.id}:${d.status}`;
+    if (depositSeen.has(key)) continue;
+    depositSeen.add(key);
+    if (d.status === 'confirming' && !depositSeen.has(`${d.id}:credited`)) toast(`Deposit detected: ${fmtCrypto(d.crypto_paid)} ${d.currency.replace('-ERC20', '')}. Waiting for confirmations…`);
+    if (d.status === 'credited') { credited = true; showDepositPopup(d); }
+    if (d.status === 'held') toast('A deposit arrived and is waiting for our team to check it.');
+  }
+  sessionStorage.setItem('depositSeen', JSON.stringify([...depositSeen].slice(-200)));
+  if (credited) {
+    await refreshMe();
+    if (location.hash.startsWith('#/wallet')) viewWallet($('#view'), location.hash.split('/')[2]);
+  }
+}
+setInterval(() => { checkDeposits().catch(() => {}); }, 6000);
+
+function showDepositPopup(d) {
+  document.querySelector('.dep-pop')?.remove();
+  const sym = d.currency.replace('-ERC20', '');
+  const el = document.createElement('div');
+  el.className = 'dep-pop';
+  el.innerHTML = `<div class="dep-pop-card" role="dialog" aria-label="Deposit received">
+    <div class="dep-pop-check"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+    <div class="muted">Deposit received</div>
+    <div class="dep-pop-amt">+<span class="c">◎</span> ${coins(d.coins_credited)}</div>
+    <div class="dep-pop-sub">${coinIcon(d.currency, 20)} ${esc(fmtCrypto(d.crypto_paid))} ${esc(sym)} · ${esc(curOf(d.currency).network)}</div>
+    ${d.tx_hash ? `<div class="dep-pop-tx">${txLink(d.currency, d.tx_hash)}</div>` : ''}
+    <button class="btn-primary" data-close>Let's play</button>
+  </div>`;
+  el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) el.remove(); });
+  document.body.appendChild(el);
 }
 
 // ------------------------------------------------------------------ Admin: withdrawals and held deposits
 async function renderAdminPayments(el, view = 'pending') {
-  const [q, held] = await Promise.all([api(`/api/admin/withdrawals?view=${view}`), api('/api/admin/deposits')]);
+  const [q, held, ch] = await Promise.all([api(`/api/admin/withdrawals?view=${view}`), api('/api/admin/deposits'), api('/api/admin/chains').catch(() => null)]);
   const manual = q.payouts === 'manual';
   const list = q.withdrawals;
   const pendingTotal = view === 'pending' ? list.filter((w) => w.status === 'pending_review').reduce((s, w) => s + w.coins, 0) : 0;
@@ -236,7 +283,8 @@ async function renderAdminPayments(el, view = 'pending') {
       ${held.map((d) => `<tr><td>${esc(fmtWhen(d.created_at))}</td><td>${esc(d.first_name)} ${esc(d.last_name)}<div class="small muted">${esc(d.email)}</div></td>
         <td><b>◎ ${coins(d.coins_requested)}</b><div class="small muted">${esc(fmtCrypto(d.crypto_paid))} ${esc(d.currency)}</div></td><td class="small">${esc(d.note || '')}</td><td>${txLink(d.currency, d.tx_hash)}</td>
         <td><div class="row" style="flex-wrap:nowrap"><button class="btn-green" data-hcredit="${d.id}">Credit</button><input placeholder="Refund tx / note" data-hnote="${d.id}" style="width:150px"><button data-hret="${d.id}">Returned</button></div></td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing held.</p>'}
-  </div>`;
+  </div>
+  ${ch ? depositWalletsCard(ch) : ''}`;
 
   const again = () => renderAdminPayments(el, view).then(refreshMe).catch((e) => toast(e.message, true));
   el.querySelectorAll('[data-wview]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); renderAdminPayments(el, a.dataset.wview).catch((er) => toast(er.message, true)); }));
@@ -270,6 +318,20 @@ async function renderAdminPayments(el, view = 'pending') {
     await api(`/api/admin/deposits/${b.dataset.hret}/resolve`, { method: 'POST', body: { decision: 'returned', note: el.querySelector(`[data-hnote="${b.dataset.hret}"]`).value } });
     toast('Marked as returned'); again();
   })));
+}
+
+// Self-hosted: where deposits are read from, and the first address of each chain to check against your wallet.
+function depositWalletsCard(ch) {
+  if (ch.provider !== 'selfhosted') {
+    return `<div class="card"><h1>Deposit wallets</h1><p class="muted small">${ch.provider === 'mock' ? 'Play mode: deposits are simulated, no blockchain is read.' : 'Deposits go through NOWPayments.'}</p></div>`;
+  }
+  const ago = (t) => { if (!t) return 'never'; const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 90 ? `${s}s ago` : `${Math.round(s / 60)} min ago`; };
+  return `<div class="card"><h1>Deposit wallets</h1>
+    <p class="muted small" style="margin:-8px 0 14px">Self-hosted: addresses come from your extended public keys, and the server never holds a private key. Check that each first address below is the first receive address in your own wallet app. If it isn't, stop: deposits would go to a wallet you don't control.</p>
+    <div class="tscroll"><table class="list"><tr><th>Chain</th><th>First address (index 0)</th><th>Addresses given out</th><th>Credited after</th><th>Data source</th><th>Last check</th></tr>
+    ${ch.chains.map((c) => `<tr><td><b>${esc(c.chain.toUpperCase())}</b> <span class="pill">${esc(c.network)}net</span></td><td class="mono small">${esc(c.checkAddress)}</td><td>${c.addresses}</td>
+      <td>${c.confirmations} conf.</td><td class="small mono">${esc(c.source)}</td>
+      <td>${c.error ? `<span class="lose small">${esc(c.error)}</span>` : `<span class="win small">OK</span> <span class="muted small">${esc(ago(c.lastOk))}</span>`}</td></tr>`).join('')}</table></div></div>`;
 }
 
 // Two-click confirm without a browser dialog: the first click arms the button for 4 seconds.

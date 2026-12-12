@@ -50,3 +50,16 @@
   .coin-list { grid-template-columns: 1fr 1fr; } .coin-list h2 { grid-column: 1 / -1; }
   .wallet-head { flex-direction: column; align-items: stretch; } .wallet-bal { align-items: flex-start; }
 }
+/* Deposit received pop-up */
+.dep-pop { position: fixed; inset: 0; background: rgba(5, 7, 12, .66); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; z-index: 50; animation: dep-fade .2s ease-out; }
+.dep-pop-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px 32px; min-width: 300px; max-width: 92vw; text-align: center; display: grid; gap: 8px; justify-items: center; box-shadow: 0 20px 60px rgba(0,0,0,.5); animation: dep-pop .35s cubic-bezier(.2, 1.4, .4, 1); }
+.dep-pop-check svg { width: 64px; height: 64px; }
+.dep-pop-check circle { fill: rgba(47, 191, 113, .15); stroke: var(--green); stroke-width: 2.5; }
+.dep-pop-check path { fill: none; stroke: var(--green); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: dep-tick .45s .2s ease-out forwards; }
+.dep-pop-amt { font-size: 34px; font-weight: 800; color: var(--green); font-variant-numeric: tabular-nums; } .dep-pop-amt .c { color: var(--accent); }
+.dep-pop-sub { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.dep-pop-tx { font-size: 13px; }
+.dep-pop-card button { margin-top: 10px; min-width: 180px; }
+@keyframes dep-fade { from { opacity: 0; } }
+@keyframes dep-pop { from { transform: scale(.85); opacity: 0; } }
+@keyframes dep-tick { to { stroke-dashoffset: 0; } }

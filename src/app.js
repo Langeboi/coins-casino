@@ -17,6 +17,8 @@ const { AppError } = require('./errors');
 const multer = require('multer');
 const { createWallet } = require('./wallet');
 const { byCode } = require('./providers/payments');
+const { SelfHostedProvider } = require('./providers/selfhosted');
+const { createChainWatcher } = require('./chain/watcher');
 const { createKyc } = require('./kyc');
 const { createStats, toCsv } = require('./stats');
 const { createChat } = require('./chat');
@@ -30,6 +32,9 @@ const plinko = require('./games/plinko');
 function createApp({ db, payments }) {
   const app = express();
   const wallet = createWallet(db, payments);
+  app.locals.wallet = wallet;
+  // Self-hosted deposits: the blockchain watcher (started by server.js, or by tests with runOnce()).
+  if (payments instanceof SelfHostedProvider) app.locals.chainWatcher = createChainWatcher({ db, wallet, provider: payments });
   const kyc = createKyc(db);
   const rouletteTable = roulette.createRoulette(db);
   rouletteTable.start();
@@ -219,7 +224,8 @@ function createApp({ db, payments }) {
     .map((b) => ({ ...b, result: JSON.parse(b.result) }))));
 
   // Wallet
-  app.get('/api/wallet', wrap((req) => ({ transactions: ledger.history(db, req.user.id), deposits: wallet.listDeposits(req.user.id), withdrawals: wallet.listWithdrawals(req.user.id) })));
+  app.get('/api/wallet/updates', wrap((req) => wallet.depositUpdates(req.user.id, req.query.since)));
+  app.get('/api/wallet', wrap((req) => ({ transactions: wallet.transactions(req.user.id), deposits: wallet.listDeposits(req.user.id), withdrawals: wallet.listWithdrawals(req.user.id) })));
   app.get('/api/wallet/rates', wrap(() => wallet.rates()));
   app.get('/api/wallet/address/:currency', limit('deposit-address', 60, HOUR, byUser), wrap((req) => wallet.depositAddress(req.user.id, req.params.currency)));
   app.post('/api/wallet/withdrawals/:id/cancel', wrap((req) => {
@@ -345,6 +351,8 @@ function createApp({ db, payments }) {
   app.get('/api/admin/withdrawals', wrap(async (req) => ({
     payouts: config.withdrawals.payouts, rates: await wallet.rates().catch(() => ({})), withdrawals: wallet.adminWithdrawals(req.query.view === 'history' ? 'history' : 'pending'),
   })));
+  // Self-hosted: each chain's data source, last scan and first address (check it matches your own wallet).
+  app.get('/api/admin/chains', wrap(() => ({ provider: app.locals.chainWatcher ? 'selfhosted' : config.MODE === 'play' ? 'mock' : 'nowpayments', chains: app.locals.chainWatcher ? app.locals.chainWatcher.status() : [] })));
   app.get('/api/admin/deposits', wrap((req) => wallet.adminDeposits(req.query.view === 'recent' ? 'recent' : 'held')));
   app.post('/api/admin/deposits/:id/resolve', wrap((req) => {
     const id = Number(req.params.id);

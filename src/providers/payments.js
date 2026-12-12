@@ -188,7 +188,7 @@ class MockPaymentProvider {
     }
     return { providerId: b.payment_id, orderId: b.order_id, status: b.payment_status, usdPaid: Number(b.price_amount), priceCoins: Math.round(Number(b.price_amount) * 100) };
   }
-  async estimateCrypto(code, usd) { return (usd / MOCK_PRICES[code]).toFixed(8); }
+  async estimateCrypto(code, usd) { return (Math.ceil((usd / MOCK_PRICES[code]) * 1e8) / 1e8).toFixed(8); } // round up: a simulated 120 is credited as 120
   async rates() { return { ...MOCK_PRICES }; }
   async depositAddress({ code }) {
     const h = (n) => crypto.randomBytes(n).toString('hex');

@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS deposit_addresses (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (user_id, currency)
 );
+-- Small key/value store for the blockchain watcher (e.g. the last Ethereum block scanned).
+CREATE TABLE IF NOT EXISTS chain_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS withdrawals (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
@@ -222,7 +224,11 @@ const COLUMNS = {
   deposits: {
     kind: "TEXT NOT NULL DEFAULT 'invoice'", address_id: 'INTEGER', crypto_paid: 'TEXT', rate_usd: 'REAL',
     tx_hash: 'TEXT', confirmations: 'INTEGER', note: 'TEXT', reviewed_by: 'INTEGER', updated_at: 'TEXT',
+    block_height: 'INTEGER', // self-hosted: block the payment was mined in (for confirmations and reorg checks)
   },
+  // Self-hosted: chain (btc | ltc | doge | eth) and HD derivation index. ETH, USDT and USDC rows of one player share
+  // the same index and address. opened_at / checked_at drive how often the watcher looks at an address.
+  deposit_addresses: { chain: 'TEXT', derivation_index: 'INTEGER', opened_at: 'TEXT', checked_at: 'TEXT' },
 };
 
 function migrate(db) {

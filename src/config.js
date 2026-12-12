@@ -7,6 +7,29 @@ module.exports = {
   MODE: process.env.MODE || 'play',
   LICENSE_NUMBER: process.env.LICENSE_NUMBER || '',
   PUBLIC_URL: process.env.PUBLIC_URL || 'http://localhost:3000', // used for webhook + redirect URLs
+  // Who handles crypto deposits outside play mode:
+  //   selfhosted  - our own watch-only HD wallets + blockchain watcher, no payment company (default)
+  //   nowpayments - NOWPayments gateway (needs a merchant account)
+  PAYMENT_PROVIDER: process.env.PAYMENT_PROVIDER === 'nowpayments' ? 'nowpayments' : 'selfhosted',
+  // Self-hosted deposits. Paste ACCOUNT-level extended PUBLIC keys from your own wallet (never a seed or private key).
+  // A chain without a key is simply not offered. Sandbox mode uses the test networks.
+  selfhosted: {
+    testnet: process.env.MODE !== 'live' && process.env.SELFHOSTED_MAINNET !== '1',
+    chains: {
+      // Bitcoin native segwit (bc1...): zpub/xpub of m/84'/0'/0' (testnet: vpub/tpub of m/84'/1'/0')
+      btc: { xpub: process.env.BTC_XPUB || '', api: process.env.BTC_API || '', confirmations: Number(process.env.BTC_CONFIRMATIONS || 2) },
+      // Litecoin native segwit (ltc1...): zpub/Ltub of m/84'/2'/0'
+      ltc: { xpub: process.env.LTC_XPUB || '', api: process.env.LTC_API || '', confirmations: Number(process.env.LTC_CONFIRMATIONS || 6) },
+      // Dogecoin legacy (D...): dgub/xpub of m/44'/3'/0'. Mainnet only (BlockCypher has no Dogecoin testnet).
+      doge: { xpub: process.env.DOGE_XPUB || '', api: process.env.DOGE_API || '', token: process.env.BLOCKCYPHER_TOKEN || '', confirmations: Number(process.env.DOGE_CONFIRMATIONS || 6) },
+      // Ethereum + USDT/USDC (ERC-20) on the same addresses: xpub of m/44'/60'/0' (MetaMask/Ledger "account" path).
+      // Needs an RPC URL: your own node, or a provider such as Alchemy/Infura/QuickNode.
+      eth: { xpub: process.env.ETH_XPUB || '', rpc: process.env.ETH_RPC_URL || '', confirmations: Number(process.env.ETH_CONFIRMATIONS || 12) },
+    },
+    pollSeconds: Number(process.env.CHAIN_POLL_SECONDS || 20),
+    // Addresses nobody has opened recently are checked this often (catches players reusing an old address).
+    idleCheckMinutes: Number(process.env.CHAIN_IDLE_CHECK_MINUTES || 10),
+  },
   nowpayments: {
     apiKey: process.env.NOWPAYMENTS_API_KEY || '',
     ipnSecret: process.env.NOWPAYMENTS_IPN_SECRET || '',

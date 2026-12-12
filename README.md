@@ -19,8 +19,8 @@ npm run make-admin -- you@example.com   # after signing up; then log in again an
 | MODE | Payments | Use |
 |---|---|---|
 | `play` (default) | Mock provider. The deposit page gets a "Simulate payment" box. | Local development and demos |
-| `sandbox` | Real NOWPayments API, sandbox environment | Testing the real integration end to end |
-| `live` | Real NOWPayments, production | Only after you hold a licence. Refuses to start without `LICENSE_NUMBER`, `KYC_ENCRYPTION_KEY`, an `https://` `PUBLIC_URL` and `NODE_ENV=production` |
+| `sandbox` | Self-hosted deposits on the **test networks** (Bitcoin testnet4, Litecoin testnet, Ethereum Sepolia), or the NOWPayments sandbox with `PAYMENT_PROVIDER=nowpayments` | Testing the real integration end to end |
+| `live` | Self-hosted deposits on mainnet (or NOWPayments production) | Only after you hold a licence. Refuses to start without `LICENSE_NUMBER`, `KYC_ENCRYPTION_KEY`, an `https://` `PUBLIC_URL` and `NODE_ENV=production` |
 
 Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env src/server.js`).
 
@@ -80,10 +80,45 @@ Pick a date range (presets or from/to, UTC) and grouping (hour/day/week/month, o
 
 Only settled bets count (an open blackjack hand is left out until it ends). The JSON behind it lives under `/api/admin/stats/*` and takes `from`, `to` and `bucket`.
 
+## Self-hosted crypto deposits (default, no payment company)
+
+The site generates a **unique deposit address per player per coin** from your own wallet's *extended public key*, watches the blockchains for payments, and credits Coins at the live price once a payment has enough confirmations. Players see the payment as "Confirming" within about a minute, get a "Deposit received" pop-up on any page when it's credited, and every deposit links to the blockchain explorer from the Transactions tab.
+
+**The server only ever gets public keys.** The money lands in your wallet (hardware wallet, Electrum, Sparrow, MetaMask...). You see it there and send withdrawals from there, by hand, through the admin queue. If the server is hacked, nobody can take the deposited funds from it.
+
+| Coin | Status | What you paste | Data source |
+|---|---|---|---|
+| **BTC** | Ready | `BTC_XPUB`: zpub (or xpub) of `m/84'/0'/0'`, native segwit `bc1…`. In Electrum: Wallet → Information → Master Public Key. Sparrow: Settings → Keystore. | `mempool.space` API, or your own mempool/electrs (`BTC_API`) |
+| **LTC** | Ready | `LTC_XPUB`: zpub/Ltub of `m/84'/2'/0'` (Electrum-LTC) | `litecoinspace.org` API (`LTC_API`) |
+| **DOGE** | Ready (slower checks) | `DOGE_XPUB`: xpub/dgub of `m/44'/3'/0'` | BlockCypher: free tier is ~100 requests/hour, so get a free `BLOCKCYPHER_TOKEN` |
+| **ETH, USDT, USDC (ERC-20)** | Ready | `ETH_XPUB`: account xpub of `m/44'/60'/0'` (from a BIP39 tool or your hardware wallet's export). All three share the player's address. | Your own node or an RPC provider (`ETH_RPC_URL`, e.g. Alchemy/Infura free tier) |
+| USDT (TRC-20), TRX | Not yet | Possible with the same approach (TronGrid API); next step if you want it | |
+| SOL | Not possible this way | Solana keys can't derive child addresses from a public key, so per-player addresses would need private keys on the server | |
+
+Setup:
+
+1. Make a **new wallet just for the casino** in each coin (don't reuse your personal one). Write the seed down offline.
+2. Copy each wallet's account-level extended public key into `.env` (see `.env.example`). Never paste a seed or a private key: the server refuses `xprv` keys.
+3. Start the server. It prints the **first address of each chain**, and the Admin page shows it under *Deposit wallets*. It must be the first receive address in your wallet app. If it isn't, stop.
+4. In `MODE=sandbox`, use testnet keys (tpub/vpub of `m/84'/1'/0'`), get free test coins from a faucet, and do a full deposit → credit → withdrawal round.
+
+**Trade-offs to know:**
+
+- **Gap limit.** Wallet apps stop looking after ~20 unused addresses in a row, and many players open an address without paying. If a payment doesn't show in Electrum or Sparrow, raise the gap limit there (Sparrow: Settings → Advanced; Electrum console: `wallet.change_gap_limit(200)`). The site credits it either way.
+- **Ethereum funds end up spread over many addresses.** Each player's ETH/USDT/USDC sits on their own address. To move it, you need a little ETH for gas on each address, and USDT/USDC addresses need ETH sent to them first. That's fine at small scale. At volume, consider a sweeping tool or a smart-contract deposit setup.
+- **ETH sent from inside a contract** (some exchanges and smart wallets) doesn't show up as a normal transaction, so the watcher can miss it. It's still in your wallet: credit the player by hand (Admin → give Coins, with the tx hash as the reason). USDT/USDC are always caught (Transfer events).
+- **Public explorer APIs are trusted to tell the truth.** They never hold money, but a compromised or wrong API could report a payment that didn't happen. For real money, point `BTC_API`/`LTC_API` at your own mempool/electrs instance and use your own Ethereum node or a reputable RPC provider. Large deposits are still visible in your own wallet before you send any withdrawal.
+- **Confirmations.** Defaults: BTC 2, LTC 6, DOGE 6, ETH 12 (`*_CONFIRMATIONS`). Raise them if you take big deposits. Before crediting, the watcher re-checks Ethereum payments against the chain, so a reorged transaction isn't credited.
+- **Prices** come from Coinbase's public rates (CoinGecko as fallback) at the moment of crediting. If neither answers, crediting waits; it never uses a price older than 10 minutes.
+- **Privacy.** Anyone with your xpub can see all your casino addresses and balances. Treat `.env` as secret, even though the xpub can't spend anything.
+- Responsible-gambling rules still apply: during a break no address is shown, and money that arrives anyway, or over a deposit limit, is held for an admin.
+
+`PAYMENT_PROVIDER=nowpayments` switches back to the NOWPayments gateway (needed only for automatic payouts, `WITHDRAWAL_PAYOUTS=provider`).
+
 ## Accounts you need before going live
 
 1. **Gambling licence** that covers every country you accept players from (see below).
-2. **NOWPayments** merchant account (nowpayments.io). Tell them it is a licensed casino; they will want your licence and company documents. Then:
+2. Self-hosted deposits: your own wallets (ideally a hardware wallet) and, for real money, your own Bitcoin/Litecoin indexer and an Ethereum RPC (see above). Or, only if you use `PAYMENT_PROVIDER=nowpayments`: a **NOWPayments** merchant account (nowpayments.io). Tell them it is a licensed casino; they will want your licence and company documents. Then:
    - Create an API key and an IPN secret (Store settings).
    - Set up a payout wallet and enable payouts; whitelist your server's IP for the payout API.
    - If you turn on payout 2FA, put the authenticator secret in `NOWPAYMENTS_2FA_SECRET` so payouts can be confirmed automatically.

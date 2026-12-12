@@ -19,14 +19,16 @@ function qrSvg(text) {
 const B58 = '1-9A-HJ-NP-Za-km-z';
 const EVM = /^0x[0-9a-fA-F]{40}$/, TRON = new RegExp(`^T[${B58}]{33}$`);
 const ADDRESS_SHAPES = {
-  BTC: /^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/i, ETH: EVM, 'USDT-ERC20': EVM, USDC: EVM, USDT: TRON, TRX: TRON,
-  LTC: /^(ltc1[02-9ac-hj-np-z]{11,71}|[LM3][1-9A-HJ-NP-Za-km-z]{25,34})$/i, SOL: new RegExp(`^[${B58}]{32,44}$`), DOGE: new RegExp(`^[DA9][${B58}]{25,40}$`),
+  BTC: /^((bc|tb)1[02-9ac-hj-np-z]{11,71}|[mn2][1-9A-HJ-NP-Za-km-z]{25,34}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/i, ETH: EVM, 'USDT-ERC20': EVM, USDC: EVM, USDT: TRON, TRX: TRON,
+  LTC: /^((ltc|tltc)1[02-9ac-hj-np-z]{11,71}|[LM3][1-9A-HJ-NP-Za-km-z]{25,34})$/i, SOL: new RegExp(`^[${B58}]{32,44}$`), DOGE: new RegExp(`^[DA9][${B58}]{25,40}$`),
 };
 const validAddress = (code, a) => (ADDRESS_SHAPES[code] || /^[A-Za-z0-9:._-]{20,128}$/).test(a);
 
 function createWallet(db, payments) {
+  // The coins the active provider offers (self-hosted only offers the chains you configured).
+  const curInfo = (code) => payments.currencies().find((c) => c.code === code);
   const supported = (code) => {
-    if (!byCode(code)) throw new AppError('Unsupported currency');
+    if (!curInfo(code)) throw new AppError('Unsupported currency');
   };
   const coinsOf = (v) => {
     if (typeof v === 'string') v = v.trim();
@@ -85,10 +87,14 @@ function createWallet(db, payments) {
   // ------------------------------------------------------------ Rates (USD per coin, cached)
   let rateCache = { at: 0, rates: {} };
   let rateFetch = null;
+  let rateFailedAt = 0;
   async function rates() {
     if (Date.now() - rateCache.at < config.deposits.rateCacheSeconds * 1000 && Object.keys(rateCache.rates).length) return rateCache.rates;
+    // After a failed lookup, wait 15 s before asking the price API again (and keep serving the last prices).
+    if (Date.now() - rateFailedAt < 15_000) return rateCache.rates;
     rateFetch ||= payments.rates().then((r) => {
       if (Object.keys(r).length) rateCache = { at: Date.now(), rates: { ...rateCache.rates, ...r } };
+      else rateFailedAt = Date.now();
       return rateCache.rates;
     }).finally(() => { rateFetch = null; });
     return rateFetch;
@@ -101,6 +107,7 @@ function createWallet(db, payments) {
     supported(code);
     limits.assertNotExcluded(db, userId, 'deposit');
     let a = db.prepare('SELECT * FROM deposit_addresses WHERE user_id = ? AND currency = ?').get(userId, code);
+    if (!a && payments.allocatesIndex) a = tx(db, () => allocateAddress(userId, code));
     if (!a) {
       let p;
       try {
@@ -113,13 +120,46 @@ function createWallet(db, payments) {
       db.prepare('INSERT OR IGNORE INTO deposit_addresses (user_id, currency, address, extra_id, provider_ref) VALUES (?, ?, ?, ?, ?)').run(userId, code, p.address, p.extraId, p.providerRef);
       a = db.prepare('SELECT * FROM deposit_addresses WHERE user_id = ? AND currency = ?').get(userId, code);
     }
+    db.prepare("UPDATE deposit_addresses SET opened_at = datetime('now') WHERE id = ?").run(a.id);
     const r = await rates().catch(() => ({}));
-    const c = byCode(code);
+    const c = curInfo(code);
     return {
       currency: code, name: c.name, network: c.network, address: a.address, extraId: a.extra_id, confirmations: c.confirmations,
       rateUsd: r[code] ?? null, minCoins: config.deposits.addressMinCoins, qrSvg: qrSvg(a.address),
       limits: limits.depositLimits(db, userId).filter((l) => l.limit !== null).map(({ period, remaining }) => ({ period, remaining })),
     };
+  }
+
+  // Self-hosted: give the player the next unused HD index on this chain (or the one they already have there, so
+  // ETH, USDT and USDC share one address). Runs inside a transaction so two players can never get the same index.
+  function allocateAddress(userId, code) {
+    const chain = payments.chainOf(code);
+    const same = db.prepare('SELECT derivation_index FROM deposit_addresses WHERE user_id = ? AND chain = ? LIMIT 1').get(userId, chain);
+    const index = same ? same.derivation_index : db.prepare('SELECT COALESCE(MAX(derivation_index), -1) + 1 AS n FROM deposit_addresses WHERE chain = ?').get(chain).n;
+    const address = payments.deriveAddress(code, index);
+    db.prepare('INSERT INTO deposit_addresses (user_id, currency, address, provider_ref, chain, derivation_index) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(userId, code, address, `${code}:${index}`, chain, index);
+    return db.prepare('SELECT * FROM deposit_addresses WHERE user_id = ? AND currency = ?').get(userId, code);
+  }
+
+  // Self-hosted: a payment the blockchain watcher found. ev: { currency, address, providerId, txHash, cryptoPaid,
+  // confirmations, need, blockHeight }. Credited once confirmations reach `need`.
+  async function applyChainEvent(ev) {
+    supported(ev.currency);
+    let addr = db.prepare('SELECT * FROM deposit_addresses WHERE currency = ? AND address = ?').get(ev.currency, ev.address);
+    if (!addr) {
+      // e.g. USDT sent to the address a player opened for ETH: same address, so it is theirs.
+      const sibling = db.prepare('SELECT * FROM deposit_addresses WHERE chain = ? AND address = ? LIMIT 1').get(payments.chainOf(ev.currency), ev.address);
+      if (!sibling) throw new AppError('Unknown deposit address', 404);
+      db.prepare('INSERT OR IGNORE INTO deposit_addresses (user_id, currency, address, provider_ref, chain, derivation_index) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(sibling.user_id, ev.currency, sibling.address, `${ev.currency}:${sibling.derivation_index}`, sibling.chain, sibling.derivation_index);
+      addr = db.prepare('SELECT * FROM deposit_addresses WHERE currency = ? AND address = ?').get(ev.currency, ev.address);
+    }
+    const out = await applyAddressEvent(addr, {
+      providerId: ev.providerId, status: ev.confirmations >= ev.need ? 'finished' : 'confirming', currency: ev.currency,
+      cryptoPaid: ev.cryptoPaid, txHash: ev.txHash, confirmations: ev.confirmations, blockHeight: ev.blockHeight,
+    });
+    return out;
   }
 
   // A payment to a permanent address: one deposits row per provider payment, credited once when it is final.
@@ -133,7 +173,8 @@ function createWallet(db, payments) {
       if (ev.usdAtFiat) rate = ev.usdAtFiat / paid;
       else {
         rate = (await rates())[addr.currency];
-        if (!(rate > 0)) throw new AppError('No exchange rate available yet', 503); // provider retries later
+        // Never credit at a stale price (e.g. the price API has been down for a while): wait for a fresh one.
+        if (!(rate > 0) || Date.now() - rateCache.at > 10 * 60_000) throw new AppError('No current exchange rate yet', 503); // retried later
       }
     }
     return tx(db, () => {
@@ -147,15 +188,19 @@ function createWallet(db, payments) {
           VALUES (?, ?, ?, ?, 'address', ?, 0, 'confirming')`).run(addr.user_id, String(ev.providerId), addr.currency, addr.address, addr.id).lastInsertRowid);
         d = db.prepare('SELECT * FROM deposits WHERE id = ?').get(id);
       }
+      // Only touch updated_at when something changed: the player's page uses it to spot new activity.
+      const changed = d.confirmations !== (ev.confirmations ?? d.confirmations) || (paid > 0 && d.crypto_paid !== String(ev.cryptoPaid)) || (ev.txHash && d.tx_hash !== ev.txHash) || final;
       db.prepare(`UPDATE deposits SET crypto_paid = COALESCE(?, crypto_paid), crypto_amount = COALESCE(?, crypto_amount), tx_hash = COALESCE(?, tx_hash),
-        confirmations = COALESCE(?, confirmations), updated_at = datetime('now') WHERE id = ?`)
-        .run(paid > 0 ? String(ev.cryptoPaid) : null, paid > 0 ? String(ev.cryptoPaid) : null, ev.txHash || null, ev.confirmations ?? null, d.id);
+        confirmations = COALESCE(?, confirmations), block_height = CASE WHEN ? THEN ? ELSE block_height END,
+        updated_at = CASE WHEN ? THEN datetime('now') ELSE COALESCE(updated_at, datetime('now')) END WHERE id = ?`)
+        .run(paid > 0 ? String(ev.cryptoPaid) : null, paid > 0 ? String(ev.cryptoPaid) : null, ev.txHash || null, ev.confirmations ?? null,
+          'blockHeight' in ev ? 1 : 0, ev.blockHeight ?? null, changed ? 1 : 0, d.id);
       if (!final) {
         const status = ['failed', 'expired'].includes(ev.status) ? ev.status : 'confirming';
         db.prepare('UPDATE deposits SET status = ? WHERE id = ?').run(status, d.id);
         return { status };
       }
-      const coins = Math.floor(paid * rate * 100);
+      const coins = Math.floor(Number((paid * rate * 100).toFixed(6))); // toFixed: 99.9999999 from float maths is 100
       // Responsible gambling and dust: the money is real, so it is never dropped, but it is not credited
       // automatically. An admin credits it or sends it back.
       let hold = null;
@@ -216,8 +261,8 @@ function createWallet(db, payments) {
     // Checks and debit in one transaction, so two withdrawals at once can't both pass.
     const { id, auto } = tx(db, () => {
       if (bonus.active(db, userId)) throw new AppError('Finish the wagering requirement or forfeit your bonus before withdrawing', 403);
-      ledger.post(db, userId, 'withdrawal', -coins, code);
       const wid = Number(db.prepare('INSERT INTO withdrawals (user_id, currency, address, coins) VALUES (?, ?, ?, ?)').run(userId, code, address, coins).lastInsertRowid);
+      ledger.post(db, userId, 'withdrawal', -coins, `withdrawal:${wid}`); // rolls the insert back too if the balance is short
       return { id: wid, auto: canAutoApprove(userId, coins, wid) };
     });
     if (auto) return processWithdrawal(id);
@@ -323,6 +368,30 @@ function createWallet(db, payments) {
     if (!w || !['pending_review', 'review'].includes(w.status)) throw new AppError('Only withdrawals waiting for review can be rejected', 409);
     failAndRefund(id, String(note || 'Rejected by review').slice(0, 500), 'rejected', adminId);
   };
+  // Balance changes, with the blockchain transaction for deposits and paid withdrawals.
+  function transactions(userId) {
+    const rows = ledger.history(db, userId);
+    const dep = db.prepare('SELECT currency, tx_hash, crypto_paid, crypto_amount FROM deposits WHERE id = ?');
+    const wd = db.prepare('SELECT currency, tx_hash, crypto_amount, status FROM withdrawals WHERE id = ?');
+    return rows.map((t) => {
+      const m = /^(deposit|withdrawal):(\d+)$/.exec(t.ref || '');
+      if (!m) return t;
+      const x = m[1] === 'deposit' ? dep.get(Number(m[2])) : wd.get(Number(m[2]));
+      if (!x) return t;
+      return { ...t, currency: x.currency, txHash: x.tx_hash || null, cryptoAmount: x.crypto_paid || x.crypto_amount || null };
+    });
+  }
+
+  // What changed on the player's deposits since `since` (server time, 'YYYY-MM-DD HH:MM:SS'): drives the
+  // "deposit detected" toast and the "deposit received" pop-up on every page.
+  function depositUpdates(userId, since) {
+    const now = db.prepare("SELECT datetime('now') AS t").get().t;
+    const ok = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(since || ''));
+    const deposits = ok ? db.prepare(`SELECT id, currency, crypto_paid, crypto_amount, coins_credited, coins_requested, status, confirmations, tx_hash
+      FROM deposits WHERE user_id = ? AND updated_at >= ? AND kind = 'address' ORDER BY id LIMIT 20`).all(userId, since) : [];
+    return { serverTime: now, deposits };
+  }
+
   // Waiting invoices that never got paid are noise in the history; address deposits only exist once money is seen.
   const listDeposits = (userId) => db.prepare(`SELECT id, kind, currency, address, crypto_amount, crypto_paid, coins_requested, coins_credited, status, tx_hash, confirmations, note, created_at, credited_at
     FROM deposits WHERE user_id = ? AND NOT (kind = 'invoice' AND status IN ('waiting', 'failed', 'expired') AND created_at < datetime('now', '-1 day')) ORDER BY id DESC LIMIT 30`).all(userId);
@@ -353,7 +422,7 @@ function createWallet(db, payments) {
     (SELECT COUNT(*) FROM deposits WHERE status = 'held') AS heldDeposits`).get();
 
   return {
-    requestDeposit, applyDepositEvent, handleDepositWebhook, depositAddress, rates, resolveHeldDeposit,
+    requestDeposit, applyDepositEvent, handleDepositWebhook, depositAddress, applyChainEvent, transactions, depositUpdates, rates, resolveHeldDeposit,
     withdraw, processWithdrawal, handlePayoutWebhook, reject, markSent, cancelWithdrawal, listDeposits, listWithdrawals,
     adminWithdrawals, adminDeposits, queueCounts,
   };

@@ -6,6 +6,7 @@ const { createApp } = require('./app');
 const ledger = require('./ledger');
 const audit = require('./audit');
 const { MockPaymentProvider, NowPaymentsProvider } = require('./providers/payments');
+const { SelfHostedProvider } = require('./providers/selfhosted');
 
 function fail(msg) { console.error(msg); process.exit(1); }
 
@@ -23,7 +24,21 @@ if (config.MODE === 'live') {
 if (process.getuid && process.getuid() === 0) console.warn('WARNING: running as root. Create a separate user for the app (see SECURITY.md).');
 
 // Play mode signs fake deposits with a random per-start secret, so nobody can forge them from outside.
-const payments = config.MODE === 'play' ? new MockPaymentProvider(crypto.randomBytes(32).toString('hex')) : new NowPaymentsProvider(config.nowpayments);
+let payments;
+try {
+  payments = config.MODE === 'play' ? new MockPaymentProvider(crypto.randomBytes(32).toString('hex'))
+    : config.PAYMENT_PROVIDER === 'nowpayments' ? new NowPaymentsProvider(config.nowpayments) : new SelfHostedProvider(config.selfhosted);
+} catch (e) { fail(`Payments: ${e.message}`); }
+if (payments instanceof SelfHostedProvider) {
+  if (config.withdrawals.payouts === 'provider') fail('WITHDRAWAL_PAYOUTS=provider needs PAYMENT_PROVIDER=nowpayments. Self-hosted withdrawals are sent from your own wallet.');
+  console.log(`Self-hosted deposits on ${payments.net}net. First receive address per chain (must match your own wallet):`);
+  for (const [chain, a] of Object.entries(payments.checkAddresses())) console.log(`  ${chain.toUpperCase()}: ${a}`);
+  if (config.MODE === 'live') {
+    for (const [chain, c] of Object.entries(config.selfhosted.chains)) {
+      if (c.xpub && ['btc', 'ltc', 'doge'].includes(chain) && !c.api) console.warn(`WARNING: ${chain.toUpperCase()} deposits are read from a public API. For real money run your own indexer (see README).`);
+    }
+  }
+}
 const db = openDb(config.DB_PATH);
 for (const f of [config.DB_PATH, `${config.DB_PATH}-wal`, `${config.DB_PATH}-shm`]) if (fs.existsSync(f)) fs.chmodSync(f, 0o600);
 
@@ -33,6 +48,7 @@ if (!led.ok) console.error('INTEGRITY ALERT: balances that do not match the ledg
 if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', chain.brokenAt);
 
 const app = createApp({ db, payments });
+if (app.locals.chainWatcher) app.locals.chainWatcher.start();
 const server = app.listen(config.PORT, config.HOST, () => console.log(`Coins casino [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
