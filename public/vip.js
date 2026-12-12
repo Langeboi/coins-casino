@@ -133,7 +133,7 @@ async function renderVipCard(el) {
       <div><h3>Rakeback</h3>
         <p class="muted small" style="margin-top:0">Part of the house edge on every bet comes back to you. The more you wager in a week, the bigger the share. Claim it any time from the balance at the top. Weeks reset Monday 00:00 UTC; rakeback you haven't claimed stays.</p>
         <table class="list"><tr><th>Wagered this week</th><th>Share of edge</th><th>Back per ◎ 100</th></tr>${rates}</table>
-        <p class="muted small">Back per ◎ 100 is for 6% edge games (roulette, crash, dice, plinko, baccarat). Blackjack's edge is only about 0.6%, so it earns much less.</p>
+        <p class="muted small">Back per ◎ 100 is for 6% edge games (roulette, crash, dice, plinko, mines, limbo, towers, baccarat). Blackjack's edge is only about 0.6%, so it earns much less.</p>
         ${s ? rakebackHtml(s) : ''}
       </div>
     </div></div>`;

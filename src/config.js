@@ -117,6 +117,21 @@ module.exports = {
   // Dice: roll 0.00-99.99. Multiplier = (1 - houseEdge) * 100 / winChance, so every bet returns 94%.
   // maxChance 93% keeps the lowest multiplier above 1x (0.94 / 0.93 = 1.0107x): every winning roll pays more than the stake.
   dice: { houseEdge: 0.06, minChance: 0.01, maxChance: 93 },
+  // Mines: a 5x5 grid hides 1-24 mines. Each safe tile raises the multiplier; cash out any time, or hit a mine and lose.
+  // Multiplier after k safe tiles = (1 - houseEdge) / P(k safe tiles in a row), rounded down to 0.01x, so every
+  // cash-out point returns 94%. With 1 mine the first tile pays 0.97x (below the stake); from the second it pays more.
+  mines: { houseEdge: 0.06, tiles: 25, maxMultiplier: 1_000_000 },
+  // Limbo: pick a target multiplier; the result is (1 - houseEdge) / (1 - roll), so P(result >= target) = 94% / target.
+  limbo: { houseEdge: 0.06, minTarget: 1.01, maxTarget: 1_000_000 },
+  // Towers: climb 9 rows, picking one tile per row. Each difficulty sets tiles per row and how many hide a skull.
+  // Multiplier after k rows = (1 - houseEdge) / (safe / tiles)^k, rounded down to 0.01x (94% at every step).
+  towers: {
+    houseEdge: 0.06, rows: 9, maxMultiplier: 1_000_000,
+    difficulties: {
+      easy: { tiles: 4, bombs: 1 }, medium: { tiles: 3, bombs: 1 }, hard: { tiles: 2, bombs: 1 },
+      expert: { tiles: 3, bombs: 2 }, master: { tiles: 4, bombs: 3 },
+    },
+  },
   plinko: {
     // Payout tables (stake included), listed edge -> center for one half of the board; the other half mirrors.
     // Each table is tuned to ~94% RTP (same 6% edge as crash and dice). test/unit.test.js checks every one.
@@ -179,7 +194,7 @@ module.exports = {
     weekly: [[0, 5], [6_000_00, 7.5], [30_000_00, 10], [120_000_00, 12.5], [600_000_00, 15], [3_000_000_00, 20]],
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
     // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus).
-    edge: { roulette: 0.06, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, blackjack: 0.005 },
+    edge: { roulette: 0.06, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, mines: 0.06, limbo: 0.06, towers: 0.06, blackjack: 0.005 },
     minClaim: 1, // cents (0.01 Coins)
   },
 

@@ -31,6 +31,9 @@ const baccarat = require('./games/baccarat');
 const blackjack = require('./games/blackjack');
 const dice = require('./games/dice');
 const plinko = require('./games/plinko');
+const mines = require('./games/mines');
+const limbo = require('./games/limbo');
+const towers = require('./games/towers');
 
 function createApp({ db, payments, fx = fxLib.createFx() }) {
   const app = express();
@@ -88,7 +91,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   };
 
   app.get('/api/config', (req, res) => res.json({
-    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
+    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers,
     coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
     chat: { maxLength: config.chat.maxLength }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
@@ -233,6 +236,15 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   app.post('/api/games/crash/cashout', wrap((req) => { crashTable.tick(); return crashTable.cashout(req.user.id); }));
   app.post('/api/games/dice', wrap((req) => dice.play(db, req.user.id, req.body || {})));
   app.post('/api/games/plinko', wrap((req) => plinko.play(db, req.user.id, req.body || {})));
+  // Mines and Towers: one open round per game. GET returns it (or null) so a reload can pick it back up.
+  for (const [name, g] of [['mines', mines], ['towers', towers]]) {
+    app.get(`/api/games/${name}`, wrap((req) => ({ round: g.active(db, req.user.id) })));
+    app.post(`/api/games/${name}/start`, wrap((req) => g.start(db, req.user.id, req.body || {})));
+    app.post(`/api/games/${name}/pick`, wrap((req) => g.pick(db, req.user.id, req.body || {})));
+    app.post(`/api/games/${name}/cashout`, wrap((req) => g.cashout(db, req.user.id)));
+    app.post(`/api/games/${name}/auto`, wrap((req) => g.auto(db, req.user.id, req.body || {})));
+  }
+  app.post('/api/games/limbo', wrap((req) => limbo.play(db, req.user.id, req.body || {})));
   app.post('/api/games/baccarat', wrap((req) => baccarat.play(db, req.user.id, req.body || {})));
   app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));
   app.post('/api/games/blackjack/start', wrap((req) => blackjack.start(db, req.user.id, req.body || {})));
