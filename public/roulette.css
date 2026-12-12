@@ -22,8 +22,24 @@
 .tile.green { background: #2fbf71; }
 .pointer { width: 3px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px #f5b30199; z-index: 3; }
 
-.r-timer { position: relative; height: 4px; margin-top: 12px; border-radius: 2px; background: var(--panel2); overflow: hidden; }
-.r-timer-bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); transition: width .1s linear; }
+.r-timer { position: relative; height: 34px; margin-top: 12px; border-radius: 9px; background: var(--panel2); overflow: hidden; border: 1px solid var(--line); }
+.r-timer-bar { --hue: 45; position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px;
+  background: linear-gradient(90deg, hsl(var(--hue) 95% 38%), hsl(var(--hue) 98% 50%)); box-shadow: 0 0 14px hsl(var(--hue) 98% 50% / .45); transition: width .1s linear; overflow: hidden; }
+.r-timer-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff40 50%, transparent 70%); background-size: 200% 100%; animation: r-shine 1.8s linear infinite; }
+.r-timer-label { position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; gap: 5px; height: 100%; font-size: 14px; font-weight: 600; text-shadow: 0 1px 2px #000a; font-variant-numeric: tabular-nums; }
+.r-timer-label b { font-weight: 800; }
+.r-timer-label.tick { animation: r-tick .45s ease-out; }
+.r-timer[data-mode=urgent] .r-timer-label b { color: #fff; }
+.r-timer[data-mode=closing] .r-timer-bar { background: repeating-linear-gradient(-45deg, #c9363b 0 12px, #e5484d 12px 24px); background-size: 34px 34px; animation: r-stripes .6s linear infinite; box-shadow: 0 0 14px #e5484d77; }
+.r-timer[data-mode=closing] .r-timer-bar::after { display: none; }
+.r-timer[data-mode=closing] .r-timer-label { letter-spacing: .5px; animation: r-blink 1s ease-in-out infinite; }
+.r-timer[data-mode=rolling] .r-timer-label { animation: r-blink 1.2s ease-in-out infinite; }
+.r-timer[data-mode=result] .r-timer-label { color: var(--muted); font-weight: 500; }
+@keyframes r-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes r-stripes { to { background-position: 34px 0; } }
+@keyframes r-tick { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes r-blink { 50% { opacity: .55; } }
+#rinfo .c { color: var(--accent); }
 .r-status { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; min-height: 22px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .r-status .history { margin: 0; flex-wrap: nowrap; gap: 5px; }
 .r-status .history .dot { width: 16px; height: 16px; }

@@ -48,6 +48,7 @@ module.exports = {
     payout: { red: 2, black: 2, green: 14 },
     // Shared wheel: everyone bets in the same window, then it spins.
     bettingSeconds: 20,
+    closingSeconds: 2.5, // "Bets closing…": bets are refused, then the wheel spins
     spinSeconds: 8, // 6s spin animation + 2s showing the result
     jackpot: {
       streak: 3, // green this many rounds in a row pays the jackpot to that round's green bets

@@ -165,7 +165,7 @@ test('shared roulette: rounds, payouts, jackpot on green streak', () => {
   let t = 1_000_000;
   const R = createRoulette(db, { now: () => t });
   const cfg = config.roulette;
-  const step = () => { t += cfg.bettingSeconds * 1000; R.tick(); t += cfg.spinSeconds * 1000; R.tick(); };
+  const step = () => { t += (cfg.bettingSeconds + cfg.closingSeconds) * 1000; R.tick(); t += cfg.spinSeconds * 1000; R.tick(); };
   R.tick();
   assert.strictEqual(R.state().round.phase, 'betting');
 
@@ -185,7 +185,11 @@ test('shared roulette: rounds, payouts, jackpot on green streak', () => {
   const total = pool + contrib(300) + 3 * contrib(100) + cfg.jackpot.dripPerRound;
   setSeed(greenSeed());
   t += cfg.bettingSeconds * 1000; R.tick();
+  // Bets closing: no more bets, and the result isn't decided or shown yet.
+  assert.strictEqual(R.state(a).round.phase, 'closing');
+  assert.strictEqual(R.state(a).round.color, undefined);
   assert.throws(() => R.placeBet(a, { color: 'red', amount: 1 }), /closed/);
+  t += cfg.closingSeconds * 1000; R.tick();
   const st = R.state(a);
   assert.strictEqual(st.round.color, 'green');
   const mineGreen = st.bets.green.find((x) => x.mine);
