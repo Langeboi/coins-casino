@@ -153,3 +153,16 @@ test('names must be unique among recent chatters; muted and excluded players are
   const anon = client();
   assert.strictEqual((await anon('/api/tips', { method: 'POST', body: { name: 'Ivy T.', amount: 1 } })).status, 401);
 });
+
+test('a received tip has to be wagered 3x like a deposit, so tipping a second account cannot dodge the early-withdrawal fee', async () => {
+  const turnover = require('../src/turnover');
+  const a = await player('Gus', { coins: 100 });
+  const b = await player('Hal');
+  assert.strictEqual(turnover.status(db, b.id).unwagered, 0);
+  const t = await tip(a, { messageId: b.msg.id, amount: 40 });
+  assert.strictEqual(t.status, 200, JSON.stringify(t.data));
+  const s = turnover.status(db, b.id);
+  assert.strictEqual(s.remaining, 120_00);
+  assert.strictEqual(s.unwagered, 40_00);
+  assert.strictEqual(turnover.quote(db, b.id, 40_00).fee, 6_00);
+});

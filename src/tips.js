@@ -11,11 +11,14 @@
 //   - min / max per tip, a rolling 24 hour cap, a cooldown and an hourly count per sender
 //   - no tipping while muted, on a break or self-excluded, and no tipping someone who is on a break or excluded
 //   - you can't tip yourself
+//   - a received tip counts as a deposit for the 3x deposit wagering rule (src/turnover.js), so
+//     deposit -> tip a second account -> withdraw can't skip the early-withdrawal fee
 const config = require('./config');
 const ledger = require('./ledger');
 const bonus = require('./bonus');
 const limits = require('./limits');
 const vip = require('./vip');
+const turnover = require('./turnover');
 const { tx } = require('./db');
 const { AppError } = require('./errors');
 
@@ -89,7 +92,8 @@ function createTips(db, chat, { now = () => Date.now() } = {}) {
       }
       const id = Number(db.prepare('INSERT INTO tips (from_user, to_user, amount, created_at) VALUES (?, ?, ?, ?)').run(sender.id, toId, amount, now()).lastInsertRowid);
       const balance = ledger.post(db, sender.id, 'tip_sent', -amount, `tip:${id}`);
-      ledger.post(db, toId, 'tip_received', amount, `tip:${id}`);
+      const toAfter = ledger.post(db, toId, 'tip_received', amount, `tip:${id}`);
+      turnover.onDeposit(db, toId, amount, toAfter - amount);
       return { id, amount, balance };
     });
 
