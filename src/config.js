@@ -231,7 +231,7 @@ module.exports = {
   rain: {
     enabled: true,
     everyMinutes: 30, // the house starts a rain this often
-    potCoins: 120_00, // house pot per rain (≈ 10 USD)
+    potCoins: 12_00, // house pot per rain (≈ 1 USD)
     joinSeconds: 60, // how long each rain stays open for joining
     maxEntries: 100,
     // Who can join: level, recent real wagering and recent chatting keep throwaway accounts out.
@@ -247,8 +247,8 @@ module.exports = {
   // Blackjack counts 10% (its edge is ~0.6%), every other game 100%, like the bonus wagering.
   races: {
     enabled: true,
-    daily: { prizes: [250_00, 150_00, 90_00, 50_00, 30_00, 10_00, 10_00, 10_00], minWager: 60_00 }, // 600 Coins ≈ 50 USD, ends 00:00 UTC
-    weekly: { prizes: [1200_00, 720_00, 480_00, 360_00, 240_00, 180_00, 120_00, 120_00, 90_00, 90_00], minWager: 600_00 }, // 3,600 Coins ≈ 300 USD, ends Monday 00:00 UTC
+    daily: { prizes: [25_00, 15_00, 9_00, 5_00, 3_00, 1_00, 1_00, 1_00], minWager: 60_00 }, // 60 Coins ≈ 5 USD, ends 00:00 UTC
+    weekly: { prizes: [120_00, 72_00, 48_00, 36_00, 24_00, 18_00, 12_00, 12_00, 9_00, 9_00], minWager: 600_00 }, // 360 Coins ≈ 30 USD, ends Monday 00:00 UTC
     weight: { blackjack: 0.1 },
     mode: 'cash',
   },
@@ -257,18 +257,18 @@ module.exports = {
   // is always a share of what the house expects to have won from you, and an idle account gets nothing).
   reload: {
     enabled: true,
-    daily: [[5, 6_00], [10, 12_00], [25, 30_00], [50, 60_00], [100, 120_00], [150, 240_00], [400, 600_00], [1000, 1_200_00]],
-    weekly: [[5, 30_00], [10, 60_00], [25, 150_00], [50, 300_00], [100, 600_00], [150, 1_200_00], [400, 3_000_00], [1000, 6_000_00]],
-    capEdgeShare: 0.5,
+    daily: [[5, 60], [10, 1_20], [25, 3_00], [50, 6_00], [100, 12_00], [150, 24_00], [400, 60_00], [1000, 120_00]],
+    weekly: [[5, 3_00], [10, 6_00], [25, 15_00], [50, 30_00], [100, 60_00], [150, 120_00], [400, 300_00], [1000, 600_00]],
+    capEdgeShare: 0.1,
     mode: 'cash',
   },
   // Daily free case: one free open per day (UTC) for players who have deposited and reached minLevel.
-  // [prize in cents, weight]. Expected value with these numbers: ~0.67 Coins a day.
+  // [prize in cents, weight]. Expected value with these numbers: ~0.07 Coins a day.
   dailyCase: {
     enabled: true,
     minLevel: 1,
     requireDeposit: true,
-    prizes: [[10, 500], [25, 300], [50, 120], [1_00, 50], [5_00, 20], [12_00, 8], [120_00, 2]],
+    prizes: [[1, 500], [2, 300], [5, 120], [10, 50], [50, 20], [1_20, 8], [12_00, 2]],
     mode: 'cash',
   },
   // Promo codes are made on the Admin page. These are the defaults for a new code.
@@ -277,9 +277,9 @@ module.exports = {
   achievements: {
     enabled: true,
     rewards: {
-      first_bet: 1_00, wager_1k: 6_00, wager_10k: 30_00, wager_100k: 150_00, wager_1m: 600_00,
-      multi_10x: 1_00, multi_100x: 5_00, multi_1000x: 25_00, all_games: 6_00, first_deposit: 6_00,
-      race_podium: 30_00, rain_catcher: 0, chatter: 0, big_win: 0,
+      first_bet: 10, wager_1k: 60, wager_10k: 3_00, wager_100k: 15_00, wager_1m: 60_00,
+      multi_10x: 10, multi_100x: 50, multi_1000x: 2_50, all_games: 60, first_deposit: 60,
+      race_podium: 3_00, rain_catcher: 0, chatter: 0, big_win: 0,
     },
     mode: 'cash',
   },
