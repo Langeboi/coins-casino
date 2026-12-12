@@ -7,7 +7,7 @@ const COIN_STYLE = {
 };
 const coinIcon = (code, size = 34) => {
   const [bg, ch] = COIN_STYLE[code] || ['#555', code[0]];
-  return `<span class="coin-ic" style="background:${bg};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.5)}px">${ch}</span>`;
+  return `<span class="coin-ic" style="--c:${bg};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.48)}px">${ch}</span>`;
 };
 const curOf = (code) => state.cfg.currencies.find((c) => c.code === code) || { code, name: code, network: '', confirmations: 1 };
 const fmtCrypto = (v) => {
@@ -86,12 +86,12 @@ async function walletDeposit(el, v) {
           <div class="addr-row"><span class="mono" id="addrtxt">${esc(a.address)}</span><button class="btn-primary" id="copyaddr">Copy</button></div>
           ${a.extraId ? `<label style="margin-top:8px">Memo / tag (required)</label><div class="addr-row"><span class="mono">${esc(a.extraId)}</span><button id="copymemo">Copy</button></div>` : ''}
           <div class="warn-box">Only send <b>${esc(code.replace('-ERC20', ''))}</b> on the <b>${esc(c.network)}</b> network to this address. Other coins or networks will be lost.</div>
-          <div class="dep-facts">
-            <div><span class="muted small">Rate</span><b>${a.rateUsd ? `1 ${esc(code.replace('-ERC20', ''))} ≈ ${coins(Math.round(a.rateUsd * 100))} Coins` : 'Updating…'}</b></div>
-            <div><span class="muted small">Credited after</span><b>${a.confirmations} confirmation${a.confirmations === 1 ? '' : 's'}</b></div>
-            <div><span class="muted small">Minimum</span><b>${coins(a.minCoins)} Coins</b></div>
-            ${lim ? `<div><span class="muted small">Your ${esc(lim.period)} limit left</span><b>${coins(lim.remaining)} Coins</b></div>` : ''}
-          </div>
+          <dl class="dep-facts">
+            <div><dt>Rate</dt><dd>${a.rateUsd ? `1 ${esc(code.replace('-ERC20', ''))} ≈ ${coins(Math.round(a.rateUsd * 100))} Coins` : 'Updating…'}</dd></div>
+            <div><dt>Credited after</dt><dd>${a.confirmations} confirmation${a.confirmations === 1 ? '' : 's'}</dd></div>
+            <div><dt>Minimum</dt><dd>${coins(a.minCoins)} Coins</dd></div>
+            ${lim ? `<div><dt>Your ${esc(lim.period)} limit left</dt><dd>${coins(lim.remaining)} Coins</dd></div>` : ''}
+          </dl>
           ${a.rateUsd ? `<div class="calc-row"><label>You send<input id="calc-crypto" type="number" min="0" step="any" placeholder="0.00"></label><span class="calc-eq">≈</span><label>You get (Coins)<input id="calc-coins" type="number" min="0" step="any" placeholder="0.00"></label></div>` : ''}
           <p class="muted small" style="margin:10px 0 0">This address is yours and doesn't change: you can use it again any time. Payments show up here within about a minute of being sent, and the Coins value is set at the rate when the payment confirms.</p>
           ${state.cfg.mode === 'play' ? `<div class="sim-box"><span class="small"><b>Play mode:</b> pretend a payment arrives</span><div class="row"><input id="simcoins" type="number" value="100" min="1" style="width:110px"><button class="btn-green" id="simgo">Simulate ${esc(code.replace('-ERC20', ''))} payment</button></div></div>` : ''}
@@ -234,7 +234,7 @@ async function checkDeposits() {
     const key = `${d.id}:${d.status}`;
     if (depositSeen.has(key)) continue;
     depositSeen.add(key);
-    if (d.status === 'confirming' && !depositSeen.has(`${d.id}:credited`)) toast(`Deposit detected: ${fmtCrypto(d.crypto_paid)} ${d.currency.replace('-ERC20', '')}. Waiting for confirmations…`);
+    if (d.status === 'confirming' && !depositSeen.has(`${d.id}:credited`)) depositNotice('wait', 'Deposit detected', '', `${esc(fmtCrypto(d.crypto_paid))} ${esc(d.currency.replace('-ERC20', ''))} · waiting for confirmations`, 6000);
     if (d.status === 'credited') { credited = true; showDepositPopup(d); }
     if (d.status === 'held') toast('A deposit arrived and is waiting for our team to check it.');
   }
@@ -246,21 +246,25 @@ async function checkDeposits() {
 }
 setInterval(() => { checkDeposits().catch(() => {}); }, 6000);
 
+// Small notice in the top-right corner: doesn't block the game, closes by itself.
 function showDepositPopup(d) {
-  document.querySelector('.dep-pop')?.remove();
   const sym = d.currency.replace('-ERC20', '');
+  depositNotice('ok', 'Deposit received', `+<span class="c">◎</span> ${coins(d.coins_credited)}`,
+    `${esc(fmtCrypto(d.crypto_paid))} ${esc(sym)}${d.tx_hash ? ` · ${txLink(d.currency, d.tx_hash).replace(esc(shortHash(d.tx_hash)), 'View transaction')}` : ''}`, 9000);
+}
+function depositNotice(kind, title, main, sub, ms) {
+  let box = document.querySelector('.notices');
+  if (!box) { box = document.createElement('div'); box.className = 'notices'; document.body.appendChild(box); }
   const el = document.createElement('div');
-  el.className = 'dep-pop';
-  el.innerHTML = `<div class="dep-pop-card" role="dialog" aria-label="Deposit received">
-    <div class="dep-pop-check"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
-    <div class="muted">Deposit received</div>
-    <div class="dep-pop-amt">+<span class="c">◎</span> ${coins(d.coins_credited)}</div>
-    <div class="dep-pop-sub">${coinIcon(d.currency, 20)} ${esc(fmtCrypto(d.crypto_paid))} ${esc(sym)} · ${esc(curOf(d.currency).network)}</div>
-    ${d.tx_hash ? `<div class="dep-pop-tx">${txLink(d.currency, d.tx_hash)}</div>` : ''}
-    <button class="btn-primary" data-close>Let's play</button>
-  </div>`;
-  el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) el.remove(); });
-  document.body.appendChild(el);
+  el.className = `notice notice-${kind}`;
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="notice-ic">${kind === 'ok' ? '<svg viewBox="0 0 20 20"><path d="M5 10.5l3.2 3.2L15 7"/></svg>' : '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.2 1.6"/></svg>'}</span>
+    <div class="notice-body"><div class="notice-title">${title}</div>${main ? `<div class="notice-main">${main}</div>` : ''}<div class="notice-sub">${sub}</div></div>
+    <button class="notice-x" aria-label="Close">×</button>`;
+  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 200); };
+  el.querySelector('.notice-x').addEventListener('click', close);
+  box.prepend(el);
+  setTimeout(close, ms);
 }
 
 // ------------------------------------------------------------------ Admin: withdrawals and held deposits
