@@ -146,7 +146,7 @@ module.exports = {
     // The creator can call the house bot to take the other side. Seconds the game must have been open first
     // (0 = straight away).
     botAfterSeconds: 0,
-    flipSeconds: 3, // coin animation; the result is decided at the join, this is only how long the browser spins
+    flipSeconds: 8, // longest coin animation (each flip is random, about 3-8 s); the result is decided at the join, this is only for the browser
   },
   jackpot: {
     roundSeconds: 30, // countdown that starts once a second player has joined the pot

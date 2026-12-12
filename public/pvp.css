@@ -10,10 +10,10 @@
 .pvp-av.empty { background: var(--panel2); color: var(--muted); border: 2px dashed var(--panel3); box-shadow: none; }
 .pvp .panel-go { width: 100%; padding: 14px; font-size: 16px; }
 
-/* Coin faces */
-.cf-mini { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font: 800 10px var(--font-num); vertical-align: -4px; flex: none; }
-.cf-mini.heads { background: radial-gradient(circle at 35% 30%, #ffe08a, #f2b632 60%, #b9831a); color: #5a3d00; }
-.cf-mini.tails { background: radial-gradient(circle at 35% 30%, #eef2f8, #aab6c8 60%, #6b778a); color: #2b3444; }
+/* Coin faces: the Coin logo (.coin-dot), gold = heads, silver = tails */
+.cf-mini { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; flex: none; }
+.cf-mini.heads { background: var(--accent); box-shadow: inset 0 0 0 3.5px #c58f17; }
+.cf-mini.tails { background: #c3ccd9; box-shadow: inset 0 0 0 3.5px #7d8899; }
 
 /* Coinflip: create panel */
 .cf-create { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: center; }
@@ -68,11 +68,23 @@
 .cfm-fair { font-size: 12px; }
 .cfm-fair summary { cursor: pointer; color: var(--muted); }
 .cfm-fair code, .jp-fair code { word-break: break-all; font-size: 11px; }
-.cf-coin { width: 120px; height: 120px; position: relative; transform-style: preserve-3d; }
-.cf-face { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; display: flex; align-items: center; justify-content: center; font: 800 46px var(--font-num); }
-.cf-face span { width: 78%; height: 78%; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid #0002; }
-.cf-face.heads { background: radial-gradient(circle at 35% 30%, #ffe9a8, #f2b632 55%, #a8740f); color: #6b4800; box-shadow: inset 0 -6px 12px #0003, 0 8px 30px #f2b63255; }
-.cf-face.tails { background: radial-gradient(circle at 35% 30%, #f4f7fb, #aab6c8 55%, #5f6b7e); color: #2b3444; transform: rotateY(180deg); box-shadow: inset 0 -6px 12px #0003, 0 8px 30px #aab6c855; }
+.cf-arena { position: relative; width: 140px; height: 140px; display: flex; align-items: center; justify-content: center; perspective: 700px; }
+.cf-shadow { position: absolute; bottom: -6px; left: 50%; width: 100px; height: 16px; margin-left: -50px; border-radius: 50%; background: radial-gradient(#000c, transparent 70%); opacity: .6; }
+.cf-coin { width: 120px; height: 120px; position: relative; transform-style: preserve-3d; will-change: transform; }
+.cf-edge { position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(90deg, #8a6210, #d9a63a 45%, #8a6210); }
+.cf-face { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; display: flex; align-items: center; justify-content: center; }
+.cf-face span { width: 66%; height: 66%; border-radius: 50%; }
+.cf-face.heads { transform: translateZ(5px); background: radial-gradient(circle at 34% 28%, #ffd98a 0, #e9a92a 38%, #c58f17 70%, #9c6d0c 100%);
+  box-shadow: inset 0 0 0 3px #ffe2a055, inset 0 -8px 16px #0003, 0 0 30px #f2b63244; }
+.cf-face.heads span { background: radial-gradient(circle at 36% 30%, #ffe08a, var(--accent) 55%, #e3a21f); box-shadow: 0 0 0 2px #a8740f88, inset 0 -4px 8px #0002, inset 0 3px 6px #fff5; }
+.cf-face.tails { transform: rotateX(180deg) translateZ(5px); background: radial-gradient(circle at 34% 28%, #f2f5f9 0, #b4bfcd 38%, #7d8899 70%, #5b6574 100%);
+  box-shadow: inset 0 0 0 3px #ffffff55, inset 0 -8px 16px #0003, 0 0 30px #c3ccd944; }
+.cf-face.tails span { background: radial-gradient(circle at 36% 30%, #ffffff, #c3ccd9 55%, #a2adbc); box-shadow: 0 0 0 2px #5b657488, inset 0 -4px 8px #0002, inset 0 3px 6px #fff8; }
+.cfm-p.lean .pvp-av { box-shadow: 0 0 0 3px #fff, 0 0 24px #ffffff88; transform: scale(1.1); }
+.cfm-p .pvp-av { transition: box-shadow .12s, transform .12s; }
+.cfm.landed { animation: cfland .35s ease-out; }
+@keyframes cfland { 20% { transform: translateY(4px) scale(1.01); } 50% { transform: translateY(-2px); } }
+.cfm-res { transition: color .2s; }
 
 /* Jackpot */
 .jp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
@@ -166,8 +178,8 @@
   .cf-amt { grid-column: 1 / 2; }
   .cf-act { grid-column: 2 / 4; }
   .cf-hash { display: none; }
-  .cf-coin { width: 90px; height: 90px; }
-  .cf-face { font-size: 34px; }
+  .cf-arena { width: 104px; height: 104px; }
+  .cf-coin { width: 88px; height: 88px; }
   .cfm-p .pvp-av { width: 44px; height: 44px; }
   .pvp-sheet { padding: 22px 14px 16px; }
   .jp-center b { font-size: 24px; }

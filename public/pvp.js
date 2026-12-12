@@ -9,8 +9,73 @@ function pvpInitials(name, color, bot = false) {
   const t = bot ? '🤖' : esc(String(name || '?').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase());
   return `<span class="pvp-av${bot ? ' bot' : ''}" style="--pc:${esc(color)}">${t}</span>`;
 }
-const coinFace = (side) => `<span class="cf-mini ${side}" title="${side === 'heads' ? 'Heads' : 'Tails'}">${side === 'heads' ? 'H' : 'T'}</span>`;
-const coin3d = (id = '') => `<div class="cf-coin" ${id ? `id="${id}"` : ''}><div class="cf-face heads"><span>H</span></div><div class="cf-face tails"><span>T</span></div></div>`;
+// The coin is the site's Coin logo (the amber disc with the darker ring, .coin-dot): gold for heads, silver for tails.
+const coinFace = (side) => `<span class="cf-mini ${side}" title="${side === 'heads' ? 'Heads (gold)' : 'Tails (silver)'}"></span>`;
+const coin3d = (id = '') => `<div class="cf-arena"><div class="cf-shadow" ${id ? `id="${id}-sh"` : ''}></div><div class="cf-coin" ${id ? `id="${id}"` : ''}>
+  ${Array.from({ length: 9 }, (_, i) => `<div class="cf-edge" style="transform:translateZ(${i - 4}px)"></div>`).join('')}
+  <div class="cf-face heads"><span></span></div><div class="cf-face tails"><span></span></div></div></div>`;
+
+// A different flip every time: a big toss, then a random run of fake landings, small hops and teeters on
+// the edge before it settles on `result`. Purely visual: the result was decided by the server already.
+// Returns Web Animations keyframes for the coin and its shadow, and the total duration in ms.
+function cfFlipPlan(result) {
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const target = result === 'heads' ? 0 : 1;
+  let X = 0, Z = 0, t = 0;
+  const side = () => ((Math.round(X / 180) % 2) + 2) % 2;
+  const coin = [], shadow = [];
+  const key = (dt, y, sc, easing) => {
+    t += dt;
+    coin.push({ t, transform: `translateY(${y.toFixed(1)}px) scale(${sc.toFixed(3)}) rotateZ(${Z.toFixed(1)}deg) rotateX(${X.toFixed(1)}deg)`, easing });
+    shadow.push({ t, transform: `scale(${(1 + y / 260).toFixed(3)})`, opacity: Math.max(0.15, 0.6 + y / 300), easing });
+  };
+  key(0, 0, 1, 'ease-out');
+  const hop = (h, halfTurns, dur) => {
+    X += halfTurns * 90; Z = rnd(-14, 14);
+    key(dur * 0.45, -h, 1 + h / 380, 'ease-in');
+    X += halfTurns * 90; Z = rnd(-4, 4);
+    key(dur * 0.55, 0, 1, 'ease-out');
+  };
+  // Rolls up onto its edge, wobbles there, then falls one way or the other.
+  const teeter = (fallOver) => {
+    const dir = pick([1, -1]);
+    X += dir * 90; Z = rnd(-6, 6);
+    key(rnd(380, 600), -14, 1.04, 'ease-out');
+    for (let i = 0, n = Math.floor(rnd(2, 6)); i < n; i++) {
+      const lean = rnd(10, 32) * (i % 2 ? 1 : -1);
+      X += lean; Z = rnd(-9, 9);
+      key(rnd(150, 260), -10, 1.03, 'ease-in-out');
+      X -= lean;
+    }
+    X += fallOver ? dir * 90 : -dir * 90; Z = 0;
+    key(rnd(260, 420), 0, 1, 'cubic-bezier(.5,0,.9,.5)');
+  };
+  const straight = Math.random() < 0.15;
+  // Where the big toss lands first: often the losing side, so the tease can turn it around.
+  const firstSide = straight ? target : (Math.random() < 0.65 ? 1 - target : target);
+  const big = 2 * Math.floor(rnd(5, 9)) + (firstSide === 0 ? 0 : 1);
+  hop(rnd(150, 210), big * 2, rnd(1300, 1900));
+  if (!straight) {
+    const teases = Math.floor(rnd(1, 4));
+    for (let i = 0; i < teases; i++) {
+      const last = i === teases - 1 || t > 4500;
+      const flip = last ? side() !== target : Math.random() < 0.6;
+      const move = pick(['hop', 'hop', 'teeter']);
+      key(rnd(120, 420), 0, 1, 'linear'); // a beat where it looks settled
+      if (move === 'teeter') teeter(flip);
+      else hop(rnd(30, 95), flip ? pick([1, 3]) * 2 : pick([2, 4]) * 2, rnd(420, 760));
+      if (last) break;
+    }
+  }
+  // Settle: a last tiny bounce and a wobble that dies out.
+  Z = rnd(-6, 6); key(140, -8, 1.01, 'ease-out');
+  Z = 0; key(160, 0, 1, 'ease-in');
+  for (const w of [5, -3, 1.5, 0]) { X += w; key(90, 0, 1, 'ease-in-out'); X -= w; }
+  const total = t;
+  const frames = (list) => list.map(({ t: at, ...f }) => ({ ...f, offset: at / total }));
+  return { coin: frames(coin), shadow: frames(shadow), duration: total };
+}
 
 // Long-poll helper: calls apply(state) on every change while `alive()` holds.
 async function pvpPoll(path, alive, apply) {
@@ -157,18 +222,39 @@ function viewCoinflip(v) {
     m.querySelector('.pvp-x').addEventListener('click', close);
     m.addEventListener('click', (e) => { if (e.target === m) close(); }, { once: true });
     const coinEl = $('#cfcoin');
-    const secs = replay ? 0.01 : (L.st?.flipSeconds || 3);
-    coinEl.style.transition = `transform ${secs}s cubic-bezier(.2,.7,.25,1)`;
-    requestAnimationFrame(() => requestAnimationFrame(() => { coinEl.style.transform = `rotateY(${(replay ? 0 : 1800) + (g.result === 'tails' ? 180 : 0)}deg)`; }));
-    setTimeout(() => {
-      const win = g.result === g.creator.side ? g.creator : g.joiner;
-      m.querySelectorAll('.cfm-p').forEach((el) => el.classList.add(el.dataset.side === g.result ? 'won' : 'lost'));
-      const mine = win.mine;
-      $('#cfres').innerHTML = `<span class="${meIn ? (mine ? 'win' : 'lose') : ''}">${g.result === 'heads' ? 'Heads' : 'Tails'}! ${esc(win.name)} wins <b class="num">${coins(g.payout)}</b> Coins</span>`;
+    const winSide = g.result;
+    const finish = () => {
+      if (!m.contains(coinEl)) return;
+      const win = winSide === g.creator.side ? g.creator : g.joiner;
+      m.querySelectorAll('.cfm-p').forEach((el) => { el.classList.remove('lean'); el.classList.add(el.dataset.side === winSide ? 'won' : 'lost'); });
+      m.querySelector('.cfm').classList.add('landed');
+      $('#cfres').innerHTML = `<span class="${meIn ? (win.mine ? 'win' : 'lose') : ''}">${winSide === 'heads' ? 'Heads' : 'Tails'}! ${esc(win.name)} wins <b class="num">${coins(g.payout)}</b> Coins</span>`;
       if (balance != null) setBalance(balance);
       else if (meIn && !replay) refreshMe();
       if (L.flipping.delete(g.id)) render();
-    }, secs * 1000);
+    };
+    if (replay || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      coinEl.style.transform = `rotateX(${winSide === 'tails' ? 180 : 0}deg)`;
+      return finish();
+    }
+    const plan = cfFlipPlan(winSide);
+    const anim = coinEl.animate(plan.coin, { duration: plan.duration, fill: 'forwards' });
+    $('#cfcoin-sh').animate(plan.shadow, { duration: plan.duration, fill: 'forwards' });
+    // While it flies, light up whichever player's side is facing up, and tease in the result line.
+    const cards = [...m.querySelectorAll('.cfm-p')];
+    const res = $('#cfres');
+    let lastUp = null;
+    (function watch() {
+      if (!m.contains(coinEl) || anim.playState === 'finished') return;
+      const up = new DOMMatrix(getComputedStyle(coinEl).transform).m33 >= 0 ? 'heads' : 'tails';
+      if (up !== lastUp) {
+        lastUp = up;
+        cards.forEach((c) => c.classList.toggle('lean', c.dataset.side === up));
+        res.textContent = up === 'heads' ? 'Gold…?' : 'Silver…?';
+      }
+      requestAnimationFrame(watch);
+    })();
+    anim.finished.then(finish, finish);
   }
 
   function apply(st) {
