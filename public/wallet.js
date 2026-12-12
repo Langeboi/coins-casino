@@ -94,7 +94,7 @@ async function walletDeposit(el, v) {
           </dl>
           ${a.rateUsd ? `<div class="calc-row"><label>You send<input id="calc-crypto" type="number" min="0" step="any" placeholder="0.00"></label><span class="calc-eq">≈</span><label>You get (Coins)<input id="calc-coins" type="number" min="0" step="any" placeholder="0.00"></label></div>` : ''}
           <p class="muted small" style="margin:10px 0 0">This address is yours and doesn't change: you can use it again any time. Payments show up here within about a minute of being sent, and the Coins value is set at the rate when the payment confirms.</p>
-          ${state.cfg.mode === 'play' ? `<div class="sim-box"><span class="small"><b>Play mode:</b> pretend a payment arrives</span><div class="row"><input id="simcoins" type="number" value="100" min="1" style="width:110px"><button class="btn-green" id="simgo">Simulate ${esc(code.replace('-ERC20', ''))} payment</button></div></div>` : ''}
+          ${state.cfg.mode === 'play' && state.me.isAdmin ? `<div class="sim-box"><span class="small"><b>Admin test tool (play mode):</b> pretend a payment arrives</span><div class="row"><input id="simcoins" type="number" value="100" min="1" style="width:110px"><button class="btn-green" id="simgo">Simulate ${esc(code.replace('-ERC20', ''))} payment</button></div></div>` : ''}
         </div>
       </div>`;
     $('#copyaddr').addEventListener('click', (e) => copyText(a.address, e.target));
