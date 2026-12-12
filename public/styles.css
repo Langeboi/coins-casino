@@ -423,6 +423,9 @@ body { background: #142531; }
 .crash-panel .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 @media (max-width: 1000px) { .bet-panel { width: 100%; } }
 
+/* Shown when the server is older than the pages it serves (see src/build.js). */
+.outdated-banner { background: #ef4b5a; color: #fff; font-weight: 600; padding: 10px 16px; text-align: center; font-size: 14px; }
+
 /* Balance went up: green flash + glow (app.js balFx). bal-up-still is the reduced-motion version. */
 .wallet-group .balance.bal-up { animation: bal-up 1.1s ease-out both; }
 .wallet-group .balance.bal-up-still { color: var(--green); }

@@ -692,9 +692,21 @@ async function route() {
   try { await fn($('#view'), sub); } catch (e) { toast(e.message, true); }
 }
 
+// The pages come straight from disk, so after an update they can be newer than a server that wasn't restarted
+// (no `build` = a server from before this check). Then new games and pages fail, so say so plainly.
+function serverOutdatedBanner() {
+  if (state.cfg.build && !state.cfg.serverOutdated) return;
+  const b = document.createElement('div');
+  b.className = 'outdated-banner';
+  b.setAttribute('role', 'alert');
+  b.textContent = 'The server is still running an older version than these pages, so some games and pages won\'t work. Restart it to finish the update (pm2: "pm2 restart coins").';
+  document.querySelector('.content')?.prepend(b);
+}
+
 (async function init() {
   const referred = captureReferral(); // affiliates.js: /?ref=CODE
   state.cfg = await api('/api/config');
+  serverOutdatedBanner();
   await refreshMe();
   if (referred && !state.me && !location.hash) location.hash = '#/signup';
   startChat(); // chat.js

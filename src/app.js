@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const config = require('./config');
+const build = require('./build');
 const auth = require('./auth');
 const audit = require('./audit');
 const security = require('./security');
@@ -122,6 +123,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   };
 
   app.get('/api/config', (req, res) => res.json({
+    ...build.status(),
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers, pvp: config.pvp, coinflip: config.coinflip, jackpot: config.jackpot,
     coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
