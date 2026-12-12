@@ -158,6 +158,76 @@ module.exports = {
     announceMinCoins: 12_00, // tips at or over this are announced in chat
   },
 
+  // ---------------------------------------------------------------- Promotions (src/rewards.js and friends)
+  // Every free reward goes through rewards.grant() and is paid one of two ways:
+  //   cash  - normal Coins, but counted as a deposit for the 3x deposit wagering rule (like a received tip), so a
+  //           free reward can't be withdrawn without being played through or paying the early-withdrawal fee
+  //   bonus - a bonus with its own wagering (wagerMultiplier x the amount, 45x by default). Locks withdrawals until
+  //           wagered or forfeited, and the bonus max bet applies, exactly like the deposit bonuses.
+  // Admins can change most of the numbers below on the Admin page (saved in the database, they win over this file).
+  rewards: {
+    // Alt-account guard: a reward that anyone can claim (rain, daily case, reloads, promo codes) can only be claimed by
+    // one account per IP address. Accounts that have logged in from the same IP count as the same player.
+    // Off in play mode, where every test account comes from the same computer.
+    ipGuard: process.env.REWARDS_IP_GUARD ? process.env.REWARDS_IP_GUARD === '1' : process.env.MODE === 'live' || process.env.MODE === 'sandbox',
+  },
+  // Chat rain: a pot split evenly between the players who join it while it is open.
+  rain: {
+    enabled: true,
+    everyMinutes: 30, // the house starts a rain this often
+    potCoins: 120_00, // house pot per rain (≈ 10 USD)
+    joinSeconds: 60, // how long each rain stays open for joining
+    maxEntries: 100,
+    // Who can join: level, recent real wagering and recent chatting keep throwaway accounts out.
+    minLevel: 2, // level 2 = 480 Coins wagered in total
+    minWager24h: 60_00, // must have wagered 60 Coins (≈ 5 USD) in the last 24 hours
+    chattedWithinMinutes: 60, // must have said something in chat in the last hour (0 = not needed)
+    requireKyc: false,
+    mode: 'cash',
+    // Players can start a rain or add to an open one from their own balance. Same rules as tipping.
+    player: { enabled: true, minCoins: 60_00, maxCoins: 12_000_00, dailyMaxCoins: 60_000_00, minLevel: 3, requireKyc: true },
+  },
+  // Wager races: everyone's wagering in the period is ranked and the top places win prizes when it ends.
+  // Blackjack counts 10% (its edge is ~0.6%), every other game 100%, like the bonus wagering.
+  races: {
+    enabled: true,
+    daily: { prizes: [250_00, 150_00, 90_00, 50_00, 30_00, 10_00, 10_00, 10_00], minWager: 60_00 }, // 600 Coins ≈ 50 USD, ends 00:00 UTC
+    weekly: { prizes: [1200_00, 720_00, 480_00, 360_00, 240_00, 180_00, 120_00, 120_00, 90_00, 90_00], minWager: 600_00 }, // 3,600 Coins ≈ 300 USD, ends Monday 00:00 UTC
+    weight: { blackjack: 0.1 },
+    mode: 'cash',
+  },
+  // Reload bonuses: claim once a day / once a week. The amount depends on your level ([from level, Coins cents]),
+  // but is never more than capEdgeShare of the house edge on what you wagered in the period before (so a reload
+  // is always a share of what the house expects to have won from you, and an idle account gets nothing).
+  reload: {
+    enabled: true,
+    daily: [[5, 6_00], [10, 12_00], [25, 30_00], [50, 60_00], [100, 120_00], [150, 240_00], [400, 600_00], [1000, 1_200_00]],
+    weekly: [[5, 30_00], [10, 60_00], [25, 150_00], [50, 300_00], [100, 600_00], [150, 1_200_00], [400, 3_000_00], [1000, 6_000_00]],
+    capEdgeShare: 0.5,
+    mode: 'cash',
+  },
+  // Daily free case: one free open per day (UTC) for players who have deposited and reached minLevel.
+  // [prize in cents, weight]. Expected value with these numbers: ~0.67 Coins a day.
+  dailyCase: {
+    enabled: true,
+    minLevel: 1,
+    requireDeposit: true,
+    prizes: [[10, 500], [25, 300], [50, 120], [1_00, 50], [5_00, 20], [12_00, 8], [120_00, 2]],
+    mode: 'cash',
+  },
+  // Promo codes are made on the Admin page. These are the defaults for a new code.
+  promos: { defaultMode: 'bonus', defaultWagerMultiplier: 45 },
+  // Achievement rewards in cents (0 = badge only). The achievements themselves are listed in src/achievements.js.
+  achievements: {
+    enabled: true,
+    rewards: {
+      first_bet: 1_00, wager_1k: 6_00, wager_10k: 30_00, wager_100k: 150_00, wager_1m: 600_00,
+      multi_10x: 1_00, multi_100x: 5_00, multi_1000x: 25_00, all_games: 6_00, first_deposit: 6_00,
+      race_podium: 30_00, rain_catcher: 0, chatter: 0, big_win: 0,
+    },
+    mode: 'cash',
+  },
+
   // Player levels. Everyone starts at level 0 and levels up from the total amount they have wagered.
   // Reaching level L takes levelBase x L² wagered in total, so each level costs 240 Coins (≈ 20 USD) more than the last:
   // level 1 = 120 Coins, 10 = 12,000, 100 = 1.2M, 500 = 30M, 1000 = 120M, 2000 = 480M. There is no top level.

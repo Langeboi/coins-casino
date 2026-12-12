@@ -165,6 +165,7 @@ function createChat(db, { now = () => Date.now() } = {}) {
 
   return {
     post, postAs, onMessage, state, remove, mute, mutedUntil, waitForChange, seen,
+    touch: bump, // wake long-polling browsers without a new message (e.g. the rain entry count changed)
     get version() { return version; },
   };
 }

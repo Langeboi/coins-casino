@@ -7,6 +7,11 @@ function startChat() {
   panel.className = 'chat';
   panel.innerHTML = `
     <div class="chat-head"><b>Chat</b><span class="chat-online"><i></i><span id="chat-online">0</span> online</span><button class="chat-close" title="Hide chat" aria-label="Hide chat">×</button></div>
+    <div id="chat-rain"></div>
+    <form class="chat-tip chat-rain-form hidden" id="chat-rain-form" autocomplete="off">
+      <div class="chat-tip-head">Make it rain<button type="button" class="chat-tip-x" aria-label="Cancel">×</button></div>
+      <div class="chat-tip-row"><input id="chat-rain-amount" type="number" step="0.01" placeholder="Coins" inputmode="decimal"><button class="btn-green" type="submit">Add to rain</button></div>
+    </form>
     <div class="chat-list" id="chat-list" aria-live="polite"></div>
     <button class="chat-jump hidden" id="chat-jump">New messages ↓</button>
     <form class="chat-tip hidden" id="chat-tip" autocomplete="off">
@@ -94,8 +99,53 @@ function startChat() {
     return el;
   }
 
+  // Rain banner: the open rain with a Join button and countdown, otherwise when the next one comes.
+  const rainEl = $('#chat-rain', panel), rainForm = $('#chat-rain-form', panel);
+  let rain = null, rainSkew = 0;
+  function drawRain() {
+    if (!rain || (!rain.open && !rain.enabled && !rain.player?.enabled)) { rainEl.innerHTML = ''; return; }
+    const o = rain.open;
+    if (o) {
+      const left = Math.max(0, Math.ceil((o.closesAt - (Date.now() + rainSkew)) / 1000));
+      rainEl.innerHTML = `<div class="chat-rain"><span class="cr-ico" aria-hidden="true">🌧️</span><div class="cr-body"><b>◎ ${coins(o.pot)}</b><span>${o.entries} joined · ${left}s left</span></div>
+        ${o.joined ? '<span class="rw-pill ok">Joined</span>' : `<button class="btn-green" data-rain="join">Join</button>`}
+        ${rain.player?.enabled ? '<button class="btn-ghost" data-rain="add" title="Add Coins to this rain">+</button>' : ''}</div>`;
+    } else {
+      const mins = rain.nextAt ? Math.max(0, Math.round((rain.nextAt - Date.now()) / 60000)) : null;
+      rainEl.innerHTML = `<div class="chat-rain idle"><span class="cr-ico" aria-hidden="true">☔</span><div class="cr-body"><span>${mins !== null ? `Next rain in about ${mins} min` : 'No rain scheduled'}</span></div>
+        ${rain.player?.enabled ? '<button class="btn-ghost" data-rain="add">Make it rain</button>' : ''}</div>`;
+    }
+  }
+  setInterval(() => { if (rain?.open) drawRain(); }, 1000);
+  rainEl.addEventListener('click', guard(async (e) => {
+    const a = e.target.closest('[data-rain]')?.dataset.rain;
+    if (!a) return;
+    if (!state.me) { location.hash = '#/login'; return; }
+    if (a === 'join') {
+      await api('/api/rain/join', { method: 'POST' });
+      if (rain?.open) { rain.open.joined = true; rain.open.entries++; drawRain(); }
+      toast('You joined the rain!');
+    } else {
+      rainForm.classList.remove('hidden');
+      $('#chat-rain-amount', panel).focus();
+    }
+  }));
+  $('.chat-tip-x', rainForm).addEventListener('click', () => rainForm.classList.add('hidden'));
+  async function addRain(amount) {
+    const r = await api('/api/rain', { method: 'POST', body: { amount } });
+    setBalance(r.balance);
+    toast(r.started ? `You made it rain ◎ ${coins(r.amount)}!` : `Added ◎ ${coins(r.amount)} to the rain`);
+  }
+  rainForm.addEventListener('submit', guard(async (e) => {
+    e.preventDefault();
+    await addRain(Number($('#chat-rain-amount', panel).value));
+    rainForm.classList.add('hidden');
+    $('#chat-rain-amount', panel).value = '';
+  }));
+
   function render(st) {
     $('#chat-online', panel).textContent = st.online;
+    if (st.rain) { rain = st.rain; rainSkew = rain.open ? rain.open.now - Date.now() : 0; drawRain(); }
     const stick = nearBottom() || local.version === null;
     const keep = new Set(st.messages.map((m) => m.id));
     // Deleted (or pruned) messages disappear.
@@ -135,7 +185,7 @@ function startChat() {
     tipAmount.focus();
   }
   const closeTip = () => { tipTarget = null; tipForm.classList.add('hidden'); };
-  $('.chat-tip-x', panel).addEventListener('click', closeTip);
+  $('.chat-tip-x', tipForm).addEventListener('click', closeTip);
   async function sendTip(target, amount) {
     const r = await api('/api/tips', { method: 'POST', body: { ...(target.messageId ? { messageId: target.messageId } : { name: target.name }), amount } });
     setBalance(r.balance);
@@ -162,6 +212,13 @@ function startChat() {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
+    if (/^\/rain\b/i.test(text)) {
+      const m = text.match(/^\/rain\s+(\d+(?:[.,]\d{1,2})?)$/i);
+      if (!m) { toast('Use /rain Amount, e.g. /rain 100', true); return; }
+      await addRain(Number(m[1].replace(',', '.')));
+      input.value = '';
+      return;
+    }
     if (/^\/tip\b/i.test(text)) {
       // /tip Ann T. 25  (the name can have spaces, the amount is the last word)
       const m = text.match(/^\/tip\s+(.+?)\s+(\d+(?:[.,]\d{1,2})?)$/i);

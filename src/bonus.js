@@ -7,7 +7,11 @@ const { AppError } = require('./errors');
 // once (a second deposit before the first bonus is cleared); bets clear them oldest first, and withdrawals stay
 // locked until every one is completed or forfeited.
 const KINDS = ['welcome', 'deposit_2', 'deposit_3'];
-const NAMES = { welcome: 'Welcome bonus (1st deposit)', deposit_2: '2nd deposit bonus', deposit_3: '3rd deposit bonus' };
+const NAMES = {
+  welcome: 'Welcome bonus (1st deposit)', deposit_2: '2nd deposit bonus', deposit_3: '3rd deposit bonus',
+  // Free rewards paid as a bonus (src/rewards.js, mode 'bonus')
+  promo: 'Promo code', rain: 'Chat rain', race: 'Race prize', reload_daily: 'Daily reload', reload_weekly: 'Weekly reload', daily_case: 'Daily case', achievement: 'Achievement',
+};
 
 const allActive = (db, userId) => db.prepare("SELECT * FROM bonuses WHERE user_id = ? AND status = 'active' ORDER BY id").all(userId);
 const active = (db, userId) => db.prepare("SELECT * FROM bonuses WHERE user_id = ? AND status = 'active' ORDER BY id LIMIT 1").get(userId);
