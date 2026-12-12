@@ -13,7 +13,22 @@ async function api(path, { method = 'GET', body, form } = {}) {
   const res = await fetch(path, opts);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { data, status: res.status });
+  if (method === 'POST' && path.startsWith('/api/games/')) gameSound(path, body, data); // settings.js
   return data;
+}
+// Sounds for every game without touching each one: a bet sound when a bet is accepted, a cash-out sound,
+// and a win (or big win) chime when the balance goes up shortly after a bet.
+const lastBet = { at: 0, stake: 0 };
+function gameSound(path, body, data) {
+  if (/cashout/.test(path)) return sfx.play('cashout');
+  if (/blackjack\/action/.test(path)) return sfx.play('card');
+  const stake = data?.totalBet ?? data?.stake ?? Math.round(Number(body?.amount) * 100);
+  if (stake > 0) { lastBet.at = Date.now(); lastBet.stake = stake; }
+  sfx.play('bet');
+}
+function noteBalance(before, after) {
+  if (!(after > before) || Date.now() - lastBet.at > 90_000) return;
+  sfx.play(prefs.bigWins && lastBet.stake && after - before >= 10 * lastBet.stake ? 'bigwin' : 'win');
 }
 
 function toast(msg, err = false) {
@@ -26,10 +41,12 @@ function toast(msg, err = false) {
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
 
 async function refreshMe() {
+  const before = state.me?.balance;
   try { state.me = await api('/api/me'); } catch { state.me = null; }
+  if (state.me && before !== undefined) noteBalance(before, state.me.balance);
   renderAccount();
 }
-function setBalance(cents) { if (state.me) { const changed = state.me.balance !== cents; state.me.balance = cents; renderAccount(); if (changed) refreshWagering(); } }
+function setBalance(cents) { if (state.me) { noteBalance(state.me.balance, cents); const changed = state.me.balance !== cents; state.me.balance = cents; renderAccount(); if (changed) refreshWagering(); } }
 
 function renderAccount() {
   startChat.refresh?.();
@@ -47,14 +64,16 @@ function renderAccount() {
   paintWagering();
   right.innerHTML = `<a href="#/bonuses" class="icon-btn" title="Bonuses" aria-label="Bonuses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg></a>
     <a href="#/profile" class="profile-btn" title="Profile">${avatarHtml(state.me.avatar, 28)}<span>${esc(state.me.firstName)}</span>${levelBadge(state.me.level?.level)}</a>`;
+  const helpLink = document.querySelector('#sidebar a[href="#/help"] span');
+  if (helpLink) helpLink.innerHTML = state.me.supportUnread ? `Help & support <span class="nav-count" title="New replies from support">${state.me.supportUnread}</span>` : 'Help & support';
   const adminLink = document.querySelector('#sidebar a[href="#/admin"] span');
   if (adminLink) adminLink.innerHTML = state.me.isAdmin ? `Admin${adminBadge()}` : 'Admin';
 }
 
 function adminBadge() {
   const q = state.me.adminQueue;
-  const n = q ? q.withdrawals + q.heldDeposits : 0;
-  return n ? ` <span class="nav-count" title="Withdrawals and held deposits waiting">${n}</span>` : '';
+  const n = q ? q.withdrawals + q.heldDeposits + (q.support || 0) : 0;
+  return n ? ` <span class="nav-count" title="Withdrawals, held deposits and support tickets waiting">${n}</span>` : '';
 }
 
 function amountInput(id, value = '1.00') {
@@ -538,7 +557,7 @@ async function viewAdmin(v) {
     throw e;
   }
   const intOk = integrity.ledger.ok && integrity.auditLog.ok;
-  v.innerHTML = `<div id="admin-payments"></div>
+  v.innerHTML = `<div id="admin-support"></div><div id="admin-payments"></div>
     <div class="card"><h1>Players</h1>
       <div class="row"><input id="usearch" placeholder="Search by email or name" style="flex:1"><button id="ugo">Search</button></div>
       <div id="ulist" style="margin-top:12px"></div></div>
@@ -572,6 +591,7 @@ async function viewAdmin(v) {
   $('#usearch').addEventListener('keydown', (e) => e.key === 'Enter' && loadUsers());
   loadUsers();
   renderAdminPayments($('#admin-payments')).catch((e) => toast(e.message, true)); // wallet.js
+  renderAdminSupport($('#admin-support')).catch((e) => toast(e.message, true)); // help.js
   v.querySelectorAll('[data-kyc]').forEach((b) => b.addEventListener('click', guard(async () => {
     await api(`/api/admin/kyc/${b.dataset.kyc}`, { method: 'POST', body: { decision: b.dataset.d, note: $(`[data-note="${b.dataset.kyc}"]`).value } });
     toast('Saved'); viewAdmin(v);
@@ -579,7 +599,8 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { lobby: viewLobby, roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
+const routes = { lobby: viewLobby, roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v), // viewStats lives in admin-stats.js
+  bets: (v, sub) => viewBets(v, sub), fairness: (v, sub) => viewFairness(v, sub), help: (v, sub) => viewHelp(v, sub), settings: (v) => viewSettings(v) }; // history.js, fairness.js, help.js, settings.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
   // Desktop: the menu button collapses the sidebar to an icon rail (remembered). Phones: it opens the drawer.

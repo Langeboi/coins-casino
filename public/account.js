@@ -63,7 +63,7 @@ async function profileOverview(el) {
     <div class="card"><h2>By game</h2>${s.games.length ? `<table class="list"><tr><th>Game</th><th>Bets</th><th>Wagered</th><th>Win rate</th><th>Biggest win</th><th>Net</th></tr>
       ${s.games.map((g) => `<tr><td>${esc(gameName(g.game))}</td><td>${g.bets}</td><td>${coins(g.wagered)}</td><td>${((g.wins / g.bets) * 100).toFixed(1)}%</td><td>${coins(g.biggestWin)}</td><td>${signed(g.net)}</td></tr>`).join('')}</table>`
       : '<p class="muted">No bets yet. Your stats show up here once you play.</p>'}</div>
-    <div class="card"><h2>Recent bets</h2>${bets.length ? `<table class="list"><tr><th>When</th><th>Game</th><th>Bet</th><th>Payout</th><th>Profit</th></tr>
+    <div class="card"><h2 class="row" style="justify-content:space-between">Recent bets <a class="link small" href="#/bets">All bets and charts →</a></h2>${bets.length ? `<table class="list"><tr><th>When</th><th>Game</th><th>Bet</th><th>Payout</th><th>Profit</th></tr>
       ${bets.slice(0, 15).map((b) => `<tr><td style="white-space:nowrap">${esc(fmtDate(b.created_at))}</td><td>${esc(gameName(b.game))}</td><td>${coins(b.amount)}</td><td>${coins(b.payout)}</td><td>${signed(b.payout - b.amount)}</td></tr>`).join('')}</table>`
       : '<p class="muted">Nothing yet.</p>'}</div>`;
 }
@@ -241,20 +241,10 @@ async function profileLimits(el) {
   }));
 }
 
+// Seed management lives in fairness.js (shared with the Fairness page).
 async function profileFair(el) {
-  const f = await api('/api/fair');
-  el.innerHTML = `<div class="card"><h2>Provably fair</h2>
-      <p class="muted">Every result is HMAC-SHA256(serverSeed, "clientSeed:nonce:round"). You see the hash of the server seed before you bet; rotating reveals it so you can check every past bet.</p>
-      <p>Server seed hash: <span class="mono">${esc(f.serverSeedHash)}</span></p>
-      <p>Client seed: <span class="mono">${esc(f.clientSeed)}</span> · Next nonce: ${f.nonce}</p>
-      <div class="row"><label>New client seed<input id="cs" placeholder="optional"></label><button id="rot">Rotate seeds</button></div>
-      <div id="revealed"></div></div>`;
-  $('#rot').addEventListener('click', guard(async () => {
-    const cs = $('#cs').value.trim();
-    const r = await api('/api/fair/rotate', { method: 'POST', body: cs ? { clientSeed: cs } : {} });
-    await profileFair(el);
-    $('#revealed').innerHTML = `<p>Previous server seed: <span class="mono">${esc(r.revealed.serverSeed)}</span><br>Client seed: <span class="mono">${esc(r.revealed.clientSeed)}</span> · nonces 0-${r.revealed.lastNonce}</p>`;
-  }));
+  await renderSeedManager(el);
+  el.insertAdjacentHTML('beforeend', '<p class="muted">Check any result on the <a class="link" href="#/fairness/verify">verifier</a>.</p>');
 }
 
 // ------------------------------------------------------------------ Bonuses
