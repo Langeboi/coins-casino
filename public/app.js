@@ -32,6 +32,7 @@ async function refreshMe() {
 function setBalance(cents) { if (state.me) { state.me.balance = cents; renderAccount(); } }
 
 function renderAccount() {
+  startChat.refresh?.();
   const el = $('#account');
   if (!state.me) {
     el.innerHTML = `<a href="#/bonuses" class="nav-bonus" title="Bonuses">🎁<span> Bonuses</span></a><a href="#/login" class="btn-ghost" style="padding:8px 14px;border-radius:8px">Log in</a><a href="#/signup"><button class="btn-primary">Sign up</button></a>`;
@@ -191,7 +192,7 @@ function viewDice(v) {
   }));
 
   // ---------------------------------------------------------------- one roll
-  // Spins the big number through random values and slides the marker, then lands on the result.
+  // Spins the big number through random values and slides the arrow, then lands on the result.
   function animate(r) {
     const ms = SPEEDS[d.speed];
     mark.classList.remove('hidden');
@@ -200,9 +201,10 @@ function viewDice(v) {
     mark.style.left = `${r.roll}%`;
     rollEl.className = 'dice-roll rolling';
     const finish = () => {
-      rollEl.textContent = mark.textContent = r.roll.toFixed(2);
+      rollEl.textContent = r.roll.toFixed(2);
+      mark.title = r.roll.toFixed(2);
       rollEl.className = 'dice-roll ' + (r.win ? 'win' : 'lose');
-      mark.className = 'dice-marker ' + (r.win ? 'win-bg' : 'lose-bg');
+      mark.className = 'dice-marker ' + (r.win ? 'win' : 'lose');
     };
     if (!ms) { finish(); return Promise.resolve(); }
     return new Promise((done) => {
@@ -216,7 +218,7 @@ function viewDice(v) {
         if (now - lastTick > 30 + 90 * t * t) {
           lastTick = now;
           const val = (Math.random() * 100).toFixed(2);
-          rollEl.textContent = mark.textContent = val;
+          rollEl.textContent = val;
         }
         requestAnimationFrame(tick);
       })(t0);
@@ -258,7 +260,7 @@ function viewDice(v) {
         A.profit += r.payout - Math.round(A.bet * 100); // cents
         const rule = r.win ? onWin : onLoss;
         A.bet = rule.mode === 'reset' ? base : Math.round(A.bet * (1 + rule.pct / 100) * 100) / 100;
-        A.bet = Math.min(Math.max(A.bet, state.cfg.minBet / 100), state.cfg.maxBet / 100);
+        A.bet = Math.max(A.bet, state.cfg.minBet / 100);
         showStats();
         if (count && A.played >= count) { why = `Autobet finished ${count} bets`; break; }
         if (stopW && A.profit >= stopW * 100) { why = 'Profit target reached'; break; }
@@ -606,7 +608,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { roulette: viewRoulette, slots: viewSlots, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
+const routes = { roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
 async function route() {
   // #/name or #/name/sub (e.g. #/profile/limits)
   const [name = 'roulette', sub] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'roulette').split('/');
@@ -623,6 +625,7 @@ async function route() {
     b.classList.remove('hidden');
   }
   await refreshMe();
+  startChat(); // chat.js
   addEventListener('hashchange', route);
   route();
 })();

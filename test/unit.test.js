@@ -299,3 +299,18 @@ test('house edge math matches known results for standard rules', () => {
   const b = baccaratEdges({ payout: { player: 2, banker: 1.95, tie: 9 } });
   assert.ok(Math.abs(b.player - 0.0124) < 0.0005 && Math.abs(b.banker - 0.0106) < 0.0005 && Math.abs(b.tie - 0.1436) < 0.005);
 });
+
+test('no maximum bet: big stakes parse, only absurd amounts and bad input are refused', () => {
+  const { parseAmount } = require('../src/games/common');
+  assert.strictEqual(parseAmount('250000'), 25_000_000);
+  assert.strictEqual(parseAmount(1_000_000.5), 100_000_050);
+  assert.strictEqual(parseAmount('99999999.99'), 9_999_999_999);
+  assert.throws(() => parseAmount('100000000'), /Enter a bet amount/);
+  assert.throws(() => parseAmount(1e12), /too large/);
+  assert.throws(() => parseAmount(-5), /Minimum bet/);
+  assert.throws(() => parseAmount('0.05'), /Minimum bet/);
+  assert.throws(() => parseAmount(Infinity), /Enter a bet amount/);
+  // Biggest stake x biggest multiplier still fits in a safe integer.
+  assert.ok(Number.isSafeInteger(9_999_999_999 * 100_000));
+  assert.ok(parseBets({ bets: { player: '50000', tie: '50000' } }).stake === 10_000_000);
+});

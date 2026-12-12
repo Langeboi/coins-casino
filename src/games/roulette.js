@@ -128,8 +128,6 @@ function createRoulette(db, { now = Date.now } = {}) {
       limits.assertNotExcluded(db, userId, 'place bets');
       if (!r || r.status !== 'betting' || now() >= r.betting_ends_at) throw new AppError('Betting is closed, wait for the next round');
       const mine = db.prepare('SELECT color, amount FROM roulette_bets WHERE round_id = ? AND user_id = ?').all(r.id, userId);
-      const onColor = mine.find((b) => b.color === color)?.amount || 0;
-      if (onColor + amount > config.MAX_BET) throw new AppError(`Maximum bet is ${config.MAX_BET / 100} Coins per color per round`);
       if (bonus.active(db, userId)) {
         // Max bet applies to the whole round, and red+black together would wager the bonus off at no risk.
         const opposite = { red: 'black', black: 'red' }[color];
