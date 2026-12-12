@@ -91,13 +91,14 @@ async function pvpPoll(path, alive, apply) {
 
 // ------------------------------------------------------------------ Coinflip
 function viewCoinflip(v) {
-  const L = { side: 'heads', st: null, myOpen: new Set(), shown: new Set(), filter: 'all', flipping: new Set() };
+  // live: flips playing (or just finished) inside their row. id -> { g, plan, start, done, balance, endsAt }
+  const L = { side: 'heads', st: null, filter: 'all', live: new Map(), seen: null, rows: new Map(), focus: null };
   v.innerHTML = `
     <div class="pvp cf">
       <div class="card cf-create">
         <div class="cf-create-l">
           <h1>Coinflip <span class="pvp-tag">PvP</span></h1>
-          <p class="muted">Pick a side and open a game. Another player matches your bet and the coin decides: the winner takes the pot minus a ${pvpCut()}% house cut (${(2 * (1 - pvpCut() / 100)).toFixed(2)}x). Tired of waiting? Call the bot to take the other side.</p>
+          <p class="muted">Pick a side and open a game. Another player matches your bet and the coin decides: the winner takes the pot minus a ${pvpCut()}% house cut (${(2 * (1 - pvpCut() / 100)).toFixed(2)}x). Tired of waiting? Call the bot to take the other side. Flips play right in the list, so you can run several at once; press Watch to follow one up close.</p>
         </div>
         <div class="cf-create-r">
           ${panelAmount('cfamt')}
@@ -112,12 +113,14 @@ function viewCoinflip(v) {
         <div class="pill-tabs" id="cftabs"><button class="on" data-f="all">All games</button><button data-f="mine">My games</button></div>
         <span class="muted" id="cfsum"></span>
       </div>
-      <div class="cf-list" id="cflist"><div class="card muted">Loading…</div></div>
+      <div class="cf-list" id="cflist"><div class="card muted cf-loading">Loading…</div></div>
       <div class="card cf-recent"><h2>Recent flips</h2><div id="cfrecent" class="cf-recent-list"></div></div>
     </div>
     <div class="pvp-modal hidden" id="cfmodal"></div>`;
   wireAmount('cfamt');
   const alive = () => document.body.contains(v) && !!v.querySelector('.cf');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const KEEP_MS = 8000; // a finished flip stays in the list this long before moving to Recent flips
   v.querySelectorAll('#cfside button').forEach((b) => b.addEventListener('click', () => {
     L.side = b.dataset.side;
     v.querySelectorAll('#cfside button').forEach((x) => x.classList.toggle('on', x === b));
@@ -133,62 +136,147 @@ function viewCoinflip(v) {
     btn.disabled = true;
     try {
       const r = await api('/api/games/coinflip', { method: 'POST', body: { amount: $('#cfamt').value, side: L.side } });
-      L.myOpen.add(r.game.id);
       setBalance(r.balance);
       toast(`Game opened for ${coins(r.game.amount)} Coins. Waiting for a player…`);
     } finally { btn.disabled = false; }
   }));
 
+  const meIn = (g) => g.creator.mine || !!g.joiner?.mine;
+  const winnerOf = (g) => (g.result === g.creator.side ? g.creator : g.joiner);
   const playerCell = (p, side, { waiting = false, bot = false, color } = {}) => waiting
     ? `<div class="cf-p waiting"><span class="pvp-av empty">?</span><div><b>Waiting…</b><span class="muted">${coinFace(side)} ${side}</span></div></div>`
-    : `<div class="cf-p${p.mine ? ' mine' : ''}">${pvpInitials(p.name, color, bot)}<div><b>${esc(p.name)} ${bot ? '<span class="pvp-bot">BOT</span>' : levelBadge(p.level)}</b><span class="muted">${coinFace(side)} ${side}</span></div></div>`;
+    : `<div class="cf-p${p.mine ? ' mine' : ''}" data-side="${side}">${pvpInitials(p.name, color, bot)}<div><b>${esc(p.name)} ${bot ? '<span class="pvp-bot">BOT</span>' : levelBadge(p.level)}</b><span class="muted">${coinFace(side)} ${side}</span></div></div>`;
 
-  function gameRow(g) {
+  function openRow(g) {
     const other = g.creator.side === 'heads' ? 'tails' : 'heads';
-    let actions;
-    if (g.creator.mine) {
-      actions = `<button class="btn-primary" data-bot="${g.id}" title="The house bot takes ${other}">Call bot</button><button class="btn-ghost" data-cancel="${g.id}">Cancel</button>`;
-    } else {
-      actions = `<button class="btn-primary" data-join="${g.id}">Join · ${coins(g.amount)}</button>`;
-    }
-    return `<div class="card cf-row${g.creator.mine ? ' mine' : ''}">
-      ${playerCell(g.creator, g.creator.side, { color: PVP_COLORS[0] })}
+    const actions = g.creator.mine
+      ? `<button class="btn-primary" data-bot="${g.id}" title="The house bot takes ${other}">Call bot</button><button class="btn-ghost" data-cancel="${g.id}">Cancel</button>`
+      : `<button class="btn-primary" data-join="${g.id}">Join · ${coins(g.amount)}</button>`;
+    return `${playerCell(g.creator, g.creator.side, { color: PVP_COLORS[0] })}
       <span class="cf-vs">VS</span>
       ${playerCell(null, other, { waiting: true })}
       <div class="cf-amt"><span class="muted">Pot</span><b class="num"><span class="coin-dot"></span>${coins(g.pot)}</b></div>
       <div class="cf-act">${actions}</div>
-      <div class="cf-hash muted" title="SHA-256 of this game's server seed">Hash ${esc(g.hash.slice(0, 16))}…</div>
-    </div>`;
+      <div class="cf-hash muted" title="SHA-256 of this game's server seed">Hash ${esc(g.hash.slice(0, 16))}…</div>`;
+  }
+  function liveRow(g) {
+    return `${playerCell(g.creator, g.creator.side, { color: PVP_COLORS[0] })}
+      <div class="cf-mini-coin">${coin3d()}</div>
+      ${playerCell(g.joiner, g.joiner.side, { color: PVP_COLORS[1], bot: g.joiner.bot })}
+      <div class="cf-amt"><span class="muted cf-state">Flipping</span><b class="num"><span class="coin-dot"></span>${coins(g.pot)}</b></div>
+      <div class="cf-act"><button class="btn-ghost" data-watch="${g.id}">Watch</button></div>`;
   }
 
+  // Shows the end state on a live row.
+  function markDone(el, f) {
+    const g = f.g, win = winnerOf(g);
+    el.classList.add('done');
+    el.querySelectorAll('.cf-p[data-side]').forEach((p) => { p.classList.remove('lean'); p.classList.add(p.dataset.side === g.result ? 'won' : 'lost'); });
+    const coin = el.querySelector('.cf-coin');
+    coin.getAnimations().forEach((a) => a.cancel());
+    coin.style.transform = `rotateX(${g.result === 'tails' ? 180 : 0}deg)`;
+    const stateEl = el.querySelector('.cf-state');
+    stateEl.innerHTML = meIn(g) ? (win.mine ? '<span class="win">You won</span>' : '<span class="lose">You lost</span>') : `${esc(win.name)} won`;
+    const lost = meIn(g) && !win.mine;
+    const amt = el.querySelector('.cf-amt b');
+    amt.classList.toggle('lose', lost);
+    amt.innerHTML = `<span class="coin-dot"></span>${lost ? `−${coins(g.amount)}` : coins(g.payout)}`;
+  }
+
+  // Starts (or re-attaches) the coin animation of a live row, in step with the flip's own clock.
+  function animateRow(el, f) {
+    if (f.done || reduced) return markDone(el, f);
+    const coin = el.querySelector('.cf-coin'), sh = el.querySelector('.cf-shadow');
+    if (coin.getAnimations().length) return;
+    const t = performance.now() - f.start;
+    coin.animate(f.plan.coin, { duration: f.plan.duration, fill: 'forwards' }).currentTime = t;
+    sh.animate(f.plan.shadow, { duration: f.plan.duration, fill: 'forwards' }).currentTime = t;
+  }
+
+  function startFlip(g, balance = null) {
+    let f = L.live.get(g.id);
+    if (f) {
+      if (balance != null) { if (f.done) setBalance(balance); else f.balance = balance; }
+      return;
+    }
+    const plan = cfFlipPlan(g.result);
+    f = { g, plan, start: performance.now(), done: false, balance };
+    L.live.set(g.id, f);
+    setTimeout(() => {
+      f.done = true;
+      if (f.balance != null) setBalance(f.balance);
+      else if (meIn(g)) refreshMe();
+      const el = L.rows.get(`live:${g.id}`)?.el;
+      if (el) markDone(el, f);
+      render();
+      setTimeout(() => { L.live.delete(g.id); render(); }, KEEP_MS);
+    }, reduced ? 0 : plan.duration);
+    render();
+  }
+
+  // Keyed render: rows that still exist keep their element, so coins keep spinning across updates.
   function render() {
     const st = L.st;
-    if (!st) return;
-    const open = L.filter === 'mine' ? st.open.filter((g) => g.creator.mine) : st.open;
-    $('#cfsum').textContent = `${st.totals.open} open · ${coins(st.totals.value)} Coins`;
-    $('#cflist').innerHTML = open.length ? open.map(gameRow).join('')
-      : `<div class="card cf-empty muted">${L.filter === 'mine' ? 'You have no open games.' : 'No open games right now. Create one above.'}</div>`;
-    const recent = st.recent.filter((g) => !L.flipping.has(g.id));
+    if (!st || !alive()) return;
+    const mineOnly = L.filter === 'mine';
+    const live = [...L.live.values()].filter((f) => !mineOnly || meIn(f.g)).sort((a, b) => b.start - a.start);
+    const open = mineOnly ? st.open.filter((g) => g.creator.mine) : st.open;
+    const flipping = [...L.live.values()].filter((f) => !f.done).length;
+    $('#cfsum').textContent = `${st.totals.open} open · ${coins(st.totals.value)} Coins${flipping ? ` · ${flipping} flipping` : ''}`;
+    const list = $('#cflist');
+    const want = [...live.map((f) => ({ key: `live:${f.g.id}`, f })), ...open.map((g) => ({ key: `open:${g.id}`, g }))];
+    const keep = new Set(want.map((w) => w.key));
+    for (const [k, r] of L.rows) if (!keep.has(k)) { r.el.remove(); L.rows.delete(k); }
+    list.querySelectorAll('.cf-empty, .cf-loading').forEach((x) => x.remove());
+    want.forEach((w, i) => {
+      let r = L.rows.get(w.key);
+      if (!r) {
+        const el = document.createElement('div');
+        el.className = `card cf-row${w.f ? ' live' : ''}${(w.g || w.f.g).creator.mine ? ' mine' : ''}`;
+        el.innerHTML = w.f ? liveRow(w.f.g) : openRow(w.g);
+        r = { el };
+        L.rows.set(w.key, r);
+      }
+      if (list.children[i] !== r.el) list.insertBefore(r.el, list.children[i] || null);
+      if (w.f) animateRow(r.el, w.f);
+    });
+    if (!want.length) list.innerHTML = `<div class="card cf-empty muted">${mineOnly ? 'You have no open games.' : 'No open games right now. Create one above.'}</div>`;
+    const recent = st.recent.filter((g) => !L.live.has(g.id));
     $('#cfrecent').innerHTML = recent.length ? recent.map((g) => {
-      const win = g.result === g.creator.side ? g.creator : g.joiner;
+      const win = winnerOf(g);
       return `<button class="cf-rec" data-show="${g.id}">${coinFace(g.result)}<span class="n">${esc(win.name)}${win.bot ? ' <span class="pvp-bot">BOT</span>' : ''}</span><b class="num win">+${coins(g.payout)}</b></button>`;
     }).join('') : '<span class="muted">No flips yet.</span>';
   }
 
+  // One loop for every coin on screen: the player whose side is facing up lights up.
+  (function lean() {
+    if (!alive()) return;
+    for (const f of L.live.values()) {
+      if (f.done) continue;
+      const el = L.rows.get(`live:${f.g.id}`)?.el;
+      const coin = el?.querySelector('.cf-coin');
+      if (!coin) continue;
+      const up = new DOMMatrix(getComputedStyle(coin).transform).m33 >= 0 ? 'heads' : 'tails';
+      el.querySelectorAll('.cf-p[data-side]').forEach((p) => p.classList.toggle('lean', p.dataset.side === up));
+    }
+    requestAnimationFrame(lean);
+  })();
+
   $('#cflist').addEventListener('click', guard(async (e) => {
     const b = e.target.closest('button');
-    if (!b || needLogin()) return;
+    if (!b) return;
+    if (b.dataset.watch) return openFocus(Number(b.dataset.watch));
+    if (needLogin()) return;
     b.disabled = true;
     try {
       if (b.dataset.join) {
         const r = await api(`/api/games/coinflip/${b.dataset.join}/join`, { method: 'POST' });
-        showFlip(r.game, r.balance);
+        startFlip(r.game, r.balance);
       } else if (b.dataset.bot) {
         const r = await api(`/api/games/coinflip/${b.dataset.bot}/bot`, { method: 'POST' });
-        showFlip(r.game, r.balance);
+        startFlip(r.game, r.balance);
       } else if (b.dataset.cancel) {
         const r = await api(`/api/games/coinflip/${b.dataset.cancel}/cancel`, { method: 'POST' });
-        L.myOpen.delete(Number(b.dataset.cancel));
         setBalance(r.balance);
         toast('Game cancelled, your Coins are back');
       }
@@ -197,17 +285,16 @@ function viewCoinflip(v) {
   $('#cfrecent').addEventListener('click', (e) => {
     const b = e.target.closest('[data-show]');
     const g = b && L.st?.recent.find((x) => x.id === Number(b.dataset.show));
-    if (g) showFlip(g, null, true);
+    if (g) openFocus(g.id, g);
   });
 
-  // The flip: a big coin between the two players. The result is already decided; this is the reveal.
-  function showFlip(g, balance, replay = false) {
-    if (!replay && L.shown.has(g.id)) { if (balance != null) setTimeout(() => setBalance(balance), (L.st?.flipSeconds || 3) * 1000); return; }
-    L.shown.add(g.id);
-    L.myOpen.delete(g.id);
-    if (!replay) { L.flipping.add(g.id); render(); }
+  // Focus: one flip up close, in step with its row. Closing it leaves the flip running in the list.
+  function openFocus(id, past = null) {
+    const f = L.live.get(id);
+    const g = f ? f.g : past;
+    if (!g) return;
+    const token = (L.focus = {});
     const m = $('#cfmodal');
-    const meIn = g.creator.mine || g.joiner.mine;
     const side = (p, s, color) => `<div class="cfm-p ${s}" data-side="${s}">${pvpInitials(p.name, color, p.bot)}<b>${esc(p.name)}</b>${coinFace(s)}</div>`;
     m.innerHTML = `<div class="pvp-sheet cfm">
       <button class="pvp-x" aria-label="Close">×</button>
@@ -218,49 +305,41 @@ function viewCoinflip(v) {
         Result = first float of HMAC-SHA256(serverSeed, "${esc(g.creatorSeed)}:${esc(g.joinerSeed)}:${g.id}:0"), heads if under 0.5.</div></details>
     </div>`;
     m.classList.remove('hidden');
-    const close = () => m.classList.add('hidden');
+    const close = () => { L.focus = null; m.classList.add('hidden'); m.innerHTML = ''; };
     m.querySelector('.pvp-x').addEventListener('click', close);
-    m.addEventListener('click', (e) => { if (e.target === m) close(); }, { once: true });
+    m.onclick = (e) => { if (e.target === m) close(); };
     const coinEl = $('#cfcoin');
-    const winSide = g.result;
     const finish = () => {
-      if (!m.contains(coinEl)) return;
-      const win = winSide === g.creator.side ? g.creator : g.joiner;
-      m.querySelectorAll('.cfm-p').forEach((el) => { el.classList.remove('lean'); el.classList.add(el.dataset.side === winSide ? 'won' : 'lost'); });
+      if (L.focus !== token) return;
+      const win = winnerOf(g);
+      m.querySelectorAll('.cfm-p').forEach((el) => { el.classList.remove('lean'); el.classList.add(el.dataset.side === g.result ? 'won' : 'lost'); });
       m.querySelector('.cfm').classList.add('landed');
-      $('#cfres').innerHTML = `<span class="${meIn ? (win.mine ? 'win' : 'lose') : ''}">${winSide === 'heads' ? 'Heads' : 'Tails'}! ${esc(win.name)} wins <b class="num">${coins(g.payout)}</b> Coins</span>`;
-      if (balance != null) setBalance(balance);
-      else if (meIn && !replay) refreshMe();
-      if (L.flipping.delete(g.id)) render();
+      coinEl.getAnimations().forEach((a) => a.cancel());
+      coinEl.style.transform = `rotateX(${g.result === 'tails' ? 180 : 0}deg)`;
+      $('#cfres').innerHTML = `<span class="${meIn(g) ? (win.mine ? 'win' : 'lose') : ''}">${g.result === 'heads' ? 'Heads' : 'Tails'}! ${esc(win.name)} wins <b class="num">${coins(g.payout)}</b> Coins</span>`;
     };
-    if (replay || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      coinEl.style.transform = `rotateX(${winSide === 'tails' ? 180 : 0}deg)`;
-      return finish();
-    }
-    const plan = cfFlipPlan(winSide);
-    const anim = coinEl.animate(plan.coin, { duration: plan.duration, fill: 'forwards' });
-    $('#cfcoin-sh').animate(plan.shadow, { duration: plan.duration, fill: 'forwards' });
-    // While it flies, light up whichever player's side is facing up.
+    if (!f || f.done || reduced) return finish();
+    const t = performance.now() - f.start;
+    const anim = coinEl.animate(f.plan.coin, { duration: f.plan.duration, fill: 'forwards' });
+    anim.currentTime = t;
+    $('#cfcoin-sh').animate(f.plan.shadow, { duration: f.plan.duration, fill: 'forwards' }).currentTime = t;
     const cards = [...m.querySelectorAll('.cfm-p')];
-    let lastUp = null;
     (function watch() {
-      if (!m.contains(coinEl) || anim.playState === 'finished') return;
+      if (L.focus !== token || anim.playState === 'finished') return;
       const up = new DOMMatrix(getComputedStyle(coinEl).transform).m33 >= 0 ? 'heads' : 'tails';
-      if (up !== lastUp) {
-        lastUp = up;
-        cards.forEach((c) => c.classList.toggle('lean', c.dataset.side === up));
-      }
+      cards.forEach((c) => c.classList.toggle('lean', c.dataset.side === up));
       requestAnimationFrame(watch);
     })();
-    anim.finished.then(finish, finish);
+    anim.finished.then(finish, () => {});
   }
 
   function apply(st) {
     if (L.st && st.version < L.st.version) return;
     L.st = st;
-    for (const g of st.open) if (g.creator.mine) L.myOpen.add(g.id);
-    // One of my open games was joined by someone else: show the flip.
-    for (const g of st.mine) if (L.myOpen.has(g.id) && !L.shown.has(g.id)) showFlip(g, null);
+    // Every flip that finishes while the page is open plays in the list: yours and everyone else's.
+    const fresh = L.seen ? st.recent.filter((g) => !L.seen.has(g.id)) : [];
+    L.seen = new Set([...(L.seen || []), ...st.recent.map((g) => g.id)]);
+    for (const g of fresh.reverse()) startFlip(g);
     render();
   }
   pvpPoll('/api/games/coinflip/state', alive, apply);
