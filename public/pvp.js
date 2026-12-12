@@ -184,17 +184,24 @@ function viewCoinflip(v) {
 
 // ------------------------------------------------------------------ Jackpot
 function viewJackpot(v) {
-  const L = { st: null, spunRound: null, timer: null };
+  const L = { st: null, spunRound: null, timer: null, potShown: 0, revealed: null, recv: Date.now() };
+  const lights = Array.from({ length: 40 }, (_, i) => {
+    const a = (i / 40) * 2 * Math.PI;
+    return `<circle class="${i % 2 ? 'odd' : 'even'}" cx="${(100 + 96 * Math.sin(a)).toFixed(2)}" cy="${(100 - 96 * Math.cos(a)).toFixed(2)}" r="2"/>`;
+  }).join('');
   v.innerHTML = `
     <div class="pvp jp">
       <div class="jp-layout">
-        <div class="card jp-stage">
+        <div class="card jp-stage st-waiting" id="jpstage">
+          <div class="jp-glow"></div>
           <div class="jp-wheel-wrap">
             <div class="jp-pointer"></div>
+            <svg class="jp-lights" viewBox="0 0 200 200" aria-hidden="true">${lights}</svg>
             <svg class="jp-wheel" id="jpwheel" viewBox="0 0 200 200" aria-hidden="true"></svg>
-            <div class="jp-center"><span class="muted" id="jpstatus">Loading…</span><b class="num" id="jppot">–</b><span class="jp-time num" id="jptime"></span></div>
+            <svg class="jp-timer" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="58" class="track"/><circle cx="100" cy="100" r="58" class="bar" id="jptbar" transform="rotate(-90 100 100)"/></svg>
+            <div class="jp-center" id="jpcenter"><span class="jp-status" id="jpstatus">Loading…</span><b class="num" id="jppot">–</b><span class="jp-time num" id="jptime"></span></div>
+            <div class="jp-reveal hidden" id="jpreveal"></div>
           </div>
-          <div class="jp-result" id="jpres"></div>
           <div class="jp-fair muted" id="jpfair"></div>
         </div>
         <div class="jp-side">
@@ -213,22 +220,41 @@ function viewJackpot(v) {
     </div>`;
   wireAmount('jpamt');
   const alive = () => document.body.contains(v) && !!v.querySelector('.jp');
-  const wheel = $('#jpwheel');
+  const wheel = $('#jpwheel'), stage = $('#jpstage'), reveal = $('#jpreveal');
   const offset = () => (L.st ? L.st.serverTime - L.recv : 0);
+  const R = 78, C = 2 * Math.PI * R, TR = 2 * Math.PI * 58;
+  $('#jptbar').style.strokeDasharray = `${TR} ${TR}`;
 
   // Ring segments, one per entry, in ticket order clockwise from the top.
   function drawWheel(r) {
-    const R = 80, C = 2 * Math.PI * R;
-    let svg = `<circle cx="100" cy="100" r="${R}" fill="none" stroke="#1e2734" stroke-width="30"/>`;
+    let svg = `<defs><radialGradient id="jpshade" cx="50%" cy="50%" r="50%"><stop offset="80%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>
+      <circle cx="100" cy="100" r="${R}" fill="none" stroke="#1e2734" stroke-width="26"/>`;
     if (r && r.total > 0) {
+      const gap = r.tickets.length > 1 ? 1.2 : 0;
       for (const t of r.tickets) {
         const len = ((t.to - t.from + 1) / r.total) * C;
         const start = (t.from / r.total) * C;
-        svg += `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${esc(r.players[t.player].color)}" stroke-width="30"
-          stroke-dasharray="${Math.max(0, len - (r.tickets.length > 1 ? 0.8 : 0))} ${C}" stroke-dashoffset="${-start}" transform="rotate(-90 100 100)"/>`;
+        svg += `<circle class="seg" data-p="${t.player}" cx="100" cy="100" r="${R}" fill="none" stroke="${esc(r.players[t.player].color)}" stroke-width="26"
+          stroke-dasharray="${Math.max(0.5, len - gap)} ${C}" stroke-dashoffset="${-start}" transform="rotate(-90 100 100)"/>`;
       }
     }
+    svg += `<circle cx="100" cy="100" r="${R}" fill="none" stroke="url(#jpshade)" stroke-width="26"/>
+      <circle cx="100" cy="100" r="${R + 13.5}" fill="none" stroke="#ffffff22" stroke-width="1"/><circle cx="100" cy="100" r="${R - 13.5}" fill="none" stroke="#00000055" stroke-width="1.5"/>`;
     wheel.innerHTML = svg;
+  }
+
+  // Pot number counts up instead of jumping.
+  function showPot(total) {
+    const el = $('#jppot'), from = L.potShown, t0 = performance.now(), dur = 700;
+    L.potShown = total;
+    if (from === total) { el.innerHTML = `<span class="coin-dot"></span>${coins(total)}`; return; }
+    el.classList.remove('bump'); void el.offsetWidth; if (total > from) el.classList.add('bump');
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - (1 - k) ** 3;
+      el.innerHTML = `<span class="coin-dot"></span>${coins(Math.round(from + (total - from) * e))}`;
+      if (k < 1 && L.potShown === total) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   function spin(r) {
@@ -237,19 +263,26 @@ function viewJackpot(v) {
     const spinMs = (L.st.spinSeconds || 7) * 1000;
     const elapsed = Date.now() + offset() - r.drawnAt;
     const angle = ((r.winningTicket + 0.5) / r.total) * 360;
-    const final = 360 * 6 - angle;
+    const final = 360 * 7 - angle;
     const left = Math.max(0, spinMs - elapsed);
     wheel.style.transition = 'none';
     wheel.style.transform = 'rotate(0deg)';
-    $('#jpres').innerHTML = '';
+    reveal.classList.add('hidden');
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      wheel.style.transition = left > 50 ? `transform ${left}ms cubic-bezier(.12,.6,.12,1)` : 'none';
+      wheel.style.transition = left > 50 ? `transform ${left}ms cubic-bezier(.1,.62,.08,1)` : 'none';
       wheel.style.transform = `rotate(${final}deg)`;
     }));
     setTimeout(() => {
       if (!alive() || L.st?.round?.id !== r.id) return;
+      L.revealed = r.id;
       const w = r.players[r.winner];
-      $('#jpres').innerHTML = `<div class="jp-winner${w.mine ? ' me' : ''}">${pvpInitials(w.name, w.color)}<div><b>${esc(w.name)}${w.mine ? ' (you)' : ''}</b> won <b class="num">${coins(r.payout)}</b> Coins<span class="muted"> with a ${pvpPct(w.chance)} chance</span></div></div>`;
+      wheel.querySelectorAll('.seg').forEach((s) => s.classList.toggle('dim', Number(s.dataset.p) !== r.winner));
+      reveal.innerHTML = `<div class="jp-rv${w.mine ? ' me' : ''}" style="--pc:${esc(w.color)}">
+        <span class="jp-rv-k">${w.mine ? 'YOU WON!' : 'WINNER'}</span>${pvpInitials(w.name, w.color)}
+        <b class="jp-rv-n">${esc(w.name)}</b><b class="num jp-rv-a"><span class="coin-dot"></span>${coins(r.payout)}</b>
+        <span class="muted">${pvpPct(w.chance)} chance</span></div>`;
+      reveal.classList.remove('hidden');
+      if (w.mine && left > 0) pvpConfetti();
       if (r.players.some((p) => p.mine)) refreshMe();
       render();
     }, left + 30);
@@ -259,14 +292,16 @@ function viewJackpot(v) {
     const st = L.st, r = st?.round;
     if (!r) return;
     const spinning = r.status === 'drawn' && Date.now() + offset() < r.drawnAt + st.spinSeconds * 1000;
-    $('#jppot').innerHTML = `<span class="coin-dot"></span>${coins(r.total)}`;
+    showPot(r.total);
     if (r.status !== 'drawn') {
-      if (L.spunRound !== null && L.spunRound !== r.id) { wheel.style.transition = 'none'; wheel.style.transform = 'rotate(0deg)'; $('#jpres').innerHTML = ''; }
+      if (L.spunRound !== null && L.spunRound !== r.id) { wheel.style.transition = 'none'; wheel.style.transform = 'rotate(0deg)'; L.spunRound = null; }
+      reveal.classList.add('hidden');
       drawWheel(r);
     } else if (L.spunRound !== r.id) { drawWheel(r); spin(r); }
     $('#jpcount').textContent = `${r.players.length} in · round ${r.id}`;
-    $('#jplist').innerHTML = r.players.length ? r.players.map((p) => `<li class="${p.mine ? 'mine' : ''}">
-        <span class="jp-sw" style="background:${esc(p.color)}"></span><span class="n">${esc(p.name)} ${levelBadge(p.level)}</span>
+    const winnerShown = r.status === 'drawn' && L.revealed === r.id;
+    $('#jplist').innerHTML = r.players.length ? r.players.map((p, i) => `<li class="${p.mine ? 'mine' : ''}${winnerShown && i === r.winner ? ' won' : ''}${winnerShown && i !== r.winner ? ' lost' : ''}" style="--pc:${esc(p.color)};--ch:${(p.chance * 100).toFixed(2)}%">
+        <span class="jp-sw"></span><span class="n">${esc(p.name)} ${levelBadge(p.level)}</span>
         <span class="a num">${coins(p.amount)}</span><span class="c num">${pvpPct(p.chance)}</span></li>`).join('')
       : '<li class="empty muted">Nobody in yet. Be the first.</li>';
     const me = r.players.find((p) => p.mine);
@@ -282,15 +317,23 @@ function viewJackpot(v) {
   }
 
   function tickClock() {
-    const r = L.st?.round;
+    const st = L.st, r = st?.round;
     if (!r || !alive()) return;
     const t = Date.now() + offset();
-    let status, time = '';
-    if (r.status === 'waiting') status = r.players.length ? 'Waiting for a second player' : 'Waiting for players';
-    else if (r.status === 'countdown') { status = 'Drawing in'; time = `${Math.max(0, (r.endsAt - t) / 1000).toFixed(1)}s`; }
-    else status = t < r.drawnAt + L.st.spinSeconds * 1000 ? 'Spinning…' : 'Next round soon';
+    let status, time = '', phase, frac = 0;
+    if (r.status === 'waiting') { phase = 'waiting'; status = r.players.length ? 'Waiting for a second player' : 'Waiting for players'; }
+    else if (r.status === 'countdown') {
+      const left = Math.max(0, r.endsAt - t);
+      frac = left / (st.roundSeconds * 1000);
+      phase = left <= 5000 ? 'urgent' : 'countdown';
+      status = left <= 5000 ? 'Last chance!' : 'Drawing in';
+      time = `${(left / 1000).toFixed(1)}s`;
+    } else if (t < r.drawnAt + st.spinSeconds * 1000) { phase = 'spinning'; status = 'Spinning…'; }
+    else { phase = 'won'; status = 'Next round soon'; }
+    stage.className = `card jp-stage st-${phase}`;
     $('#jpstatus').textContent = status;
     $('#jptime').textContent = time;
+    $('#jptbar').style.strokeDashoffset = `${TR * (1 - frac)}`;
   }
   L.timer = setInterval(() => { if (!alive()) return clearInterval(L.timer); tickClock(); }, 100);
 
@@ -318,4 +361,55 @@ function viewJackpot(v) {
     render();
   }
   pvpPoll('/api/games/jackpot/state', alive, apply);
+}
+
+// Confetti rain over the whole screen (a jackpot win). Canvas on top, ignores clicks, removes itself.
+function pvpConfetti(ms = 6000) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas');
+  cv.className = 'pvp-confetti';
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+  const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+  size();
+  addEventListener('resize', size);
+  const colors = ['#f2b632', '#ffd166', '#35c27d', '#3d8bfd', '#ef4b5a', '#a77bff', '#4fd6c4', '#ffffff'];
+  const make = (burst) => {
+    const W = innerWidth;
+    return burst
+      ? { x: W / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.45, vx: (Math.random() - 0.5) * 16, vy: -6 - Math.random() * 12 }
+      : { x: Math.random() * W, y: -20 - Math.random() * innerHeight * 0.5, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 3 };
+  };
+  const parts = [];
+  const add = (n, burst) => { for (let i = 0; i < n; i++) parts.push({ ...make(burst), w: 6 + Math.random() * 6, h: 8 + Math.random() * 10, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, c: colors[i % colors.length], wob: Math.random() * 6 }); };
+  add(160, true);
+  add(220, false);
+  const t0 = performance.now();
+  let last = t0;
+  (function frame(now) {
+    const dt = Math.min(3, (now - last) / 16.7);
+    last = now;
+    const age = now - t0;
+    if (age < ms - 2000 && parts.length < 600) add(4, false);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of parts) {
+      p.vy = Math.min(p.vy + 0.18 * dt, 5.5);
+      p.vx *= 0.985;
+      p.wob += 0.08 * dt;
+      p.x += (p.vx + Math.sin(p.wob) * 0.8) * dt;
+      p.y += p.vy * dt;
+      p.r += p.vr * dt;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.r);
+      ctx.scale(1, Math.abs(Math.cos(p.wob)) + 0.2);
+      ctx.globalAlpha = age > ms - 1000 ? Math.max(0, (ms - age) / 1000) : 1;
+      ctx.fillStyle = p.c;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+    if (age < ms) requestAnimationFrame(frame);
+    else { removeEventListener('resize', size); cv.remove(); }
+  })(t0);
 }
