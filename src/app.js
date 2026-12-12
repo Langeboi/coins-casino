@@ -9,6 +9,7 @@ const security = require('./security');
 const ledger = require('./ledger');
 const fair = require('./fair');
 const bonus = require('./bonus');
+const turnover = require('./turnover');
 const profile = require('./profile');
 const limits = require('./limits');
 const vip = require('./vip');
@@ -87,7 +88,7 @@ function createApp({ db, payments }) {
 
   app.get('/api/config', (req, res) => res.json({
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
-    minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
+    minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
     chat: { maxLength: config.chat.maxLength }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
   }));
@@ -155,7 +156,7 @@ function createApp({ db, payments }) {
     return r;
   }));
   app.get('/api/me', wrap((req) => ({
-    ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active,
+    ...auth.publicUser(req.user), bonus: bonus.activeSummary(db, req.user.id), wagering: turnover.status(db, req.user.id),
     avatar: profile.avatarInfo(db, req.user.id), exclusion: limits.activeExclusion(db, req.user.id),
     level: vip.level(db, req.user.id),
     ...(req.user.is_admin ? { adminQueue: wallet.queueCounts() } : {}),
@@ -235,6 +236,14 @@ function createApp({ db, payments }) {
   app.get('/api/wallet/updates', wrap((req) => wallet.depositUpdates(req.user.id, req.query.since)));
   app.get('/api/wallet', wrap((req) => ({ transactions: tips.describe(wallet.transactions(req.user.id)), deposits: wallet.listDeposits(req.user.id), withdrawals: wallet.listWithdrawals(req.user.id) })));
   app.get('/api/wallet/rates', wrap(() => wallet.rates()));
+  // Live wagering: active bonus progress and deposit wagering, polled by the top bar after bets.
+  app.get('/api/wagering', wrap((req) => ({ balance: ledger.balance(db, req.user.id), bonus: bonus.activeSummary(db, req.user.id), deposit: turnover.status(db, req.user.id) })));
+  // What a withdrawal of N Coins would cost right now (early-withdrawal fee on deposits not wagered 3x).
+  app.get('/api/wallet/withdraw-quote', wrap((req) => {
+    const n = Math.round(Number(req.query.coins) * 100);
+    if (!Number.isSafeInteger(n) || n <= 0) throw new AppError('Enter an amount');
+    return { ...turnover.quote(db, req.user.id, n), bonusActive: !!bonus.active(db, req.user.id) };
+  }));
   app.get('/api/wallet/address/:currency', limit('deposit-address', 60, HOUR, byUser), wrap((req) => wallet.depositAddress(req.user.id, req.params.currency)));
   app.post('/api/wallet/withdrawals/:id/cancel', wrap((req) => {
     const id = Number(req.params.id);

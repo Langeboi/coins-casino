@@ -76,7 +76,7 @@ test('permanent address: same address every time, credited automatically once co
 
   // A second payment to the same address is its own deposit
   assert.strictEqual((await pay(addr, 'BTC', '0.0002', 'finished')).status, 200);
-  assert.strictEqual(ledger.balance(db, u.id), 19000 + 1900);
+  assert.strictEqual(ledger.balance(db, u.id), 19000 + 1900 + 950); // 2nd deposit: 50% bonus
   assert.strictEqual((await c('/api/wallet')).data.deposits.length, 2);
 
   // Forged, wrong coin, unknown address
@@ -84,7 +84,7 @@ test('permanent address: same address every time, credited automatically once co
   assert.strictEqual((await hook(forged)).status, 400);
   assert.strictEqual((await pay(addr, 'ETH', '1', 'finished')).status, 409);
   assert.strictEqual((await pay({ provider_ref: 'nope' }, 'BTC', '1', 'finished')).status, 404);
-  assert.strictEqual(ledger.balance(db, u.id), 20900);
+  assert.strictEqual(ledger.balance(db, u.id), 21850);
   // The placeholder payment expiring with nothing paid leaves no trace
   await pay(addr, 'BTC', '0', 'expired');
   assert.strictEqual((await c('/api/wallet')).data.deposits.length, 2);
@@ -143,8 +143,13 @@ test('manual withdrawal queue: held while pending, admin view has the context to
   const to = '0x' + 'ab'.repeat(20);
   assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'ETH', coins: 50, address: '0x123' } })).status, 400);
   assert.strictEqual((await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'ETH', coins: 400, address: to } })).status, 400); // more than the balance
-  const w = (await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'ETH', coins: 100, address: to } })).data;
+  // Nothing wagered yet: the 15% early-withdrawal fee has to be confirmed first.
+  const early = await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'ETH', coins: 100, address: to } });
+  assert.strictEqual(early.status, 409);
+  assert.strictEqual(early.data.feeQuote.fee, 1500);
+  const w = (await c('/api/wallet/withdraw', { method: 'POST', body: { currency: 'ETH', coins: 100, address: to, acceptFee: 1500 } })).data;
   assert.strictEqual(w.status, 'pending_review');
+  assert.strictEqual(w.fee, 1500);
   assert.strictEqual(ledger.balance(db, u.id), 25000);
 
   const ad = client();

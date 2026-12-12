@@ -67,3 +67,11 @@ body.chat-open .notices { right: calc(var(--chat-w) + 16px); }
 .notice-x { background: transparent; color: var(--muted); padding: 0 4px; font-size: 18px; line-height: 1; font-weight: 400; }
 @keyframes notice-in { from { opacity: 0; transform: translateY(-6px); } }
 @media (max-width: 860px) { .notices, body.chat-open .notices { top: 68px; right: 12px; left: 12px; width: auto; } }
+.req-list .warnrow { color: var(--primary-hover); }
+.wd-wager { background: var(--panel2); border-radius: 10px; padding: 12px; margin-top: 12px; }
+.wd-wager .wbar-track { background: var(--bg); }
+.fee-box { background: rgba(242,182,50,.08); border: 1px solid rgba(242,182,50,.4); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+.fee-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.fee-row b { font-family: var(--font-num); }
+.fee-row.fee { color: var(--accent); }
+.fee-row.total { border-top: 1px solid rgba(242,182,50,.3); padding-top: 6px; font-size: 15px; }

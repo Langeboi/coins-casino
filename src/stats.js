@@ -112,9 +112,10 @@ function createStats(db) {
     const ftd = one(`SELECT COUNT(*) AS n FROM deposits d WHERE d.status = 'credited' AND ${wd.sql}
       AND d.id = (SELECT MIN(d2.id) FROM deposits d2 WHERE d2.user_id = d.user_id AND d2.status = 'credited')`, wd.params).n;
     const ww = where(range, 'w.created_at');
-    const wdr = one(`SELECT COUNT(*) AS count, COALESCE(SUM(w.coins), 0) AS coins,
+    const wdr = one(`SELECT COUNT(*) AS count, COALESCE(SUM(w.coins - w.fee), 0) AS coins,
       COALESCE(SUM(CASE WHEN w.status = 'sent' THEN w.coins END), 0) AS sent,
-      COALESCE(SUM(CASE WHEN w.status IN ('pending_review', 'processing') THEN w.coins END), 0) AS pending
+      COALESCE(SUM(CASE WHEN w.status IN ('pending_review', 'processing') THEN w.coins END), 0) AS pending,
+      COALESCE(SUM(CASE WHEN w.status != 'cancelled' THEN w.fee END), 0) AS fees
       FROM withdrawals w WHERE w.status NOT IN ('failed', 'rejected') AND ${ww.sql}`, ww.params);
     const wt = where(range, 't.created_at');
     const ledgerByType = all(`SELECT t.type, COUNT(*) AS count, COALESCE(SUM(t.amount), 0) AS amount FROM transactions t WHERE ${wt.sql} GROUP BY t.type ORDER BY t.type`, wt.params);
@@ -127,7 +128,7 @@ function createStats(db) {
       betSeries(range),
       all(`SELECT ${BUCKETS[range.bucket]('COALESCE(d.credited_at, d.created_at)')} AS bucket, COALESCE(SUM(d.coins_credited), 0) AS deposits
         FROM deposits d WHERE d.status = 'credited' AND ${wd.sql} GROUP BY bucket`, wd.params),
-      all(`SELECT ${BUCKETS[range.bucket]('w.created_at')} AS bucket, COALESCE(SUM(w.coins), 0) AS withdrawals
+      all(`SELECT ${BUCKETS[range.bucket]('w.created_at')} AS bucket, COALESCE(SUM(w.coins - w.fee), 0) AS withdrawals
         FROM withdrawals w WHERE w.status NOT IN ('failed', 'rejected') AND ${ww.sql} GROUP BY bucket`, ww.params),
       all(`SELECT ${BUCKETS[range.bucket]('u.created_at')} AS bucket, COUNT(*) AS signups FROM users u WHERE ${wu.sql} GROUP BY bucket`, wu.params),
     ]);
@@ -138,6 +139,7 @@ function createStats(db) {
         ...bets,
         ngr: bets.ggr - bonusCost,
         bonus_cost: bonusCost,
+        withdrawal_fees: wdr.fees, // early-withdrawal fees kept (deposits not wagered 3x)
         rakeback: sumType('rakeback'),
         deposits: dep.coins, deposit_count: dep.count, depositors: dep.depositors, first_time_depositors: ftd,
         withdrawals: wdr.coins, withdrawal_count: wdr.count, withdrawals_sent: wdr.sent, withdrawals_pending: wdr.pending,
@@ -216,7 +218,7 @@ function createStats(db) {
       LEFT JOIN (SELECT b.user_id, COUNT(*) AS rounds, SUM(b.amount) AS wagered, SUM(b.payout) AS paid, SUM(b.amount - b.payout) AS ggr, MAX(b.created_at) AS last_bet
         FROM bets b WHERE b.status = 'settled' AND ${wb.sql} GROUP BY b.user_id) bt ON bt.user_id = u.id
       LEFT JOIN (SELECT d.user_id, SUM(d.coins_credited) AS deposits, COUNT(*) AS deposit_count FROM deposits d WHERE d.status = 'credited' AND ${wd.sql} GROUP BY d.user_id) dp ON dp.user_id = u.id
-      LEFT JOIN (SELECT w.user_id, SUM(w.coins) AS withdrawals FROM withdrawals w WHERE w.status NOT IN ('failed', 'rejected') AND ${ww.sql} GROUP BY w.user_id) wt ON wt.user_id = u.id
+      LEFT JOIN (SELECT w.user_id, SUM(w.coins - w.fee) AS withdrawals FROM withdrawals w WHERE w.status NOT IN ('failed', 'rejected') AND ${ww.sql} GROUP BY w.user_id) wt ON wt.user_id = u.id
       WHERE 1=1 ${sFilter} ${activeOnly}`;
     const params = [...wb.params, ...wd.params, ...ww.params, ...sParams];
     const rows = all(`SELECT u.id, u.email, u.first_name, u.last_name, u.country, u.balance, u.kyc_status, u.is_admin, u.created_at,
@@ -240,7 +242,7 @@ function createStats(db) {
     const money = one(`SELECT
       (SELECT COALESCE(SUM(coins_credited), 0) FROM deposits WHERE user_id = ?1 AND status = 'credited') AS deposits,
       (SELECT COUNT(*) FROM deposits WHERE user_id = ?1 AND status = 'credited') AS deposit_count,
-      (SELECT COALESCE(SUM(coins), 0) FROM withdrawals WHERE user_id = ?1 AND status NOT IN ('failed', 'rejected')) AS withdrawals,
+      (SELECT COALESCE(SUM(coins - fee), 0) FROM withdrawals WHERE user_id = ?1 AND status NOT IN ('failed', 'rejected')) AS withdrawals,
       (SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE user_id = ?1 AND type IN ('bonus', 'bonus_forfeit')) AS bonus_net,
       (SELECT MIN(created_at) FROM bets WHERE user_id = ?1) AS first_bet,
       (SELECT MAX(created_at) FROM bets WHERE user_id = ?1) AS last_bet`, [u.id]);
@@ -277,7 +279,7 @@ function createStats(db) {
     const series = mergeSeries(range, [
       all(`SELECT ${BUCKETS[range.bucket]('COALESCE(d.credited_at, d.created_at)')} AS bucket, SUM(d.coins_credited) AS deposits, COUNT(*) AS deposit_count
         FROM deposits d WHERE d.status = 'credited' AND ${wd.sql} GROUP BY bucket`, wd.params),
-      all(`SELECT ${BUCKETS[range.bucket]('w.created_at')} AS bucket, SUM(w.coins) AS withdrawals, COUNT(*) AS withdrawal_count
+      all(`SELECT ${BUCKETS[range.bucket]('w.created_at')} AS bucket, SUM(w.coins - w.fee) AS withdrawals, COUNT(*) AS withdrawal_count
         FROM withdrawals w WHERE w.status NOT IN ('failed', 'rejected') AND ${ww.sql} GROUP BY bucket`, ww.params),
     ]).map((r) => ({ ...r, net: r.deposits - r.withdrawals }));
     const coinSeriesRows = all(`SELECT ${BUCKETS[range.bucket]('COALESCE(d.credited_at, d.created_at)')} AS bucket, d.currency, SUM(d.coins_credited) AS coins

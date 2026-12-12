@@ -186,6 +186,13 @@ CREATE TABLE IF NOT EXISTS vip_weekly (
   wagered INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, week)
 );
+-- Deposit wagering (src/turnover.js): how much still has to be bet before deposits are free to withdraw.
+-- required is the target set at the last deposit, so the front end can draw a progress bar.
+CREATE TABLE IF NOT EXISTS deposit_wagering (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  remaining INTEGER NOT NULL DEFAULT 0,
+  required INTEGER NOT NULL DEFAULT 0
+);
 -- Indexes for the admin stats queries
 CREATE INDEX IF NOT EXISTS bets_created ON bets(created_at);
 CREATE INDEX IF NOT EXISTS bets_game_created ON bets(game, created_at);
@@ -218,7 +225,9 @@ const COLUMNS = {
     failed_logins: 'INTEGER NOT NULL DEFAULT 0',
     locked_until: 'INTEGER NOT NULL DEFAULT 0',
   },
-  withdrawals: { reviewed_by: 'INTEGER', updated_at: 'TEXT', tx_hash: 'TEXT' },
+  // fee: early-withdrawal fee kept from coins (the player receives coins - fee). wager_cleared: deposit wagering
+  // that the fee paid off, given back if the withdrawal is cancelled or rejected.
+  withdrawals: { reviewed_by: 'INTEGER', updated_at: 'TEXT', tx_hash: 'TEXT', fee: 'INTEGER NOT NULL DEFAULT 0', wager_cleared: 'INTEGER NOT NULL DEFAULT 0' },
   // kind: invoice (fixed amount, old flow) | address (permanent address). Statuses added for address deposits:
   // confirming (seen on chain) | held (arrived during a break / over a deposit limit: waits for an admin) | returned
   deposits: {

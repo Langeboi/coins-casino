@@ -63,7 +63,8 @@ async function walletDeposit(el, v) {
         <button class="coin-btn" data-coin="${esc(c.code)}">${coinIcon(c.code)}<span><b>${esc(c.code.replace('-ERC20', ''))}</b><span class="muted small">${esc(c.name)} · ${esc(c.network)}</span></span></button>`).join('')}</div>
       <div class="card" id="addrbox"><p class="muted">Loading address…</p></div>
     </div>
-    ${b.welcome === 'eligible' ? `<div class="card welcome-strip">🎁 Your first deposit gets a <b>${b.offer.matchPercent}% bonus</b> up to ${coins(b.offer.maxBonus)} Coins (min. ${coins(b.offer.minDeposit)} Coins, ${b.offer.wagerMultiplier}x wagering). <a class="link" href="#/bonuses">Details</a></div>` : ''}
+    ${b.welcome === 'eligible' && b.next ? `<div class="card welcome-strip">🎁 Your ${['first', 'second', 'third'][b.next.deposit - 1] || 'next'} deposit gets a <b>${b.next.matchPercent}% bonus</b> up to ${coins(b.next.maxBonus)} Coins (min. ${coins(b.next.minDeposit)} Coins, ${b.next.wagerMultiplier}x wagering). <a class="link" href="#/bonuses">Details</a></div>` : ''}
+    <p class="muted small" style="margin:0 2px">Deposits must be wagered ${state.cfg.depositWagering.multiplier}x before withdrawal; withdrawing earlier keeps a ${state.cfg.depositWagering.earlyWithdrawalFeePercent}% fee on the un-wagered part. <a class="link" href="#/bonuses">How it works</a></p>
     <div class="card"><div class="card-head"><h2>Recent deposits</h2><a class="link small" href="#/wallet/history">All history</a></div><div id="deplist"></div></div>`;
   const renderList = (deps) => { $('#deplist').innerHTML = depositRows(deps.slice(0, 8)); };
   renderList(w.deposits);
@@ -141,7 +142,9 @@ function depositRows(deps) {
 }
 
 async function walletWithdraw(el, v) {
-  const [w, b] = await Promise.all([api('/api/wallet'), api('/api/bonus')]);
+  const [w, b, wg] = await Promise.all([api('/api/wallet'), api('/api/bonus'), api('/api/wagering')]);
+  const dep = wg.deposit;
+  state.me.bonus = wg.bonus; state.me.wagering = wg.deposit;
   const kycOk = state.me.kycStatus === 'approved' || !state.cfg.kycRequired;
   const ready = kycOk && !b.active;
   const pending = w.withdrawals.filter((x) => ['pending_review', 'processing', 'review'].includes(x.status));
@@ -152,12 +155,15 @@ async function walletWithdraw(el, v) {
       <h2>Withdraw</h2>
       <div class="req-list">
         <div class="${kycOk ? 'ok' : 'todo'}">${kycOk ? '✓' : '○'} Identity verified ${kycOk ? '' : '· <a class="link" href="#/profile/verification">Verify now</a>'}</div>
-        <div class="${b.active ? 'todo' : 'ok'}">${b.active ? '○' : '✓'} No bonus wagering left ${b.active ? `· ${coins(b.active.wagered)} / ${coins(b.active.wagerRequired)} wagered · <a class="link" href="#/bonuses">Bonuses</a>` : ''}</div>
+        <div class="${b.active ? 'todo' : 'ok'}">${b.active ? '○' : '✓'} No bonus wagering left ${b.active ? `· ${coins(b.active.wagered)} / ${coins(b.active.wagerRequired)} wagered · <a class="link" href="#/bonuses">Finish or forfeit</a>` : ''}</div>
+        <div class="${dep.remaining > 0 ? 'warnrow' : 'ok'}">${dep.remaining > 0 ? '!' : '✓'} Deposits wagered ${dep.multiplier}x ${dep.remaining > 0 ? `· ◎ ${coins(dep.remaining)} left · a ${dep.feePercent}% fee applies to un-wagered deposit money` : ''}</div>
       </div>
+      ${b.active || dep.remaining > 0 ? `<div class="wd-wager" data-wagering="full"></div>` : ''}
       <div style="display:grid;gap:12px;margin-top:14px">
         <label>Coin<select id="wcur">${state.cfg.currencies.map((c) => `<option value="${esc(c.code)}">${esc(c.code.replace('-ERC20', ''))} · ${esc(c.name)} (${esc(c.network)})</option>`).join('')}</select></label>
         <label>Amount (Coins)<div class="amount-tools"><input id="wcoins" type="number" min="${minC}" step="0.01" placeholder="Min ${minC}" style="flex:1"><button id="wmax" type="button">Max</button></div></label>
         <div class="muted small" id="west">&nbsp;</div>
+        <div class="fee-box hidden" id="wfee"></div>
         <label><span>Your <span id="wnet"></span> address</span><input id="waddr" autocomplete="off" spellcheck="false" placeholder="Paste your wallet address"></label>
         <button class="btn-primary" id="wgo" ${ready ? '' : 'disabled'}>Request withdrawal</button>
       </div>
@@ -178,13 +184,41 @@ async function walletWithdraw(el, v) {
     $('#wnet').textContent = `${code.replace('-ERC20', '')} (${c.network})`;
     $('#west').innerHTML = r && n > 0 ? `You get about <b>${esc(fmtCrypto(n / r))} ${esc(code.replace('-ERC20', ''))}</b> at today's rate` : '&nbsp;';
   };
-  $('#wcur').addEventListener('change', est); $('#wcoins').addEventListener('input', est); est();
-  $('#wmax').addEventListener('click', () => { $('#wcoins').value = (Math.min(state.me.balance, state.cfg.withdrawals.maxCoins) / 100).toFixed(2); est(); });
+  // Early-withdrawal fee: quoted live as the amount changes, and the button turns into an explicit confirm.
+  let quote = null, qSeq = 0;
+  const showFee = async () => {
+    const n = Number($('#wcoins').value), seq = ++qSeq, box = $('#wfee');
+    quote = null;
+    $('#wgo').textContent = 'Request withdrawal';
+    if (!(n > 0) || !(dep.remaining > 0) || b.active) { box.classList.add('hidden'); return; }
+    const q = await api(`/api/wallet/withdraw-quote?coins=${encodeURIComponent(n)}`).catch(() => null);
+    if (seq !== qSeq) return;
+    quote = q;
+    if (!q || !q.fee) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    box.innerHTML = `<div class="fee-row"><span>Withdrawal</span><b>◎ ${coins(q.coins)}</b></div>
+      <div class="fee-row fee"><span>${q.feePercent}% fee on ◎ ${coins(q.unwageredPart)} not wagered ${dep.multiplier}x</span><b>− ◎ ${coins(q.fee)}</b></div>
+      <div class="fee-row total"><span>You receive</span><b>◎ ${coins(q.receive)}</b></div>
+      <div class="muted small">Wager ◎ ${coins(dep.remaining)} more first to withdraw without a fee.</div>`;
+    $('#wgo').textContent = `Withdraw and pay ◎ ${coins(q.fee)} fee`;
+  };
+  const onAmount = () => { est(); clearTimeout(showFee.t); showFee.t = setTimeout(showFee, 250); };
+  $('#wcur').addEventListener('change', est); $('#wcoins').addEventListener('input', onAmount); est();
+  $('#wmax').addEventListener('click', () => { $('#wcoins').value = (Math.min(state.me.balance, state.cfg.withdrawals.maxCoins) / 100).toFixed(2); onAmount(); });
   $('#wgo').addEventListener('click', guard(async () => {
-    await api('/api/wallet/withdraw', { method: 'POST', body: { currency: $('#wcur').value, coins: $('#wcoins').value, address: $('#waddr').value } });
-    toast('Withdrawal requested. We will review it shortly.');
+    const body = { currency: $('#wcur').value, coins: $('#wcoins').value, address: $('#waddr').value };
+    if (quote && quote.fee) body.acceptFee = quote.fee;
+    try {
+      await api('/api/wallet/withdraw', { method: 'POST', body });
+    } catch (e) {
+      // The fee changed (a bet settled in another tab): show the new one and let the player confirm again.
+      if (e.data?.feeQuote) { await showFee(); throw new Error('The fee was updated. Check it and confirm again.'); }
+      throw e;
+    }
+    toast(body.acceptFee ? `Withdrawal requested. ◎ ${coins(body.acceptFee)} fee kept for un-wagered deposits.` : 'Withdrawal requested. We will review it shortly.');
     await refreshMe(); viewWallet(v, 'withdraw');
   }));
+  paintWagering();
   wireCancel(el, v);
 }
 
@@ -200,7 +234,7 @@ function withdrawalRows(rows, cancel) {
   if (!rows.length) return '<p class="muted">No withdrawals yet.</p>';
   return `<div class="tscroll"><table class="list wallet-table"><tr><th>Date (UTC)</th><th>Coin</th><th>Coins</th><th>To</th><th>Status</th><th>Transaction</th>${cancel ? '<th></th>' : ''}</tr>
     ${rows.map((w) => `<tr><td>${esc(fmtWhen(w.created_at))}</td><td><span class="coin-cell">${coinIcon(w.currency, 20)} ${esc(w.currency)}</span></td>
-      <td><b>${coins(w.coins)}</b>${w.crypto_amount ? `<div class="small muted">${esc(fmtCrypto(w.crypto_amount))}</div>` : ''}</td>
+      <td><b>${coins(w.coins)}</b>${w.fee ? `<div class="small" style="color:var(--accent)">− ${coins(w.fee)} fee · you get ${coins(w.coins - w.fee)}</div>` : ''}${w.crypto_amount ? `<div class="small muted">${esc(fmtCrypto(w.crypto_amount))}</div>` : ''}</td>
       <td class="mono small">${esc(shortHash(w.address))}</td>
       <td>${walletPill(w.status)}${w.note ? `<div class="small muted">${esc(w.note)}</div>` : ''}</td><td>${txLink(w.currency, w.tx_hash)}</td>
       ${cancel ? `<td>${w.status === 'pending_review' ? `<button class="btn-ghost small" data-wcancel="${w.id}">Cancel</button>` : ''}</td>` : ''}</tr>`).join('')}</table></div>`;
@@ -208,7 +242,7 @@ function withdrawalRows(rows, cancel) {
 
 async function walletHistory(el) {
   const w = await api('/api/wallet');
-  const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win', tip_sent: 'Tip sent', tip_received: 'Tip received' };
+  const TYPE = { deposit: 'Deposit', withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal returned', withdrawal_fee: 'Early withdrawal fee', bonus: 'Bonus', bonus_forfeit: 'Bonus forfeited', admin_adjustment: 'Adjustment', bet: 'Bet', win: 'Win', tip_sent: 'Tip sent', tip_received: 'Tip received' };
   el.innerHTML = `<div class="card"><h2>Deposits</h2>${depositRows(w.deposits)}</div>
     <div class="card"><h2>Withdrawals</h2>${withdrawalRows(w.withdrawals, true)}</div>
     <div class="card"><h2>Transactions</h2>${w.transactions.length ? `<div class="tscroll"><table class="list wallet-table"><tr><th>Date (UTC)</th><th>Type</th><th>Coins</th><th>Balance</th><th>Blockchain</th></tr>
@@ -350,6 +384,7 @@ function confirmInline(btn, label) {
 function adminWithdrawalCard(w, rates, manual, view) {
   const c = curOf(w.currency), sym = w.currency.replace('-ERC20', '');
   const r = rates[w.currency];
+  const net = w.coins - (w.fee || 0); // what actually gets sent
   const flags = [];
   if (w.kyc_status !== 'approved') flags.push(['bad', `KYC ${w.kyc_status}`]);
   if (w.address_shared > 0) flags.push(['bad', `Address also used by ${w.address_shared} other player${w.address_shared > 1 ? 's' : ''}`]);
@@ -361,8 +396,9 @@ function adminWithdrawalCard(w, rates, manual, view) {
   const acting = view === 'pending' && ['pending_review', 'review'].includes(w.status);
   return `<div class="wd-card">
     <div class="wd-top">
-      <div class="wd-amt">${coinIcon(w.currency, 36)}<div><div class="wd-coins">◎ ${coins(w.coins)}</div>
-        <div class="muted small">${r && view === 'pending' ? `≈ <b class="mono">${esc(fmtCrypto(w.coins / 100 / r))} ${esc(sym)}</b> now` : ''}${w.crypto_amount ? ` · sent ${esc(fmtCrypto(w.crypto_amount))} ${esc(sym)}` : ''}</div></div></div>
+      <div class="wd-amt">${coinIcon(w.currency, 36)}<div><div class="wd-coins">◎ ${coins(net)}</div>
+        ${w.fee ? `<div class="small"><span class="flag flag-warn">◎ ${coins(w.coins)} − ◎ ${coins(w.fee)} early-withdrawal fee</span></div>` : ''}
+        <div class="muted small">${r && view === 'pending' ? `≈ <b class="mono">${esc(fmtCrypto(net / 100 / r))} ${esc(sym)}</b> now` : ''}${w.crypto_amount ? ` · sent ${esc(fmtCrypto(w.crypto_amount))} ${esc(sym)}` : ''}</div></div></div>
       <div class="wd-meta"><span class="muted small">#${w.id} · ${esc(fmtWhen(w.created_at))} UTC</span> ${walletPill(w.status)}</div>
     </div>
     <div class="wd-body">
@@ -377,7 +413,7 @@ function adminWithdrawalCard(w, rates, manual, view) {
       <div class="wd-to">
         <span class="muted small">Send ${esc(sym)} on ${esc(c.network)} to</span>
         <div class="addr-row">${addrLink(w.currency, w.address)}<button class="small" data-copy="${esc(w.address)}">Copy</button></div>
-        ${r && acting ? `<div class="addr-row small"><span class="muted">Amount</span><span class="mono">${esc((w.coins / 100 / r).toFixed(8).replace(/\.?0+$/, ''))}</span><button class="small" data-copy="${esc((w.coins / 100 / r).toFixed(8).replace(/\.?0+$/, ''))}">Copy</button></div>` : ''}
+        ${r && acting ? `<div class="addr-row small"><span class="muted">Amount</span><span class="mono">${esc((net / 100 / r).toFixed(8).replace(/\.?0+$/, ''))}</span><button class="small" data-copy="${esc((net / 100 / r).toFixed(8).replace(/\.?0+$/, ''))}">Copy</button></div>` : ''}
         ${w.note && w.status === 'review' ? `<div class="warn-box small">${esc(w.note)}</div>` : ''}
       </div>
     </div>

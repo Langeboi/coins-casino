@@ -47,3 +47,23 @@ h1 .lvl.big { height: 30px; min-width: 34px; font-size: 14px; border-radius: 8px
 .vip-card tr.mine td:first-child { box-shadow: inset 3px 0 var(--green); }
 @media (max-width: 800px) { .vip-cols { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .profile-btn .lvl { display: none; } }
+
+/* Live wagering bars (wagering.js) */
+.wallet-group .bal-btn { position: relative; }
+.bal-wager { position: absolute; left: 10px; right: 10px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--panel3); overflow: hidden; pointer-events: none; }
+.bal-wager i { display: block; height: 100%; background: var(--primary); transition: width .5s ease; }
+.bal-wager.bonus i { background: var(--accent); }
+.wbar { display: grid; gap: 6px; }
+.wbar + .wbar { margin-top: 14px; }
+.wbar-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; font-size: 13px; }
+.wbar-pct { font-family: var(--font-num); color: var(--accent); }
+.wbar-dep .wbar-pct { color: var(--primary-hover); }
+.wbar-track { height: 10px; border-radius: 6px; background: var(--panel3); overflow: hidden; }
+.wbar-track i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #d99a16, var(--accent)); transition: width .6s cubic-bezier(.2,.8,.2,1); }
+.wbar-dep .wbar-track i { background: linear-gradient(90deg, #2f6fd0, var(--primary-hover)); }
+.wbar-sub { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.wbar-note { font-size: 12px; color: var(--muted); }
+.bm-wager:empty { display: none; }
+.bm-wager { background: var(--panel2); border-radius: 10px; padding: 12px; margin-top: 14px; }
+.bm-wager .wbar-track { background: var(--bg); }
+.bm-wager .wbar-track { height: 7px; }
