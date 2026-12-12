@@ -120,7 +120,7 @@ function createStats(db) {
     const wt = where(range, 't.created_at');
     const ledgerByType = all(`SELECT t.type, COUNT(*) AS count, COALESCE(SUM(t.amount), 0) AS amount FROM transactions t WHERE ${wt.sql} GROUP BY t.type ORDER BY t.type`, wt.params);
     const sumType = (type) => ledgerByType.find((r) => r.type === type)?.amount || 0;
-    const bonusCost = sumType('bonus') + sumType('bonus_forfeit') + sumType('rakeback') + sumType('vip_reward') + sumType('affiliate'); // forfeits are negative
+    const bonusCost = sumType('bonus') + sumType('bonus_forfeit') + sumType('rakeback') + sumType('vip_reward') + sumType('affiliate') + sumType('reward'); // forfeits are negative; reward = free promos paid as cash
     const wu = where(range, 'u.created_at');
     const signups = one(`SELECT COUNT(*) AS n FROM users u WHERE ${wu.sql}`, wu.params).n;
 
@@ -143,6 +143,7 @@ function createStats(db) {
         rakeback: sumType('rakeback'),
         vip_rewards: sumType('vip_reward'),
         affiliate_commission: sumType('affiliate'),
+        rewards: sumType('reward'), // rain, races, reloads, daily case, achievements, cash promo codes
         deposits: dep.coins, deposit_count: dep.count, depositors: dep.depositors, first_time_depositors: ftd,
         withdrawals: wdr.coins, withdrawal_count: wdr.count, withdrawals_sent: wdr.sent, withdrawals_pending: wdr.pending,
         net_deposits: dep.coins - wdr.coins,

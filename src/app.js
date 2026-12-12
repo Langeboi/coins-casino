@@ -27,6 +27,11 @@ const { createChat } = require('./chat');
 const { createTips } = require('./tips');
 const { createSupport } = require('./support');
 const history = require('./history');
+const rewards = require('./rewards');
+const { createRain } = require('./rain');
+const { createRaces } = require('./races');
+const { createPromos } = require('./promos');
+const { createPerks } = require('./perks');
 const fxLib = require('./fx');
 const roulette = require('./games/roulette');
 const crash = require('./games/crash');
@@ -64,6 +69,16 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   jackpotTable.start();
   app.locals.jackpot = jackpotTable;
   const support = createSupport(db);
+  // Promotions: chat rain, wager races, promo codes, reloads, the daily case and achievements (all pay through rewards.js).
+  rewards.init(db);
+  const rain = createRain(db, chat);
+  rain.start();
+  app.locals.rain = rain;
+  const races = createRaces(db, chat);
+  races.start();
+  app.locals.races = races;
+  const promos = createPromos(db);
+  const perks = createPerks(db);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1, fields: 5, fieldSize: 1024, parts: 8 } });
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
@@ -171,7 +186,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
     res.on('close', () => { open = false; });
     chat.waitForChange(req.query.v, 25_000).then(() => {
       if (!open) return;
-      res.json(chat.state({ admin: isStaff }));
+      res.json({ ...chat.state({ admin: isStaff }), rain: rain.state(viewer?.id ?? null) });
     }).catch(next);
   });
   // Public: latest settled bets for the lobby feed. Names are shown as "First L." like the roulette table.
@@ -181,12 +196,33 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   const liveRow = (r) => ({ id: r.id, game: r.game, amount: r.amount, payout: r.payout, at: r.created_at,
     name: `${r.first_name}${r.last_name ? ` ${r.last_name[0].toUpperCase()}.` : ''}` });
   app.get('/api/bets/live', (req, res) => res.json({ all: liveAll.all().map(liveRow), big: liveBig.all().map(liveRow) }));
+  // Public: both wager races with their leaderboards (your own place too when logged in).
+  app.get('/api/races', wrap((req) => races.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
+  app.get('/api/rain', wrap((req) => rain.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
   app.use('/api', requireUser, limit('api-user', 300, MIN, byUser));
   app.post('/api/chat', limit('chat-ip', 30, MIN), wrap((req) => chat.post(req.user, req.body?.text)));
   // Gift Coins to another player: { messageId } from the Tip button or { name } from /tip, plus { amount } in Coins.
   app.post('/api/tips', limit('tip', 30, MIN, byUser), wrap((req) => {
     const r = tips.send(req.user, req.body || {});
     logAudit(req, 'tip_sent', `tip:${r.id}`, { amount: r.amount });
+    return r;
+  }));
+  // Chat rain: join the open one, or start / add to one from your own balance.
+  app.post('/api/rain/join', limit('rain-join', 20, MIN, byUser), wrap((req) => rain.join(req.user, ipOf(req))));
+  app.post('/api/rain', limit('rain-add', 10, MIN, byUser), wrap((req) => {
+    const r = rain.contribute(req.user, req.body || {});
+    logAudit(req, 'rain_contributed', `rain:${r.rainId}`, { amount: r.amount });
+    return r;
+  }));
+  // Rewards page: reloads, the daily case, achievements and promo codes.
+  app.get('/api/rewards', wrap((req) => perks.status(req.user.id)));
+  app.post('/api/rewards/reload/:period', limit('reward-claim', 20, MIN, byUser), wrap((req) => perks.claimReload(req.user.id, req.params.period, ipOf(req))));
+  app.post('/api/rewards/case', limit('reward-claim', 20, MIN, byUser), wrap((req) => perks.openCase(req.user.id, ipOf(req))));
+  app.post('/api/rewards/achievements/:id/claim', limit('reward-claim', 20, MIN, byUser), wrap((req) => perks.claimAchievement(req.user.id, String(req.params.id))));
+  // Promo codes: few tries, so codes can't be guessed.
+  app.post('/api/promo/redeem', limit('promo-user', 10, 15 * MIN, byUser), limit('promo-ip', 20, 15 * MIN), wrap((req) => {
+    const r = promos.redeem(req.user, req.body?.code, ipOf(req));
+    logAudit(req, 'promo_redeemed', `promo:${r.code}`, { amount: r.amount, mode: r.mode });
     return r;
   }));
   app.get('/api/me', wrap((req) => ({
@@ -501,6 +537,31 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
     const out = support.adminSetStatus(req.params.id, req.body?.status);
     logAudit(req, 'support_status', `ticket:${out.id}`, { status: out.status });
     return out;
+  }));
+  // Promotions admin: settings for rain / races / reloads / daily case / achievements, promo codes, rain history.
+  app.get('/api/admin/rewards', wrap(() => ({
+    settings: rewards.settingsView(), promos: promos.list(), rains: rain.recent(20), ipGuard: config.rewards.ipGuard,
+    races: db.prepare('SELECT race, settled_at, winners FROM race_results ORDER BY settled_at DESC LIMIT 10').all().map((r) => ({ ...r, winners: JSON.parse(r.winners) })),
+  })));
+  app.post('/api/admin/rewards/settings/:section', wrap((req) => {
+    const out = rewards.saveSettings(db, String(req.params.section), req.body?.values, req.user.id);
+    logAudit(req, 'reward_settings_changed', `settings:${out.section}`, out.changed);
+    return out;
+  }));
+  app.post('/api/admin/promos', wrap((req) => {
+    const p = promos.create(req.user.id, req.body || {});
+    logAudit(req, 'promo_created', `promo:${p.code}`, { amount: p.amount, mode: p.mode, maxUses: p.max_uses });
+    return p;
+  }));
+  app.post('/api/admin/promos/:id/active', wrap((req) => {
+    const p = promos.setActive(req.params.id, !!req.body?.active);
+    logAudit(req, p.active ? 'promo_enabled' : 'promo_disabled', `promo:${p.code}`);
+    return p;
+  }));
+  app.post('/api/admin/rain/start', wrap((req) => {
+    const r = rain.adminStart(req.user.id, req.body?.coins);
+    logAudit(req, 'rain_started', `rain:${r.id}`, { pot: r.pot });
+    return r;
   }));
   app.get('/api/admin/audit', wrap(() => audit.recent(db, 200)));
   // Tamper check: every balance equals its ledger, and the audit chain is unbroken.
