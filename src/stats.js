@@ -119,7 +119,7 @@ function createStats(db) {
     const wt = where(range, 't.created_at');
     const ledgerByType = all(`SELECT t.type, COUNT(*) AS count, COALESCE(SUM(t.amount), 0) AS amount FROM transactions t WHERE ${wt.sql} GROUP BY t.type ORDER BY t.type`, wt.params);
     const sumType = (type) => ledgerByType.find((r) => r.type === type)?.amount || 0;
-    const bonusCost = sumType('bonus') + sumType('bonus_forfeit'); // forfeits are negative
+    const bonusCost = sumType('bonus') + sumType('bonus_forfeit') + sumType('rakeback'); // forfeits are negative
     const wu = where(range, 'u.created_at');
     const signups = one(`SELECT COUNT(*) AS n FROM users u WHERE ${wu.sql}`, wu.params).n;
 
@@ -138,6 +138,7 @@ function createStats(db) {
         ...bets,
         ngr: bets.ggr - bonusCost,
         bonus_cost: bonusCost,
+        rakeback: sumType('rakeback'),
         deposits: dep.coins, deposit_count: dep.count, depositors: dep.depositors, first_time_depositors: ftd,
         withdrawals: wdr.coins, withdrawal_count: wdr.count, withdrawals_sent: wdr.sent, withdrawals_pending: wdr.pending,
         net_deposits: dep.coins - wdr.coins,

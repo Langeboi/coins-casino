@@ -10,6 +10,7 @@ const fair = require('./fair');
 const bonus = require('./bonus');
 const profile = require('./profile');
 const limits = require('./limits');
+const vip = require('./vip');
 const { tx } = require('./db');
 const { AppError } = require('./errors');
 const multer = require('multer');
@@ -79,7 +80,7 @@ function createApp({ db, payments }) {
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(),
     minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
-    chat: { maxLength: config.chat.maxLength },
+    chat: { maxLength: config.chat.maxLength }, vip: vip.publicConfig(),
   }));
 
   app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
@@ -141,6 +142,7 @@ function createApp({ db, payments }) {
   app.get('/api/me', wrap((req) => ({
     ...auth.publicUser(req.user), bonus: bonus.status(db, req.user.id).active,
     avatar: profile.avatarInfo(db, req.user.id), exclusion: limits.activeExclusion(db, req.user.id),
+    level: vip.level(db, req.user.id),
   })));
 
   // Profile: avatar, stats, account settings
@@ -230,6 +232,10 @@ function createApp({ db, payments }) {
       return wallet.handleDepositWebhook(body, headers);
     }));
   }
+
+  // Levels and rakeback (the balance menu in the top bar)
+  app.get('/api/vip', wrap((req) => vip.status(db, req.user.id)));
+  app.post('/api/vip/rakeback/claim', limit('rakeback', 30, MIN, byUser), wrap((req) => tx(db, () => vip.claim(db, req.user.id))));
 
   // Bonus
   app.get('/api/bonus', wrap((req) => bonus.status(db, req.user.id)));

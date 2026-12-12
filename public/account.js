@@ -32,8 +32,8 @@ async function viewProfile(v, tab) {
     <div class="card profile-head">
       <a href="#/profile/account" title="Change avatar">${avatarHtml(m.avatar, 72)}</a>
       <div style="flex:1;min-width:0">
-        <h1 style="margin:0 0 4px">${esc(m.firstName)} ${esc(m.lastName)}</h1>
-        <div class="muted">Member since ${esc(fmtDay(m.memberSince))} · <span class="badge ${kycBadge[1]}">${kycBadge[0]}</span>
+        <h1 style="margin:0 0 4px;display:flex;align-items:center;gap:10px">${esc(m.firstName)} ${esc(m.lastName)} ${levelBadge(m.level?.level, 'big')}</h1>
+        <div class="muted">${m.level ? `<a href="#/bonuses" style="color:${esc(m.level.color)};font-weight:700">Level ${m.level.level.toLocaleString()} · ${esc(m.level.name)}</a> · ` : ''}Member since ${esc(fmtDay(m.memberSince))} · <span class="badge ${kycBadge[1]}">${kycBadge[0]}</span>
           ${m.exclusion ? ` · <span class="badge bad">${m.exclusion.kind === 'break' ? 'On a break' : 'Self-excluded'} until ${esc(fmtDate(m.exclusion.until))}</span>` : ''}</div>
       </div>
       <div class="profile-balance"><span class="muted">Balance</span><b><span style="color:var(--accent)">◎</span> ${coins(m.balance)}</b></div>
@@ -270,6 +270,7 @@ async function viewBonuses(v) {
 
   v.innerHTML = `
     <div class="card"><h1>Bonuses</h1><p class="muted" style="margin:0">Current offers, how wagering works and the rules that apply.</p></div>
+    <div id="vip-card"></div>
     ${a ? `<div class="card bonus-active"><h2>Your active bonus</h2>
       <div class="row" style="justify-content:space-between;align-items:center">
         <div><div class="muted">Bonus</div><div class="stat-v">◎ ${coins(a.amount)}</div></div>
@@ -347,6 +348,7 @@ async function viewBonuses(v) {
     const r = await api('/api/bonus/forfeit', { method: 'POST' });
     toast(`Bonus forfeited. ${coins(r.removed)} Coins removed.`); await refreshMe(); viewBonuses(v);
   }));
+  renderVipCard($('#vip-card')).catch(() => {});
   const setOpt = (optIn) => guard(async () => { await api('/api/bonus/welcome', { method: 'POST', body: { optIn } }); toast(optIn ? 'Welcome bonus turned on' : 'Welcome bonus turned off'); viewBonuses(v); });
   if ($('#optout')) $('#optout').addEventListener('click', setOpt(false));
   if ($('#optin')) $('#optin').addEventListener('click', setOpt(true));

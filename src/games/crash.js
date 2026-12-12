@@ -10,6 +10,7 @@ const crypto = require('node:crypto');
 const config = require('../config');
 const ledger = require('../ledger');
 const bonus = require('../bonus');
+const vip = require('../vip');
 const limits = require('../limits');
 const fair = require('../fair');
 const { tx } = require('../db');
@@ -178,6 +179,7 @@ function createCrash(db, { now = Date.now } = {}) {
       bonus.checkBet(db, userId, amount);
       ledger.post(db, userId, 'bet', -amount, `crash:round:${r.id}`);
       bonus.onWager(db, userId, amount, 'crash');
+      vip.onWager(db, userId, amount, 'crash');
       db.prepare('INSERT INTO crash_bets (round_id, user_id, amount, auto_cashout) VALUES (?, ?, ?, ?)').run(r.id, userId, amount, autoCashout);
       changed();
       return state(userId);

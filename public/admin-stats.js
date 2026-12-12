@@ -206,7 +206,7 @@ async function renderOverview(body, rq) {
     <div class="kpis">
       ${tile('Wagered', coins(k.wagered), `${int(k.rounds)} rounds · ${int(k.players)} players`)}
       ${tile('GGR (house win)', statSigned(k.ggr), `RTP ${pct(k.rtp, 2)}`)}
-      ${tile('NGR (after bonuses)', statSigned(k.ngr), `Bonus cost ${coins(k.bonus_cost)}`)}
+      ${tile('NGR (after bonuses)', statSigned(k.ngr), `Bonuses + rakeback ${coins(k.bonus_cost)}`)}
       ${tile('Deposits', coins(k.deposits), `${int(k.deposit_count)} from ${int(k.depositors)} players · ${int(k.first_time_depositors)} first-time`)}
       ${tile('Withdrawals', coins(k.withdrawals), `${int(k.withdrawal_count)} · ${coins(k.withdrawals_pending)} still pending`)}
       ${tile('Net deposits', statSigned(k.net_deposits))}

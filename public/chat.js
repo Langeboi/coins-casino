@@ -54,6 +54,7 @@ function startChat() {
     const name = document.createElement('div');
     name.className = 'chat-name';
     name.textContent = m.name;
+    if (m.level !== undefined) name.insertAdjacentHTML('afterbegin', `${levelBadge(m.level)} `); // number only, escaped by levelBadge
     if (m.staff) name.insertAdjacentHTML('beforeend', ' <span class="chat-tag staff">STAFF</span>');
     // Bots are always marked. To change how they look, this is the only place.
     if (m.kind === 'bot') name.insertAdjacentHTML('beforeend', ' <span class="chat-tag bot">BOT</span>');
