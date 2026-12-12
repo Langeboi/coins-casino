@@ -15,66 +15,37 @@ const coin3d = (id = '') => `<div class="cf-arena"><div class="cf-shadow" ${id ?
   ${Array.from({ length: 9 }, (_, i) => `<div class="cf-edge" style="transform:translateZ(${i - 4}px)"></div>`).join('')}
   <div class="cf-face heads"><span></span></div><div class="cf-face tails"><span></span></div></div></div>`;
 
-// A different flip every time: a big toss, then a random run of fake landings, small hops and teeters on
-// the edge before it settles on `result`. Purely visual: the result was decided by the server already.
+// One clean toss that lands once, different every time: random height, spin count, speed and duration.
+// The spin slows down by a random amount as it comes down, so the last turns are slow and you can't tell
+// which side it will settle on until it lands. Purely visual: the server already decided `result`.
 // Returns Web Animations keyframes for the coin and its shadow, and the total duration in ms.
 function cfFlipPlan(result) {
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-  const target = result === 'heads' ? 0 : 1;
-  let X = 0, Z = 0, t = 0;
-  const side = () => ((Math.round(X / 180) % 2) + 2) % 2;
-  const coin = [], shadow = [];
-  const key = (dt, y, sc, easing) => {
-    t += dt;
-    coin.push({ t, transform: `translateY(${y.toFixed(1)}px) scale(${sc.toFixed(3)}) rotateZ(${Z.toFixed(1)}deg) rotateX(${X.toFixed(1)}deg)`, easing });
-    shadow.push({ t, transform: `scale(${(1 + y / 260).toFixed(3)})`, opacity: Math.max(0.15, 0.6 + y / 300), easing });
-  };
-  key(0, 0, 1, 'ease-out');
-  const hop = (h, halfTurns, dur) => {
-    X += halfTurns * 90; Z = rnd(-14, 14);
-    key(dur * 0.45, -h, 1 + h / 380, 'ease-in');
-    X += halfTurns * 90; Z = rnd(-4, 4);
-    key(dur * 0.55, 0, 1, 'ease-out');
-  };
-  // Rolls up onto its edge, wobbles there, then falls one way or the other.
-  const teeter = (fallOver) => {
-    const dir = pick([1, -1]);
-    X += dir * 90; Z = rnd(-6, 6);
-    key(rnd(380, 600), -14, 1.04, 'ease-out');
-    for (let i = 0, n = Math.floor(rnd(2, 6)); i < n; i++) {
-      const lean = rnd(10, 32) * (i % 2 ? 1 : -1);
-      X += lean; Z = rnd(-9, 9);
-      key(rnd(150, 260), -10, 1.03, 'ease-in-out');
-      X -= lean;
-    }
-    X += fallOver ? dir * 90 : -dir * 90; Z = 0;
-    key(rnd(260, 420), 0, 1, 'cubic-bezier(.5,0,.9,.5)');
-  };
-  const straight = Math.random() < 0.15;
-  // Where the big toss lands first: often the losing side, so the tease can turn it around.
-  const firstSide = straight ? target : (Math.random() < 0.65 ? 1 - target : target);
-  const big = 2 * Math.floor(rnd(5, 9)) + (firstSide === 0 ? 0 : 1);
-  hop(rnd(150, 210), big * 2, rnd(1300, 1900));
-  if (!straight) {
-    const teases = Math.floor(rnd(1, 4));
-    for (let i = 0; i < teases; i++) {
-      const last = i === teases - 1 || t > 4500;
-      const flip = last ? side() !== target : Math.random() < 0.6;
-      const move = pick(['hop', 'hop', 'teeter']);
-      key(rnd(120, 420), 0, 1, 'linear'); // a beat where it looks settled
-      if (move === 'teeter') teeter(flip);
-      else hop(rnd(30, 95), flip ? pick([1, 3]) * 2 : pick([2, 4]) * 2, rnd(420, 760));
-      if (last) break;
-    }
+  const flightMs = rnd(2200, 4200);
+  const height = rnd(120, 220);
+  const halfTurns = 2 * Math.floor(rnd(4, 13)) + (result === 'tails' ? 1 : 0);
+  const total = halfTurns * 180;
+  const slow = rnd(1.6, 3.2); // how hard the spin brakes towards the end
+  const tiltA = rnd(-14, 14), tiltF = rnd(1, 3);
+  const N = 72, coin = [], shadow = [];
+  const settleMs = 420, duration = flightMs + settleMs;
+  for (let i = 0; i <= N; i++) {
+    const k = i / N;
+    const y = -height * 4 * k * (1 - k);
+    const x = total * (1 - (1 - k) ** slow);
+    const z = tiltA * Math.sin(Math.PI * k * tiltF) * (1 - k);
+    const off = (k * flightMs) / duration;
+    coin.push({ offset: off, transform: `translateY(${y.toFixed(1)}px) scale(${(1 - y / 380).toFixed(3)}) rotateZ(${z.toFixed(1)}deg) rotateX(${x.toFixed(1)}deg)` });
+    shadow.push({ offset: off, transform: `scale(${(1 + y / 260).toFixed(3)})`, opacity: Math.max(0.15, 0.6 + y / 300) });
   }
-  // Settle: a last tiny bounce and a wobble that dies out.
-  Z = rnd(-6, 6); key(140, -8, 1.01, 'ease-out');
-  Z = 0; key(160, 0, 1, 'ease-in');
-  for (const w of [5, -3, 1.5, 0]) { X += w; key(90, 0, 1, 'ease-in-out'); X -= w; }
-  const total = t;
-  const frames = (list) => list.map(({ t: at, ...f }) => ({ ...f, offset: at / total }));
-  return { coin: frames(coin), shadow: frames(shadow), duration: total };
+  // On the table: a small rocking that dies out. It never leaves the table again.
+  const rock = [6, -3.5, 1.5, 0];
+  rock.forEach((w, i) => {
+    const off = (flightMs + ((i + 1) / rock.length) * settleMs) / duration;
+    coin.push({ offset: off, transform: `translateY(0px) scale(1) rotateZ(0deg) rotateX(${(total + w).toFixed(1)}deg)` });
+    shadow.push({ offset: off, transform: 'scale(1)', opacity: 0.6 });
+  });
+  return { coin, shadow, duration };
 }
 
 // Long-poll helper: calls apply(state) on every change while `alive()` holds.
