@@ -33,11 +33,13 @@ function startChat() {
     if (open) scrollDown();
   };
   const saved = localStorage.getItem(CHAT_KEY);
-  // On phones the panel covers the page, so it always starts closed there.
-  if (innerWidth < 900) document.body.classList.remove('chat-open');
+  // Below 1280px the panel floats over the page, so it always starts closed there.
+  if (innerWidth < 1280) document.body.classList.remove('chat-open');
   else setOpen(saved === '1');
   toggle.addEventListener('click', () => setOpen(!document.body.classList.contains('chat-open')));
   $('.chat-close', panel).addEventListener('click', () => setOpen(false));
+  // Tablets: tapping the dimmed page beside the chat drawer closes it (the dim layer is body::after).
+  document.body.addEventListener('click', (e) => { if (e.target === document.body && innerWidth <= 900 && document.body.classList.contains('chat-open')) setOpen(false); });
 
   const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   function scrollDown() { list.scrollTop = list.scrollHeight; jump.classList.add('hidden'); }

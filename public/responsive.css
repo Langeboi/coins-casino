@@ -1,0 +1,174 @@
+/* Responsive layer, loaded last. Size bands:
+     >= 1280px  desktop: full sidebar, chat panel pushes the page
+     901-1279   laptop / half-width window: sidebar is an icon rail (menu button opens it over the page), chat floats over the page
+     601-900    tablet: sidebar drawer, chat as a side drawer, games stacked (game on top, bet panel below)
+     <= 600     phone: stacked layouts, larger touch targets, main bet button stays in reach */
+
+/* ------------------------------------------------------------ Laptop and half-width windows */
+@media (min-width: 901px) and (max-width: 1279px) {
+  .shell { padding-left: 68px; }
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 68px; padding: 14px 10px; overflow-x: hidden; z-index: 60; transition: width .18s ease, box-shadow .18s; }
+  body:not(.side-open) .logo-word, body:not(.side-open) .side-nav a span, body:not(.side-open) .side-foot { display: none; }
+  body:not(.side-open) .side-label { font-size: 0; padding: 0; margin: 10px 8px; border-top: 1px solid var(--line); }
+  body:not(.side-open) .side-nav a { justify-content: center; padding: 11px 0; }
+  body.side-open .sidebar { width: 232px; padding: 14px 12px; box-shadow: 0 0 40px #000a; }
+  body.side-open .side-scrim { display: block; position: fixed; inset: 0; background: #0008; z-index: 55; }
+  /* The chat floats over the page instead of squeezing it. */
+  body.chat-open { padding-right: 0; }
+  body.chat-open .chat { width: 320px; box-shadow: -10px 0 40px #0009; }
+  body.chat-open .notices { right: 336px; }
+  main { padding: 20px 20px; }
+  .topbar { padding: 0 16px; }
+  .game-search { width: 180px; }
+}
+
+/* ------------------------------------------------------------ Short laptop screens (1366x768 and similar) */
+@media (min-width: 901px) and (max-height: 860px) {
+  main { padding-top: 16px; }
+  .bac-head { margin-bottom: 8px; }
+  .bac-felt { padding: 14px 22px 26px; }
+  .bac-deal-zone { min-height: 132px; }
+  .bac-center { min-height: 90px; }
+  .bac .bc { width: 56px; height: 80px; }
+  .bac .bc-pip { font-size: 26px; }
+  .bac-cards { min-height: 84px; }
+  .bac-table { margin-bottom: 10px; }
+  .crash-stage { height: 360px; }
+  .plinko-wrap canvas { height: 400px; }
+}
+
+/* ------------------------------------------------------------ Everything below desktop game width */
+/* game-layout used to stack at 1000px; with the icon rail there is room side by side down to 900px. */
+@media (min-width: 901px) and (max-width: 1000px) {
+  .game-layout { flex-direction: row; }
+  .bet-panel { width: 270px; }
+}
+@media (max-width: 1100px) {
+  .bac-rules-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* ------------------------------------------------------------ Tablet and phone */
+@media (max-width: 900px) {
+  /* Game first, controls under it, the way it reads on a phone or tablet. */
+  .crash-layout { grid-template-columns: 1fr; }
+  .crash-layout > .crash-panel { order: 2; }
+  .crash-layout > .crash-right { order: 1; display: contents; }
+  .crash-right > .card:first-child { order: 1; }
+  .crash-layout > *, .crash-right > * { min-width: 0; }
+  .crash-right > .crash-players, .crash-right > .card:not(:first-child) { order: 3; }
+  .crash-stage { height: 320px; }
+  .game-layout { flex-direction: column-reverse; }
+  .bet-panel { width: 100%; }
+  /* Chat: a side drawer over the page with the page dimmed behind it. */
+  .chat { width: min(380px, 100%); box-shadow: -10px 0 40px #000a; }
+  body.chat-open::after { content: ''; position: fixed; inset: 0; background: #0007; z-index: 45; }
+  .wallet-head { gap: 8px; }
+  .card { padding: 16px; }
+  h1 { font-size: 20px; }
+  .stats-filters .seg { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .stats-filters .seg a { white-space: nowrap; }
+  .stats-head { flex-wrap: wrap; gap: 6px; }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  /* Tablets: spread the bet panel over two columns where it has room. */
+  .bet-panel.dice-panel, .plinko-panel { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  .bet-panel.dice-panel > *, .plinko-panel > * { grid-column: span 1; }
+  .bet-panel.dice-panel > .seg, .bet-panel.dice-panel > .dseg, .bet-panel.dice-panel > .dice-top,
+  .bet-panel.dice-panel > .panel-go, .bet-panel.dice-panel > .result, .bet-panel.dice-panel > .dice-auto, .bet-panel.dice-panel > .panel-hint,
+  .plinko-panel > .panel-go, .plinko-panel > .panel-hint, .plinko-panel > .result, .plinko-panel > .balls-row, .plinko-panel > .pa { grid-column: 1 / -1; }
+}
+
+/* ------------------------------------------------------------ Phone */
+@media (max-width: 600px) {
+  main { padding: 12px 10px; }
+  .card { padding: 14px; margin-bottom: 12px; border-radius: 10px; }
+  .game-stage { padding: 14px 12px; }
+  .bet-panel { padding: 12px; }
+  .chat { width: 100%; }
+  body.chat-open::after { display: none; }
+  .footer { padding: 14px 16px 22px; }
+
+  /* The main bet button follows you down the panel so it is always in thumb reach. */
+  .bet-panel .panel-go, .crash-panel .crash-btn { position: sticky; bottom: 10px; z-index: 5; box-shadow: 0 2px 0 #0f8c43, 0 8px 24px #000c; }
+  .crash-stage { height: 260px; }
+  .crash-mult { font-size: 40px; }
+  .crash-players li { grid-template-columns: 1fr 80px 100px; font-size: 13px; padding: 7px 8px; }
+  .plinko-wrap canvas { height: 300px; }
+  .pslot { font-size: 9px; }
+  .dice-roll { font-size: 48px; }
+  .dice-stage .dice-roll { margin-top: 18px; }
+  .r-bet { min-height: 48px; }
+  .reel-wrap::before, .reel-wrap::after { width: 40px; }
+
+  /* Blackjack bet row: amount full width, the two side bets side by side, Deal full width. */
+  .bj-bets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .bj-bets > :first-child { grid-column: 1 / -1; }
+  .bj-bets label input { width: 100% !important; }
+  .bj-deal { grid-column: 1 / -1; margin: 0; width: 100%; padding: 14px; }
+  .bj-pill { min-height: 34px; padding: 6px 12px; }
+
+  /* Stats: two KPI tiles per row instead of one long column. */
+  .kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { padding: 10px 12px; }
+  .kpi-value { font-size: 19px; }
+  .kpi-label { font-size: 11px; }
+  .viz-bar-row { grid-template-columns: 80px 1fr auto; font-size: 13px; }
+  .viz-key { padding: 6px 0; }
+
+  /* Admin, wallet and stats tables scroll sideways instead of widening the page. */
+  main table.list { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  main table.list td, main table.list th { white-space: nowrap; }
+  .vip-cols > *, .dep-grid > *, .grid2 > * { min-width: 0; }
+
+  /* Wallet */
+  .coin-list { grid-template-columns: 1fr 1fr; padding: 10px 6px; }
+  .coin-btn { padding: 10px 8px; gap: 8px; font-size: 13px; }
+  .addr-row .mono { font-size: 12.5px; }
+  .dep-facts > div { font-size: 13px; }
+  .wd-top { align-items: flex-start; }
+
+  /* Bonuses / VIP / profile */
+  .tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .tabs > * { white-space: nowrap; flex: none; }
+  .bac-rules-grid { grid-template-columns: 1fr; }
+  .stats-tabs { flex-wrap: wrap; overflow: visible; }
+  .stats-tabs a { padding: 8px 12px; }
+  .card-head { flex-wrap: wrap; }
+  .profile-head { gap: 12px; }
+  .profile-head .avatar-lg, .profile-head > :first-child { flex: none; }
+  .profile-balance { width: 100%; flex-direction: row; align-items: baseline; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 10px; }
+  /* Crash: keep the last results on one line under the graph. */
+  .crash-main .history { flex-wrap: nowrap; overflow: hidden; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+}
+
+/* ------------------------------------------------------------ Touch screens: comfortable tap targets */
+@media (pointer: coarse) {
+  input, select { min-height: 42px; font-size: 16px; } /* 16px stops iOS from zooming into fields */
+  .pa-field input { font-size: 16px; }
+  .quick-grid button, .balls-row button, .amount-tools button { min-height: 38px; }
+  .seg button, .dseg button { min-height: 38px; }
+  .side-nav a { padding-top: 12px; padding-bottom: 12px; }
+  input[type=checkbox], input[type=radio] { min-height: 0; width: 20px; height: 20px; flex: none; }
+  .check { gap: 10px; }
+  a.link, .auth-box a, .muted a { display: inline-block; padding: 6px 0; }
+  .chat-mod { display: flex; position: static; margin-top: 6px; } /* no hover on touch: show moderation buttons (admins only) */
+}
+
+/* Lobby game tiles: more per row where the content column is mid-sized. */
+@media (min-width: 901px) and (max-width: 1279px) { .game-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; } }
+@media (min-width: 601px) and (max-width: 900px) { .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .game-art { border-radius: 10px; }
+  .game-meta b { font-size: 13px; }
+  .game-meta span { display: none; }
+  .promo-row .card, .promo { padding: 16px; }
+}
+
+/* Baccarat bet bar in mid-sized windows: chips on their own row, then undo/clear | total | Deal (Deal never wraps away from the total). */
+@media (min-width: 1001px) and (max-width: 1279px) { .bac-bar { flex-wrap: nowrap; gap: 10px; } .bac-tray { gap: 6px; } }
+@media (min-width: 701px) and (max-width: 1000px) {
+  .bac-bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
+  .bac-tray { grid-column: 1 / -1; justify-self: start; }
+  .bac-total { margin-left: 0; justify-self: end; }
+}
