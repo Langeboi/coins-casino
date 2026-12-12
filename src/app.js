@@ -35,6 +35,8 @@ const plinko = require('./games/plinko');
 const mines = require('./games/mines');
 const limbo = require('./games/limbo');
 const towers = require('./games/towers');
+const coinflip = require('./games/coinflip');
+const jackpot = require('./games/jackpot');
 
 function createApp({ db, payments, fx = fxLib.createFx() }) {
   const app = express();
@@ -53,6 +55,12 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   const chat = createChat(db);
   app.locals.chat = chat;
   const tips = createTips(db, chat);
+  // PvP: coinflip lobbies and the shared jackpot pot.
+  const coinflipTable = coinflip.createCoinflip(db);
+  app.locals.coinflip = coinflipTable;
+  const jackpotTable = jackpot.createJackpot(db, { chat });
+  jackpotTable.start();
+  app.locals.jackpot = jackpotTable;
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1, fields: 5, fieldSize: 1024, parts: 8 } });
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
@@ -92,7 +100,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   };
 
   app.get('/api/config', (req, res) => res.json({
-    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers,
+    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers, pvp: config.pvp, coinflip: config.coinflip, jackpot: config.jackpot,
     coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
     chat: { maxLength: config.chat.maxLength }, referrals: { commission: config.referrals.commission, lateLinkDays: config.referrals.lateLinkDays }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(),
@@ -138,6 +146,19 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
       res.json(crashTable.state(userId));
     }).catch(next);
   });
+  // Public: PvP coinflip lobbies and the jackpot pot. Long-poll like crash (?v=<version>).
+  const longPoll = (table, before) => (req, res, next) => {
+    const userId = auth.userFromToken(db, req.cookies.sid)?.id ?? null;
+    let open = true;
+    res.on('close', () => { open = false; });
+    table.waitForChange(req.query.v, 15_000).then(() => {
+      if (!open) return;
+      before?.();
+      res.json(table.state(userId));
+    }).catch(next);
+  };
+  app.get('/api/games/coinflip/state', longPoll(coinflipTable));
+  app.get('/api/games/jackpot/state', longPoll(jackpotTable, () => jackpotTable.tick()));
   // Public: chat. Long-poll like crash: pass ?v=<version> and it answers on the next message or after 25 s.
   app.get('/api/chat', (req, res, next) => {
     const s = auth.fromToken(db, req.cookies.sid), viewer = s?.user;
@@ -240,6 +261,12 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   app.post('/api/games/roulette/bet', wrap((req) => rouletteTable.placeBet(req.user.id, req.body || {})));
   app.post('/api/games/crash/bet', wrap((req) => { crashTable.tick(); return crashTable.placeBet(req.user.id, req.body || {}); }));
   app.post('/api/games/crash/cashout', wrap((req) => { crashTable.tick(); return crashTable.cashout(req.user.id); }));
+  app.post('/api/games/coinflip', wrap((req) => coinflipTable.create(req.user.id, req.body || {})));
+  app.post('/api/games/coinflip/:id/join', wrap((req) => coinflipTable.join(req.user.id, req.params.id)));
+  app.post('/api/games/coinflip/:id/bot', wrap((req) => coinflipTable.callBot(req.user.id, req.params.id)));
+  app.post('/api/games/coinflip/:id/cancel', wrap((req) => coinflipTable.cancel(req.user.id, req.params.id)));
+  app.post('/api/games/jackpot/enter', wrap((req) => { jackpotTable.tick(); return jackpotTable.enter(req.user.id, req.body || {}); }));
+  app.post('/api/games/jackpot/leave', wrap((req) => jackpotTable.leave(req.user.id)));
   app.post('/api/games/dice', wrap((req) => dice.play(db, req.user.id, req.body || {})));
   app.post('/api/games/plinko', wrap((req) => plinko.play(db, req.user.id, req.body || {})));
   // Mines and Towers: one open round per game. GET returns it (or null) so a reload can pick it back up.

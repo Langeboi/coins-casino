@@ -18,6 +18,10 @@ const LOBBY_GAMES = [
     art: '<path d="M12 80h72" stroke="#3a4a62" stroke-width="5" stroke-linecap="round"/><text x="48" y="60" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="30" fill="#a77bff">2.00x</text>' },
   { id: 'towers', name: 'Towers', tag: 'Climb nine rows', tone: 'amber',
     art: '<g fill="#2a3647"><rect x="16" y="66" width="18" height="12" rx="3"/><rect x="62" y="66" width="18" height="12" rx="3"/><rect x="16" y="48" width="18" height="12" rx="3"/><rect x="39" y="48" width="18" height="12" rx="3"/><rect x="39" y="30" width="18" height="12" rx="3"/><rect x="62" y="30" width="18" height="12" rx="3"/><rect x="16" y="12" width="18" height="12" rx="3"/><rect x="39" y="12" width="18" height="12" rx="3"/><rect x="62" y="12" width="18" height="12" rx="3"/></g><circle cx="48" cy="72" r="6" fill="#f2b632"/><circle cx="71" cy="54" r="6" fill="#f2b632"/><circle cx="25" cy="36" r="6" fill="#f2b632"/>' },
+  { id: 'coinflip', name: 'Coinflip', tag: 'PvP · heads or tails', tone: 'amber',
+    art: '<circle cx="40" cy="50" r="28" fill="#aab6c8"/><circle cx="40" cy="50" r="20" fill="none" stroke="#6b778a" stroke-width="3"/><circle cx="58" cy="42" r="28" fill="#f2b632"/><circle cx="58" cy="42" r="20" fill="none" stroke="#b9831a" stroke-width="3"/><text x="58" y="50" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="22" fill="#6b4800">H</text>' },
+  { id: 'jackpot', name: 'Jackpot', tag: 'PvP · winner takes the pot', tone: 'purple',
+    art: '<circle cx="48" cy="50" r="30" fill="none" stroke="#3d8bfd" stroke-width="14" stroke-dasharray="80 200"/><circle cx="48" cy="50" r="30" fill="none" stroke="#f2b632" stroke-width="14" stroke-dasharray="60 200" stroke-dashoffset="-80"/><circle cx="48" cy="50" r="30" fill="none" stroke="#35c27d" stroke-width="14" stroke-dasharray="49 200" stroke-dashoffset="-140"/><path d="M40 8h16l-8 12z" fill="#e6ebf2"/>' },
 ];
 const LOBBY_NAMES = Object.fromEntries(LOBBY_GAMES.map((g) => [g.id, g.name]));
 

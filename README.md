@@ -1,6 +1,6 @@
 # FeatureSpins
 
-A crypto casino where every balance is shown in **Coins** (1 USD = 12 Coins, set by `COINS_PER_USD` in `src/config.js`). Games: Roulette (red / black / green), Crash, Plinko, Dice, Mines, Limbo, Towers, Blackjack vs dealer, Baccarat. All results are provably fair.
+A crypto casino where every balance is shown in **Coins** (1 USD = 12 Coins, set by `COINS_PER_USD` in `src/config.js`). Games: Roulette (red / black / green), Crash, Plinko, Dice, Mines, Limbo, Towers, Blackjack vs dealer, Baccarat, and PvP Coinflip and Jackpot. All results are provably fair.
 
 ## Run it
 
@@ -50,12 +50,16 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   - Mines and Towers keep one open round per game (`GET /api/games/{mines,towers}`, `POST .../start`, `.../pick`, `.../cashout`); autobet plays a whole round per request with `POST .../auto` and a list of picks. The shared round engine is `src/games/steps.js`. Multipliers are capped at 1,000,000x (`maxMultiplier` in `src/config.js`); reaching the cap cashes out.
   - Blackjack: standard payouts (wins 1:1, blackjack 3:2), dealer stands on all 17s, hit / stand / double / split once. Side bets: Perfect Pairs 25:1 / 12:1 / 4:1, 21+3 100:1 / 40:1 / 20:1 / 10:1 / 5:1.
   - Baccarat: standard punto banco third-card rules; player 1.89x, banker 1.84x, tie 9x (player/banker push on tie). Side bets: Player/Banker Pair 11:1, Either Pair 5:1, Perfect Pair 22:1 (150:1 both hands), Player/Banker Bonus (natural 1:1, win by 9 up to 30:1; a Player win by 4 pushes). Payouts live in `config.baccarat`; they're tuned for the infinite-deck card draw so every bet keeps a house edge.
+  - **Coinflip (PvP)** (`src/games/coinflip.js`, `#/coinflip`): a player opens a game with a stake and heads or tails; anyone can join by matching it. The winner gets both stakes minus the **5% house cut** (`config.pvp.houseCut`), so 1.90x. The creator can press **Call bot** to have the house bot take the other side on the same terms instead of waiting (`config.coinflip.botAfterSeconds` can require a wait first, default 0), or **Cancel** for a refund. Up to 5 open games per player. Provably fair: each game's server seed hash is shown when it opens; result = first float of HMAC-SHA256(serverSeed, `<creatorClientSeed>:<joinerClientSeed>:<gameId>:0`), heads under 0.5 (the bot's client seed is `house`). The seed is revealed in the flip window.
+  - **Jackpot (PvP)** (`src/games/jackpot.js`, `#/jackpot`): one shared pot. Every 0.01 Coin is a ticket, so your chance is your share of the pot. The round waits for a second player, then counts down 30 s while more join (up to 10 entries per player, 50 players). One ticket is drawn; its owner gets the pot minus the **5% house cut**, the wheel spins for 7 s and the next round opens. A lone player can take their Coins back until someone else joins. Provably fair: the round's server seed hash is public from the start; at the draw, entriesHash = SHA-256 of every entry (`id:userId:amount:clientSeed`, joined by `|`) and the winning ticket = floor(HMAC float of (serverSeed, `<entriesHash>:<roundId>:0`) x pot). Wins of 1,200+ Coins are announced in chat.
+  - PvP stakes count towards bonus wagering, deposit wagering (3x), levels and rakeback (5% edge) **when the game is decided**, not when the stake goes in, so cancelled coinflips and taken-back jackpot entries never count. PvP is closed while a deposit bonus is active (`config.pvp.allowWithBonus`), because two accounts could otherwise pass bonus money to each other through a pot. The house's take from a PvP game shows in the admin stats as wagered minus paid out, like every other game.
 - **House edge** is ~6% on every bet except the blackjack main bet. `npm run house-edge` recomputes each game's edge from `src/config.js` (exact math for the infinite-deck card games, not a simulation):
 
   | Game | Bet | House edge |
   |---|---|---|
   | Crash, Dice, Limbo | any | 6.0% |
-| Mines, Towers | any cash-out point | 6.0% (a hair more from rounding down to 0.01x) |
+  | Mines, Towers | any cash-out point | 6.0% (a hair more from rounding down to 0.01x) |
+  | Coinflip, Jackpot (PvP) | any | 5.0% house cut of every pot |
   | Plinko | every board | 5.8% to 6.2% |
   | Roulette | red / black / green | 6.7% (6.2% after jackpot contribution) |
   | Blackjack | main bet, perfect basic strategy | 0.6% (standard 1:1 / 3:2 payouts kept on purpose) |
