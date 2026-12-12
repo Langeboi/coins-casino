@@ -25,6 +25,8 @@ const { createKyc } = require('./kyc');
 const { createStats, toCsv } = require('./stats');
 const { createChat } = require('./chat');
 const { createTips } = require('./tips');
+const { createSupport } = require('./support');
+const history = require('./history');
 const fxLib = require('./fx');
 const roulette = require('./games/roulette');
 const crash = require('./games/crash');
@@ -61,6 +63,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   const jackpotTable = jackpot.createJackpot(db, { chat });
   jackpotTable.start();
   app.locals.jackpot = jackpotTable;
+  const support = createSupport(db);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1, fields: 5, fieldSize: 1024, parts: 8 } });
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
@@ -189,8 +192,8 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   app.get('/api/me', wrap((req) => ({
     ...auth.publicUser(req.user), bonus: bonus.activeSummary(db, req.user.id), wagering: turnover.status(db, req.user.id),
     avatar: profile.avatarInfo(db, req.user.id), exclusion: limits.activeExclusion(db, req.user.id),
-    level: vip.level(db, req.user.id),
-    ...(req.user.is_admin ? { adminQueue: wallet.queueCounts() } : {}),
+    level: vip.level(db, req.user.id), supportUnread: support.unreadCount(req.user.id),
+    ...(req.user.is_admin ? { adminQueue: { ...wallet.queueCounts(), support: support.waitingCount() } } : {}),
   })));
 
   // Profile: avatar, stats, account settings
@@ -255,6 +258,21 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
     if (cs !== undefined && (typeof cs !== 'string' || !/^[\w-]{1,64}$/.test(cs))) throw new AppError('Client seed: 1-64 letters, digits, - or _');
     return tx(db, () => fair.rotate(db, req.user.id, cs));
   }));
+  // Active seed pair plus the last 20 revealed ones (for the verifier page).
+  app.get('/api/fair/seeds', wrap((req) => history.seeds(db, req.user.id, fair)));
+
+  // Personal bet history and stats. Filters: ?game=&from=YYYY-MM-DD&to=YYYY-MM-DD&outcome=win|loss|push&page=&pageSize=
+  app.get('/api/bets/history', wrap((req) => history.list(db, req.user.id, req.query)));
+  app.get('/api/bets/stats', wrap((req) => history.stats(db, req.user.id, req.query)));
+  app.get('/api/bets/:id(\\d+)', wrap((req) => history.one(db, req.user.id, req.params.id)));
+
+  // Support tickets (Help page). Staff answer them under /api/admin/support.
+  const ticketLimit = limit('support', 30, HOUR, byUser);
+  app.get('/api/support/tickets', wrap((req) => support.list(req.user.id)));
+  app.post('/api/support/tickets', ticketLimit, wrap((req) => support.create(req.user, req.body || {})));
+  app.get('/api/support/tickets/:id', wrap((req) => support.get(req.user.id, req.params.id)));
+  app.post('/api/support/tickets/:id/reply', ticketLimit, wrap((req) => support.reply(req.user, req.params.id, req.body || {})));
+  app.post('/api/support/tickets/:id/close', wrap((req) => support.close(req.user.id, req.params.id)));
 
   // Games
   app.use('/api/games', limit('games', 600, MIN, byUser)); // ~10 bets a second
@@ -470,6 +488,18 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   app.post('/api/admin/chat/mute', wrap((req) => {
     const out = chat.mute(req.body?.userId, req.body?.minutes, req.body?.reason, req.user.id);
     logAudit(req, 'chat_mute', `user:${Number(req.body?.userId)}`, { minutes: Number(req.body?.minutes), reason: req.body?.reason ?? null });
+    return out;
+  }));
+  app.get('/api/admin/support', wrap((req) => ({ waiting: support.waitingCount(), tickets: support.queue(String(req.query.view || 'open')) })));
+  app.get('/api/admin/support/:id', wrap((req) => support.adminGet(req.params.id)));
+  app.post('/api/admin/support/:id/reply', wrap((req) => {
+    const out = support.adminReply(req.user, req.params.id, req.body || {});
+    logAudit(req, 'support_reply', `ticket:${out.id}`, { close: !!req.body?.close });
+    return out;
+  }));
+  app.post('/api/admin/support/:id/status', wrap((req) => {
+    const out = support.adminSetStatus(req.params.id, req.body?.status);
+    logAudit(req, 'support_status', `ticket:${out.id}`, { status: out.status });
     return out;
   }));
   app.get('/api/admin/audit', wrap(() => audit.recent(db, 200)));
