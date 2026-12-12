@@ -161,7 +161,7 @@ module.exports = {
   // Player levels. Everyone starts at level 0 and levels up from the total amount they have wagered.
   // Reaching level L takes levelBase x L² wagered in total, so each level costs 240 Coins (≈ 20 USD) more than the last:
   // level 1 = 120 Coins, 10 = 12,000, 100 = 1.2M, 500 = 30M, 1000 = 120M, 2000 = 480M. There is no top level.
-  // Levels are a badge only (profile, top bar, chat); rakeback below does not depend on them.
+  // Tiers come with perks (below): a rakeback boost and level-up rewards.
   vip: {
     levelBase: 120_00, // 120 Coins ≈ 10 USD
     // [first level, name, colour]. The colour tints the level badge.
@@ -169,6 +169,42 @@ module.exports = {
       [0, 'Unranked', '#93a0b4'], [1, 'Bronze', '#d08b4f'], [10, 'Silver', '#c3ccd9'], [50, 'Gold', '#f2b632'],
       [150, 'Platinum', '#4fd6c4'], [400, 'Diamond', '#6aa9ff'], [1000, 'Obsidian', '#a77bff'], [2000, 'Legend', '#ff5d8f'],
     ],
+    // VIP perks, one row per tier above (same order). Every reward is a share of the house edge on the player's own
+    // bets (stake x the game's edge from rakeback.edge x the share), never a fixed amount, so no tier can be farmed
+    // at a profit, blackjack included.
+    //   rakebackBoost - percentage points added to the weekly rakeback share (Gold on the 5% step gets 7%)
+    //   levelUp       - % of the edge on bets made since the last level-up, paid out at each new level
+    perks: [
+      { rakebackBoost: 0, levelUp: 5 }, // Unranked
+      { rakebackBoost: 0, levelUp: 5 }, // Bronze
+      { rakebackBoost: 1, levelUp: 6 }, // Silver
+      { rakebackBoost: 2, levelUp: 7 }, // Gold
+      { rakebackBoost: 3, levelUp: 8 }, // Platinum
+      { rakebackBoost: 4, levelUp: 9 }, // Diamond
+      { rakebackBoost: 5, levelUp: 10 }, // Obsidian
+      { rakebackBoost: 5, levelUp: 10 }, // Legend
+    ],
+    // Reaching a new tier also pays this % of the edge on every bet made in the tier before it, on top of the level-up reward.
+    tierUp: 5,
+    minClaim: 1, // cents
+  },
+  // Worst case for the house (a Legend on the top weekly rakeback step who was referred by an affiliate):
+  // rakeback 20 + 5, level-up 10, tier-up 5, affiliate commission 10 = 50% of the edge. Typical players get
+  // 15-25% back, and the house keeps at least half of its edge on every bet. test/referrals.test.js checks this.
+
+  // Referrals / affiliates. Every player gets a link (/?ref=CODE). Players who sign up with it are theirs for life, and
+  // the referrer earns commission = the referred player's stake x the game's house edge x commission %, claimable
+  // any time from the Affiliates page. Since it is a share of the edge, the house always keeps most of what a referred
+  // player is expected to lose, and referring yourself can never pay (you'd lose the full edge to get 10% of it back).
+  referrals: {
+    commission: 10, // % of the house edge
+    minClaim: 1, // cents
+    // A code can be added after signup until the account is this old, as long as it has made no deposit yet.
+    lateLinkDays: 7,
+    // Self-referral guards: refuse the link when the new account shares a signup/login IP or a postal address
+    // with the referrer. Turn blockSameIp off if many real players share one IP (cafés, campuses, carrier NAT).
+    blockSameIp: true,
+    blockSameAddress: true,
   },
   // Rakeback: a share of the house edge on every bet is paid back, claimable any time from the balance menu.
   // The share grows with how much the player has wagered this week (weeks start Monday 00:00 UTC).

@@ -508,6 +508,7 @@ function viewSignup(v) {
       <label>Address<input name="addressLine1" required autocomplete="address-line1"></label>
       <div class="grid2"><label>City<input name="city" required autocomplete="address-level2"></label><label>Postal code<input name="postalCode" required autocomplete="postal-code"></label></div>
       <label>Country (2-letter code)<input name="country" required maxlength="2" placeholder="DK" autocomplete="country"></label>
+      <label>Referral code (optional)<input name="referralCode" value="${esc(savedReferral())}" maxlength="16" spellcheck="false" autocomplete="off"></label>
       <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="welcomeBonus" checked> Claim deposit bonuses: ${(b.depositMatches || [b.matchPercent]).join('% / ')}% on your first ${(b.depositMatches || [1]).length} deposits, up to ${coins(b.maxBonus)} Coins each (${b.wagerMultiplier}x wagering)</label>
       <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acceptTerms" required> I am 18 or older and accept the terms</label>
       <button class="btn-primary">Create account</button></div></form></div>`;
@@ -517,8 +518,14 @@ function viewSignup(v) {
     const body = Object.fromEntries(fd);
     body.welcomeBonus = fd.has('welcomeBonus');
     body.acceptTerms = fd.has('acceptTerms');
-    await api('/api/signup', { method: 'POST', body });
-    await refreshMe(); toast('Welcome! Make a deposit to get started.'); location.hash = '#/wallet';
+    if (!body.referralCode) delete body.referralCode;
+    const r = await api('/api/signup', { method: 'POST', body });
+    forgetReferral();
+    await refreshMe();
+    // A code that couldn't be used doesn't stop the signup; say why.
+    if (r.referral && !r.referral.linked) toast(`Account created, but the referral code wasn't added: ${r.referral.error}`, true);
+    else toast(r.referral ? `Welcome! You joined through ${r.referral.referrer}'s link. Make a deposit to get started.` : 'Welcome! Make a deposit to get started.');
+    location.hash = '#/wallet';
   }));
 }
 
@@ -579,7 +586,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { lobby: viewLobby, roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
+const routes = { lobby: viewLobby, roulette: viewRoulette, crash: viewCrash, dice: viewDice, plinko: viewPlinko, blackjack: viewBlackjack, baccarat: viewBaccarat, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, affiliates: viewAffiliates, admin: viewAdmin, stats: (v) => viewStats(v) }; // viewStats lives in admin-stats.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
   // Desktop (1280px+): the menu button collapses the sidebar to an icon rail (remembered).
@@ -622,8 +629,10 @@ async function route() {
 }
 
 (async function init() {
+  const referred = captureReferral(); // affiliates.js: /?ref=CODE
   state.cfg = await api('/api/config');
   await refreshMe();
+  if (referred && !state.me && !location.hash) location.hash = '#/signup';
   startChat(); // chat.js
   wireShell();
   addEventListener('hashchange', route);
