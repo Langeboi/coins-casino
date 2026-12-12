@@ -85,15 +85,16 @@ module.exports = {
     },
   },
   // Mega Roulette: one shared wheel, bet on a multiplier. A win pays the multiplier on top of the stake
-  // (1x pays 1:1, 150x pays 150:1). Segment counts (160 in all, each segment equally likely):
-  //   1x  75 segments  46.9% chance  returns 2x    RTP 93.75%
-  //   2x  50 segments  31.3% chance  returns 3x    RTP 93.75%
-  //   5x  25 segments  15.6% chance  returns 6x    RTP 93.75%
-  //   150x 1 segment    0.6% chance  returns 151x  RTP 94.38%  (about once every 160 rounds)
-  //   dead 9 segments   5.6% chance  pays nobody
-  // House edge 6.25% on 1x/2x/5x and 5.6% on 150x. Change a count and the wheel is rebuilt to match.
+  // (1x pays 1:1, 50x pays 50:1). Segment counts (54 in all, each segment equally likely):
+  //   1x  25 segments  46.3% chance  returns 2x   RTP 92.6%
+  //   2x  17 segments  31.5% chance  returns 3x   RTP 94.4%
+  //   5x   8 segments  14.8% chance  returns 6x   RTP 88.9%
+  //   50x  1 segment    1.9% chance  returns 51x  RTP 94.4%  (about once every 54 rounds)
+  //   dead 3 segments   5.6% chance  pays nobody
+  // 54 segments can't give every bet the same edge; 108 segments (2/51/34/17 + 4 dead) gives exactly 5.6% on all,
+  // at the cost of thinner segments. Change a count and the wheel is rebuilt to match.
   mega: {
-    counts: { 150: 1, 0: 9, 5: 25, 2: 50, 1: 75 },
+    counts: { 50: 1, 0: 3, 5: 8, 2: 17, 1: 25 },
     bettingSeconds: 20,
     closingSeconds: 2.5,
     spinSeconds: 14, // ~11 s teasing spin + 3 s showing the result

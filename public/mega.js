@@ -2,9 +2,10 @@
 // helpers ($, api, esc, coins, toast, panelAmount…) at call time.
 // The server decides the segment when betting closes (src/games/mega.js). The browser only animates the wheel
 // to that segment. The animation is for show: every spin ends on the real result, and the way it gets
-// there (slow crawl, overshoot and rock back, crawling past 150x) never changes what was rolled.
-const MEGA_PICKS = ['1', '2', '5', '150'];
-const MEGA_COLORS = { 0: '#2a3647', 1: '#3d8bfd', 2: '#9b6bff', 5: '#ff5d8f', 150: '#f2b632' };
+// there (slow crawl, overshoot and rock back, crawling past 50x) never changes what was rolled.
+const MEGA_PICKS = ['1', '2', '5', '50'];
+// Four clearly different hues so a segment reads at a glance without a label. Misses are near-black.
+const MEGA_COLORS = { 0: '#1c2430', 1: '#3d8bfd', 2: '#22c47a', 5: '#ff4d6d', 50: '#ffc23d' };
 const MEGA_SPIN_MS = 11000; // wheel animation; the server keeps the result up for spinSeconds in total
 
 // Autobet survives leaving and coming back to the page (not a reload).
@@ -37,12 +38,12 @@ function viewMega(v) {
       <div class="card game-stage mega">
         <div class="r-head m-head">
           <h1>Mega Roulette</h1>
-          <div class="m-drought" id="mdrought" title="Rounds since the wheel last stopped on 150x"><span class="m-gem"></span><span id="mdroughttxt">150x</span></div>
+          <div class="m-drought" id="mdrought" title="Rounds since the wheel last stopped on 50x"><span class="m-gem"></span><span id="mdroughttxt">50x</span></div>
         </div>
         <div class="m-wheel-wrap" id="mwrap">
           <div class="m-wheel-box" id="mbox">
             <canvas id="mwheel"></canvas>
-            <svg class="m-pointer" id="mptr" viewBox="0 0 40 52" aria-hidden="true"><defs><linearGradient id="mptrg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfd8e6"/></linearGradient></defs><path d="M20 50 L4 12 A16 16 0 1 1 36 12 Z" fill="url(#mptrg)" stroke="#10161f" stroke-width="3" stroke-linejoin="round"/><circle cx="20" cy="15" r="6" fill="#10161f"/><circle cx="20" cy="15" r="3" fill="#f2b632"/></svg>
+            <svg class="m-pointer" id="mptr" viewBox="0 0 30 44" aria-hidden="true"><defs><linearGradient id="mptrg" x1="0" x2="1"><stop offset="0" stop-color="#ffd76a"/><stop offset=".5" stop-color="#f2b632"/><stop offset="1" stop-color="#c98a0e"/></linearGradient></defs><path d="M15 42 L3 14 A12 12 0 1 1 27 14 Z" fill="url(#mptrg)" stroke="#0b1017" stroke-width="2.5" stroke-linejoin="round"/><circle cx="15" cy="12" r="4.5" fill="#0b1017"/><circle cx="15" cy="12" r="2" fill="#fff3c4"/></svg>
             <div class="m-hub" id="mhub"><span class="m-hub-big" id="mhubbig">…</span><span class="m-hub-sub" id="mhubsub">Connecting…</span></div>
           </div>
         </div>
@@ -83,8 +84,15 @@ function viewMega(v) {
   function stop() { clearInterval(L.poll); cancelAnimationFrame(L.raf); removeEventListener('resize', onResize); }
 
   // ---------------------------------------------------------------- drawing
+  // Wheel geometry, as fractions of the radius: segments run from the hub to the rim ring.
+  const SEG_IN = 0.34, SEG_OUT = 0.9, PEG_R = 0.945;
+  const shade = (hex, k) => {
+    const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(k < 0 ? c * (1 + k) : c + (255 - c) * k);
+    return `rgb(${f(n >> 16)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
+  };
+
   function buildFace() {
-    const css = Math.min(box.parentElement.clientWidth, 460);
+    const css = Math.min(box.parentElement.clientWidth, 440);
     const dpr = Math.min(devicePixelRatio || 1, 2);
     if (css === L.size && dpr === L.dpr && L.face) return;
     L.size = css; L.dpr = dpr;
@@ -94,82 +102,87 @@ function viewMega(v) {
     const face = document.createElement('canvas');
     face.width = face.height = canvas.width;
     const g = face.getContext('2d');
-    const S = face.width, c = S / 2, R = S / 2 - 4 * dpr;
+    const S = face.width, c = S / 2, R = S / 2 - 2 * dpr;
     const n = L.wheel.length, step = (Math.PI * 2) / n;
     g.translate(c, c);
-    // Rim
-    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = '#0b1017'; g.fill();
-    const bandOut = R * 0.93, bandIn = R * 0.66;
+    // Rim ring: brushed slate, lighter at the top.
+    const rim = g.createLinearGradient(0, -R, 0, R);
+    rim.addColorStop(0, '#3a475b'); rim.addColorStop(0.5, '#1d2533'); rim.addColorStop(1, '#2b3546');
+    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = rim; g.fill();
+    g.beginPath(); g.arc(0, 0, R * SEG_OUT + 3 * dpr, 0, Math.PI * 2); g.fillStyle = '#0b1017'; g.fill();
+    // Segments: solid colour, a touch darker towards the hub, a thin highlight along the outer edge.
     for (let i = 0; i < n; i++) {
-      const p = L.wheel[i];
+      const col = MEGA_COLORS[L.wheel[i]];
       const a0 = -Math.PI / 2 + i * step, a1 = a0 + step;
-      const out = p === '150' ? R * 0.985 : bandOut;
-      g.beginPath(); g.arc(0, 0, out, a0, a1); g.arc(0, 0, bandIn, a1, a0, true); g.closePath();
-      g.fillStyle = MEGA_COLORS[p]; g.fill();
-      // Darker inner half gives the band some depth.
-      g.beginPath(); g.arc(0, 0, bandIn + (out - bandIn) * 0.38, a0, a1); g.arc(0, 0, bandIn, a1, a0, true); g.closePath();
-      g.fillStyle = '#00000033'; g.fill();
+      const grad = g.createRadialGradient(0, 0, R * SEG_IN, 0, 0, R * SEG_OUT);
+      grad.addColorStop(0, shade(col, -0.45)); grad.addColorStop(0.55, col); grad.addColorStop(1, shade(col, 0.12));
+      g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a1); g.arc(0, 0, R * SEG_IN, a1, a0, true); g.closePath();
+      g.fillStyle = grad; g.fill();
     }
-    // Separators
-    g.strokeStyle = '#0b1017'; g.lineWidth = Math.max(1, 0.9 * dpr);
+    // Dividers between segments.
+    g.strokeStyle = '#0b1017'; g.lineWidth = 2 * dpr;
     for (let i = 0; i < n; i++) {
       const a = -Math.PI / 2 + i * step;
-      g.beginPath(); g.moveTo(Math.cos(a) * bandIn, Math.sin(a) * bandIn); g.lineTo(Math.cos(a) * R, Math.sin(a) * R); g.stroke();
+      g.beginPath(); g.moveTo(Math.cos(a) * R * SEG_IN, Math.sin(a) * R * SEG_IN); g.lineTo(Math.cos(a) * R * SEG_OUT, Math.sin(a) * R * SEG_OUT); g.stroke();
     }
-    // Gold edge around the 150x segment and a gem just inside it.
-    const top = L.wheel.indexOf('150');
+    // The 50x segment: a soft gold glow and a star near the rim.
+    const top = L.wheel.indexOf('50');
     if (top >= 0) {
-      const a0 = -Math.PI / 2 + top * step, a1 = a0 + step, am = (a0 + a1) / 2;
-      g.save(); g.shadowColor = '#ffd166'; g.shadowBlur = 14 * dpr;
-      g.beginPath(); g.arc(0, 0, R * 0.985, a0, a1); g.arc(0, 0, bandIn, a1, a0, true); g.closePath();
-      g.strokeStyle = '#ffe9a8'; g.lineWidth = 1.5 * dpr; g.stroke(); g.restore();
-      g.save(); g.rotate(am + Math.PI / 2); g.translate(0, -bandIn + R * 0.075);
-      g.fillStyle = '#f2b632'; g.beginPath(); g.moveTo(0, -R * 0.045); g.lineTo(R * 0.03, 0); g.lineTo(0, R * 0.045); g.lineTo(-R * 0.03, 0); g.closePath(); g.fill();
-      g.fillStyle = '#fff6d6'; g.font = `800 ${Math.round(R * 0.06)}px "Space Grotesk", Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('150x', 0, R * 0.11);
-      g.restore();
+      const a0 = -Math.PI / 2 + top * step, am = a0 + step / 2;
+      g.save(); g.shadowColor = '#ffd166'; g.shadowBlur = 16 * dpr;
+      g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a0 + step); g.arc(0, 0, R * SEG_IN, a0 + step, a0, true); g.closePath();
+      g.strokeStyle = '#fff1c2'; g.lineWidth = 2 * dpr; g.stroke(); g.restore();
+      g.save(); g.rotate(am); g.translate(R * (SEG_OUT - 0.09), 0);
+      const sr = R * 0.045;
+      g.beginPath();
+      for (let k = 0; k < 10; k++) { const rr = k % 2 ? sr * 0.45 : sr, aa = (k * Math.PI) / 5; g.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); }
+      g.closePath(); g.fillStyle = '#fffaf0'; g.fill(); g.restore();
     }
-    // Outer ticks and the inner disc.
-    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.strokeStyle = '#2a3647'; g.lineWidth = 3 * dpr; g.stroke();
-    const disc = g.createRadialGradient(0, 0, R * 0.1, 0, 0, bandIn);
-    disc.addColorStop(0, '#1e2734'); disc.addColorStop(1, '#121a24');
-    g.beginPath(); g.arc(0, 0, bandIn - 1, 0, Math.PI * 2); g.fillStyle = disc; g.fill();
-    // Faint spokes so the spin reads even when the band blurs.
-    g.strokeStyle = '#ffffff0d'; g.lineWidth = 2 * dpr;
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      g.beginPath(); g.moveTo(Math.cos(a) * R * 0.47, Math.sin(a) * R * 0.47); g.lineTo(Math.cos(a) * (bandIn - 6 * dpr), Math.sin(a) * (bandIn - 6 * dpr)); g.stroke();
+    // Pegs on the rim, one per divider: the pointer clicks over these.
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + i * step, x = Math.cos(a) * R * PEG_R, y = Math.sin(a) * R * PEG_R;
+      g.beginPath(); g.arc(x, y, R * 0.017, 0, Math.PI * 2); g.fillStyle = '#e9edf3'; g.fill();
+      g.beginPath(); g.arc(x - R * 0.005, y - R * 0.005, R * 0.007, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
     }
+    // Hub: dark disc with a thin gold ring (the HTML countdown sits on top).
+    g.beginPath(); g.arc(0, 0, R * SEG_IN, 0, Math.PI * 2); g.fillStyle = '#0b1017'; g.fill();
+    g.beginPath(); g.arc(0, 0, R * SEG_IN - 3 * dpr, 0, Math.PI * 2); g.strokeStyle = '#f2b63266'; g.lineWidth = 2 * dpr; g.stroke();
     L.face = face;
   }
 
+  function segPath(ctx, R, i, inner = SEG_IN, outer = SEG_OUT) {
+    const step = (Math.PI * 2) / L.wheel.length, a0 = -Math.PI / 2 + i * step;
+    ctx.beginPath(); ctx.arc(0, 0, R * outer, a0, a0 + step); ctx.arc(0, 0, R * inner, a0 + step, a0, true); ctx.closePath();
+  }
+
   function draw(t) {
-    const S = canvas.width, c = S / 2, dpr = L.dpr, R = S / 2 - 4 * dpr;
+    const S = canvas.width, c = S / 2, dpr = L.dpr, R = S / 2 - 2 * dpr;
     ctx.clearRect(0, 0, S, S);
     ctx.save(); ctx.translate(c, c); ctx.rotate((L.angle * Math.PI) / 180); ctx.drawImage(L.face, -c, -c);
-    // 150x heartbeat while the wheel is slow and the gold segment is close to the pointer.
-    const n = L.wheel.length, step = (Math.PI * 2) / n;
+    // 50x heartbeat while the wheel is slow and the gold segment is close to the pointer.
     if (L.glow > 0.01) {
-      const top = L.wheel.indexOf('150'), a0 = -Math.PI / 2 + top * step;
-      ctx.save(); ctx.globalAlpha = L.glow * (0.55 + 0.45 * Math.sin(t / 90));
+      ctx.save(); ctx.globalAlpha = L.glow * (0.45 + 0.4 * Math.sin(t / 90));
       ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 30 * dpr;
-      ctx.beginPath(); ctx.arc(0, 0, R * 0.985, a0, a0 + step); ctx.arc(0, 0, R * 0.66, a0 + step, a0, true); ctx.closePath();
-      ctx.fillStyle = '#fff3c4'; ctx.fill(); ctx.restore();
+      segPath(ctx, R, L.wheel.indexOf('50')); ctx.fillStyle = '#fff3c4'; ctx.fill(); ctx.restore();
     }
-    // Winning segment flashes once the wheel stops.
+    // Once the wheel stops, every other segment dims so the winner stands out.
     if (L.win) {
-      const a0 = -Math.PI / 2 + L.win.segment * step;
-      const k = Math.max(0, 1 - (t - L.win.at) / 2400);
-      ctx.save(); ctx.globalAlpha = 0.35 + 0.4 * Math.abs(Math.sin((t - L.win.at) / 160)) * k;
-      ctx.beginPath(); ctx.arc(0, 0, R * 0.995, a0, a0 + step); ctx.arc(0, 0, R * 0.64, a0 + step, a0, true); ctx.closePath();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5 * dpr; ctx.stroke(); ctx.fillStyle = '#ffffff30'; ctx.fill(); ctx.restore();
+      const k = Math.min(1, (t - L.win.at) / 350);
+      ctx.save(); ctx.globalAlpha = 0.55 * k;
+      ctx.beginPath(); ctx.arc(0, 0, R * SEG_OUT, 0, Math.PI * 2); ctx.arc(0, 0, R * SEG_IN, 0, Math.PI * 2, true);
+      ctx.fillStyle = '#0b1017'; ctx.fill('evenodd'); ctx.restore();
     }
     ctx.restore();
-    // Shine on the top half, fixed (doesn't spin).
-    const sh = ctx.createLinearGradient(0, 0, 0, S);
-    sh.addColorStop(0, '#ffffff12'); sh.addColorStop(0.5, '#ffffff00');
-    ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2); ctx.fillStyle = sh; ctx.fill();
-    // Gold burst for a 150x.
+    if (L.win) {
+      // Winning segment: redrawn bright on top of the dimmed wheel, with a white outline that pulses a few times.
+      ctx.save(); ctx.translate(c, c); ctx.rotate((L.angle * Math.PI) / 180);
+      segPath(ctx, R, L.win.segment); ctx.save(); ctx.clip(); ctx.drawImage(L.face, -c, -c); ctx.restore();
+      const pulse = Math.max(0, 1 - (t - L.win.at) / 2600);
+      ctx.globalAlpha = 0.7 + 0.3 * Math.abs(Math.sin((t - L.win.at) / 170)) * pulse;
+      segPath(ctx, R, L.win.segment, SEG_IN, SEG_OUT); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * dpr; ctx.stroke();
+      ctx.restore();
+    }
+    // Gold burst for a 50x.
     if (L.burst.length) {
       ctx.save(); ctx.translate(c, c);
       L.burst = L.burst.filter((p) => p.life > 0);
@@ -193,10 +206,10 @@ function viewMega(v) {
     L.kick *= 0.86;
     const lean = speed >= 260 ? Math.min(16, 6 + speed / 120) : 0;
     ptr.style.transform = `translateX(-50%) rotate(${(-(lean + L.kick)).toFixed(2)}deg)`;
-    // The 150x glow: only when the wheel is crawling and 150x is within a few segments either side.
-    const top = L.wheel.indexOf('150');
+    // The 50x glow: only when the wheel is crawling and 50x is within a few segments either side.
+    const top = L.wheel.indexOf('50');
     const d = Math.min(mod(seg - top, L.wheel.length), mod(top - seg, L.wheel.length));
-    const want = L.anim && speed < 220 && d <= 6 ? 1 - d / 7 : 0;
+    const want = L.anim && speed < 220 && d <= 3 ? 1 - d / 4 : 0;
     L.glow += (want - L.glow) * 0.12;
     $('#mwrap').classList.toggle('m-tense', want > 0.4);
   }
@@ -211,15 +224,15 @@ function viewMega(v) {
   function plan(r, fromAngle) {
     const n = L.wheel.length;
     const rnd = rngFrom(r.hash);
-    const top = L.wheel.indexOf('150');
+    const top = L.wheel.indexOf('50');
     // The pointer meets segments in falling index order (the wheel turns clockwise).
-    // ahead = segments still to come before 150x; behind = segments since 150x passed.
-    const ahead = mod(r.segment - top, n); // 150x is this many segments past the stop
-    const behind = mod(top - r.segment, n); // 150x passed this many segments before the stop
+    // ahead = segments still to come before 50x; behind = segments since 50x passed.
+    const ahead = mod(r.segment - top, n); // 50x is this many segments past the stop
+    const behind = mod(top - r.segment, n); // 50x passed this many segments before the stop
     let f, style;
-    if (r.segment === top) { f = 0.82 + rnd() * 0.12; style = 'crawl'; } // just tips over onto 150x
-    else if (ahead >= 1 && ahead <= 3) { f = 0.03 + rnd() * 0.08; style = 'crawl'; } // stops short of 150x
-    else if (behind >= 1 && behind <= 4) { f = 0.55 + rnd() * 0.4; style = 'crawl'; } // crawls past 150x
+    if (r.segment === top) { f = 0.82 + rnd() * 0.12; style = 'crawl'; } // just tips over onto 50x
+    else if (ahead >= 1 && ahead <= 3) { f = 0.03 + rnd() * 0.08; style = 'crawl'; } // stops short of 50x
+    else if (behind >= 1 && behind <= 4) { f = 0.55 + rnd() * 0.4; style = 'crawl'; } // crawls past 50x
     else {
       const k = rnd();
       if (k < 0.38) { style = 'rock'; f = 0.25 + rnd() * 0.4; }
@@ -260,7 +273,7 @@ function viewMega(v) {
     L.anim = null;
     L.angle = mod(L.angle, 360);
     L.win = { segment: r.segment, at: t };
-    if (r.pick === '150') {
+    if (r.pick === '50') {
       const dpr = L.dpr;
       L.burst = Array.from({ length: 140 }, () => {
         const a = Math.random() * Math.PI * 2, sp = (2 + Math.random() * 6) * dpr;
@@ -310,7 +323,7 @@ function viewMega(v) {
       drawOdds(st);
       // First paint: park on the last result. Joining mid-spin picks the animation up where it is.
       const last = st.history[0];
-      L.angle = last ? angleFor(last.segment, 0.5) : angleFor(L.wheel.indexOf('150'), 0.5);
+      L.angle = last ? angleFor(last.segment, 0.5) : angleFor(L.wheel.indexOf('50'), 0.5);
       L.lastAngle = L.angle;
     }
     if (r?.phase === 'spinning' && L.animatedRound !== r.id) {
@@ -339,7 +352,7 @@ function viewMega(v) {
     const st = L.st;
     const sameRound = st.round?.id === r.id;
     const hist = sameRound ? [{ id: r.id, segment: r.segment, pick: r.pick }, ...st.history] : st.history;
-    const since = r.pick === '150' ? 0 : st.sinceTop == null ? null : st.sinceTop + (sameRound ? 1 : 0);
+    const since = r.pick === '50' ? 0 : st.sinceTop == null ? null : st.sinceTop + (sameRound ? 1 : 0);
     drawHistory(hist, since);
     const mine = sameRound ? MEGA_PICKS.flatMap((p) => st.bets[p].filter((b) => b.mine)) : [];
     const staked = mine.reduce((s, b) => s + b.amount, 0);
@@ -356,7 +369,7 @@ function viewMega(v) {
     const html = hist.slice(0, 14).map((h) => `<span class="m-chip m-chip-${h.pick}" title="Round #${h.id}">${label(h.pick)}</span>`).join('');
     const el = $('#mhist');
     if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
-    const txt = since == null ? '150x' : since === 0 ? '150x just hit!' : `150x · ${since} round${since === 1 ? '' : 's'} ago`;
+    const txt = since == null ? '50x' : since === 0 ? '50x just hit!' : `50x · ${since} round${since === 1 ? '' : 's'} ago`;
     const d = $('#mdroughttxt');
     if (d.textContent !== txt) d.textContent = txt;
     $('#mdrought').classList.toggle('hot', since === 0);
@@ -440,7 +453,7 @@ function viewMega(v) {
       setHtml(lbl, done ? `Next round in <b>${Math.max(0, (r.nextRoundAt - t) / 1000).toFixed(1)}s</b>` : 'Spinning…');
       if (done) {
         setHtml(big, `<span class="m-res m-res-${r.pick}">${label(r.pick)}</span>`);
-        setHtml(sub, r.pick === '150' ? 'MEGA HIT' : r.pick === '0' ? 'Nobody wins' : 'Winner');
+        setHtml(sub, r.pick === '50' ? 'MEGA HIT' : r.pick === '0' ? 'Nobody wins' : 'Winner');
       } else { setHtml(big, ''); setHtml(sub, ''); }
     }
     if (r.phase === 'spinning' && L.resultFor === r.id) setHtml(info, L.resultHtml);

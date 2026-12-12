@@ -1,6 +1,6 @@
-// Mega Roulette: one shared wheel with a fixed pointer. Players bet on a multiplier (1x, 2x, 5x or 150x);
+// Mega Roulette: one shared wheel with a fixed pointer. Players bet on a multiplier (1x, 2x, 5x or 50x);
 // when the wheel stops on that multiplier the bet wins the multiplier on top of the stake
-// (1x pays 1:1 = 2x back, 150x pays 150:1 = 151x back). Dead segments pay nobody.
+// (1x pays 1:1 = 2x back, 50x pays 50:1 = 51x back). Dead segments pay nobody.
 //
 // Rounds work like roulette: a fresh server seed per round, its SHA-256 hash is public while bets are open,
 // the seed is revealed once the round is settled.
@@ -18,9 +18,9 @@ const { tx } = require('../db');
 const { AppError } = require('../errors');
 const { parseAmount, recordBet } = require('./common');
 
-const PICKS = ['1', '2', '5', '150'];
+const PICKS = ['1', '2', '5', '50'];
 
-// Builds the wheel from config.mega.counts: 150x at the top (index 0), dead segments and 5x spread evenly,
+// Builds the wheel from config.mega.counts: 50x at the top (index 0), dead segments and 5x spread evenly,
 // and 1x/2x filling the gaps in a steady 3:2 rhythm. Same input, same wheel, so the layout is fixed.
 function buildWheel(counts) {
   const n = Object.values(counts).reduce((s, c) => s + c, 0);
@@ -32,7 +32,7 @@ function buildWheel(counts) {
       wheel[i] = pick;
     }
   };
-  placeSpread('150', counts['150'], 0);
+  placeSpread('50', counts['50'], 0);
   placeSpread('0', counts['0'], 0.5);
   placeSpread('5', counts['5'], 0.25);
   const free = wheel.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0);
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS mega_rounds (
   starts_at INTEGER NOT NULL,        -- epoch ms
   betting_ends_at INTEGER NOT NULL,  -- epoch ms
   segment INTEGER,                   -- index into the wheel
-  pick TEXT,                         -- '0' (dead), '1', '2', '5' or '150'
+  pick TEXT,                         -- '0' (dead), '1', '2', '5' or '50'
   status TEXT NOT NULL DEFAULT 'betting' -- betting | settled
 );
 CREATE TABLE IF NOT EXISTS mega_bets (
@@ -122,7 +122,7 @@ function createMega(db, { now = Date.now } = {}) {
 
   function placeBet(userId, body) {
     const pick = String(body.pick ?? '');
-    if (!PICKS.includes(pick)) throw new AppError('Pick 1x, 2x, 5x or 150x');
+    if (!PICKS.includes(pick)) throw new AppError('Pick 1x, 2x, 5x or 50x');
     const amount = parseAmount(body.amount);
     return tx(db, () => {
       const r = current();
@@ -158,10 +158,10 @@ function createMega(db, { now = Date.now } = {}) {
       round: null,
       bets: Object.fromEntries(PICKS.map((p) => [p, []])),
       history: db.prepare("SELECT id, segment, pick FROM mega_rounds WHERE status = 'settled' ORDER BY id DESC LIMIT 30").all(),
-      // Rounds since 150x last hit (counts the round that is spinning now only once it has stopped on the client).
+      // Rounds since 50x last hit (counts the round that is spinning now only once it has stopped on the client).
       sinceTop: null,
     };
-    const lastTop = db.prepare("SELECT id FROM mega_rounds WHERE status = 'settled' AND pick = '150' ORDER BY id DESC LIMIT 1").get();
+    const lastTop = db.prepare("SELECT id FROM mega_rounds WHERE status = 'settled' AND pick = '50' ORDER BY id DESC LIMIT 1").get();
     if (r) {
       const settled = r.status === 'settled';
       out.round = {
@@ -179,11 +179,11 @@ function createMega(db, { now = Date.now } = {}) {
       }
       if (settled && out.history[0]?.id === r.id) out.history.shift(); // don't spoil the spin
     }
-    // Counted from the history the client is allowed to see, so it doesn't spoil a 150x mid-spin either.
+    // Counted from the history the client is allowed to see, so it doesn't spoil a 50x mid-spin either.
     const shownLatest = out.history[0]?.id;
     if (shownLatest) {
       const top = lastTop && lastTop.id <= shownLatest ? lastTop.id
-        : db.prepare("SELECT id FROM mega_rounds WHERE status = 'settled' AND pick = '150' AND id <= ? ORDER BY id DESC LIMIT 1").get(shownLatest)?.id;
+        : db.prepare("SELECT id FROM mega_rounds WHERE status = 'settled' AND pick = '50' AND id <= ? ORDER BY id DESC LIMIT 1").get(shownLatest)?.id;
       out.sinceTop = top ? shownLatest - top : db.prepare("SELECT COUNT(*) AS n FROM mega_rounds WHERE status = 'settled' AND id <= ?").get(shownLatest).n;
     }
     return out;
