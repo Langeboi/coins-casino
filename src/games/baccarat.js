@@ -77,7 +77,6 @@ function parseBets(body) {
   if (!Object.keys(bets).length) throw new AppError('Place at least one bet');
   if (bets.player && bets.banker) throw new AppError('Bet on Player or Banker, not both');
   const stake = Object.values(bets).reduce((s, a) => s + a, 0);
-  if (stake > config.MAX_BET) throw new AppError(`Maximum total bet is ${config.MAX_BET / 100} Coins`);
   return { bets, stake };
 }
 

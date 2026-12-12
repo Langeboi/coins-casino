@@ -12,7 +12,6 @@ function parseAmount(v) {
   }
   const n = Math.round(Number(v) * 100);
   if (!Number.isFinite(n) || n < config.MIN_BET) throw new AppError(`Minimum bet is ${config.MIN_BET / 100} Coins`);
-  if (n > config.MAX_BET) throw new AppError(`Maximum bet is ${config.MAX_BET / 100} Coins`);
   return n;
 }
 

@@ -35,7 +35,7 @@ module.exports = {
   DB_PATH: process.env.DB_PATH || 'casino.db',
   MIN_AGE: 18,
   MIN_BET: 10, // 0.10 Coins
-  MAX_BET: 10_000_00, // 10,000 Coins
+  // No maximum bet: any amount the player's balance covers is accepted (bonus max bet still applies while a bonus is active).
 
   roulette: {
     // 15 slots like the classic case-site wheel: 0 = green, 1-7 = red, 8-14 = black.
@@ -104,7 +104,7 @@ module.exports = {
   // In-house slots. Every pay is a multiple of the total bet unless noted. Symbol weights are per cell.
   // Tuned to ~94% RTP by simulation: npm run slots-rtp (prints every mode; test/slots.test.js checks them).
   slots: {
-    // Bet sizes offered by the selector (Coins). Any amount between MIN_BET and MAX_BET is accepted by the API.
+    // Bet sizes offered by the selector (Coins). Any amount from MIN_BET up is accepted by the API.
     betSizes: [0.1, 0.2, 0.4, 0.5, 1, 2, 4, 5, 10, 20, 50, 100],
     jamboree: {
       maxWin: 2500, // win cap per paid spin, free spins included (x bet)

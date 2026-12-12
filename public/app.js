@@ -258,7 +258,7 @@ function viewDice(v) {
         A.profit += r.payout - Math.round(A.bet * 100); // cents
         const rule = r.win ? onWin : onLoss;
         A.bet = rule.mode === 'reset' ? base : Math.round(A.bet * (1 + rule.pct / 100) * 100) / 100;
-        A.bet = Math.min(Math.max(A.bet, state.cfg.minBet / 100), state.cfg.maxBet / 100);
+        A.bet = Math.max(A.bet, state.cfg.minBet / 100);
         showStats();
         if (count && A.played >= count) { why = `Autobet finished ${count} bets`; break; }
         if (stopW && A.profit >= stopW * 100) { why = 'Profit target reached'; break; }

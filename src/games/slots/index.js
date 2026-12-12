@@ -42,7 +42,6 @@ function play(db, userId, game, body) {
   if (!Object.hasOwn(engines, game)) throw new AppError('Unknown slot', 404);
   const amount = parseAmount(body.amount);
   const { cost: stake, opts } = cost(game, amount, body);
-  if (stake > config.MAX_BET) throw new AppError(`That costs ${stake / 100} Coins: the maximum bet is ${config.MAX_BET / 100} Coins`);
   return tx(db, () => {
     // A bought feature skips the base game, so it can't be used to clear bonus wagering.
     if (opts.buy && bonus.active(db, userId)) throw new AppError('Bonus buy is not available while a bonus is active');

@@ -297,3 +297,15 @@ test('KYC documents are served sandboxed', async () => {
   assert.strictEqual((await c(`/api/admin/kyc/documents/${docId}`)).status, 403);
   void u;
 });
+
+test('there is no maximum bet, but a bet can never exceed the balance', async () => {
+  const c = client();
+  const u = await newUser(c);
+  fund(u.id, 50_000_00); // 50,000 Coins
+  const big = await c('/api/games/dice', { method: 'POST', body: { direction: 'under', target: 50, amount: 20000 } });
+  assert.strictEqual(big.status, 200, JSON.stringify(big.data));
+  const before = (await c('/api/me')).data.balance;
+  const tooBig = await c('/api/games/dice', { method: 'POST', body: { direction: 'under', target: 50, amount: before / 100 + 1 } });
+  assert.strictEqual(tooBig.status, 400);
+  assert.strictEqual((await c('/api/me')).data.balance, before);
+});

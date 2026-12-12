@@ -228,7 +228,7 @@ function viewCrash(v) {
     A.profit += me.payout - me.amount;
     const rule = me.payout > 0 ? A.onWin : A.onLoss;
     A.bet = rule.mode === 'reset' ? A.base : Math.round(A.bet * (1 + rule.pct / 100) * 100) / 100;
-    A.bet = Math.min(Math.max(A.bet, state.cfg.minBet / 100), state.cfg.maxBet / 100);
+    A.bet = Math.max(A.bet, state.cfg.minBet / 100);
     showStats();
     if (A.stopping) return stopAuto('Autobet stopped');
     if (A.count && A.played >= A.count) return stopAuto(`Autobet finished ${A.count} bets`);
