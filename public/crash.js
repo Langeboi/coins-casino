@@ -287,25 +287,56 @@ function viewCrash(v) {
     }
   }
 
+  // CrashX rocket: a tall stainless-steel ship (our own drawing, no logos), nose along +x. Units are ~1 px at
+  // scale 1; it is 54 long and 9.6 wide with steel sheen, a dark heat-shield belly, forward and aft flaps and
+  // a blue-white methalox flame.
   function drawRocket(x, y, angle, scale, t) {
     ctx.save();
     ctx.translate(x, y); ctx.rotate(angle); ctx.scale(scale, scale);
-    const fl = 14 + Math.sin(t / 40) * 4 + Math.random() * 4;
-    const fg = ctx.createLinearGradient(-12, 0, -12 - fl, 0);
-    fg.addColorStop(0, '#fff6c2'); fg.addColorStop(0.4, '#ffb020'); fg.addColorStop(1, 'rgba(255,60,30,0)');
-    ctx.fillStyle = fg;
-    ctx.beginPath(); ctx.moveTo(-10, -5); ctx.quadraticCurveTo(-12 - fl, 0, -10, 5); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#e5484d';
-    ctx.beginPath(); ctx.moveTo(-8, -5); ctx.lineTo(-14, -12); ctx.lineTo(-2, -6); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-8, 5); ctx.lineTo(-14, 12); ctx.lineTo(-2, 6); ctx.closePath(); ctx.fill();
-    const bg = ctx.createLinearGradient(0, -7, 0, 7);
-    bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, '#b9c0d4');
-    ctx.fillStyle = bg;
-    ctx.beginPath(); ctx.moveTo(-11, -6); ctx.lineTo(8, -6); ctx.quadraticCurveTo(20, 0, 8, 6); ctx.lineTo(-11, 6); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#e5484d';
-    ctx.beginPath(); ctx.moveTo(8, -6); ctx.quadraticCurveTo(20, 0, 8, 6); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#3ec5ff'; ctx.strokeStyle = '#1b2233'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(1, 0, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    const R = 4.8, tail = -30, nose = 24, ogive = 13;
+    // Flame: soft orange plume with a blue-white core.
+    const fl = 18 + Math.sin(t / 37) * 4 + Math.random() * 5;
+    const plume = ctx.createLinearGradient(tail, 0, tail - fl * 1.5, 0);
+    plume.addColorStop(0, 'rgba(255,190,110,.9)'); plume.addColorStop(0.45, 'rgba(255,120,50,.45)'); plume.addColorStop(1, 'rgba(255,80,30,0)');
+    ctx.fillStyle = plume;
+    ctx.beginPath(); ctx.moveTo(tail + 1, -R + 0.6); ctx.quadraticCurveTo(tail - fl * 1.6, 0, tail + 1, R - 0.6); ctx.closePath(); ctx.fill();
+    const core = ctx.createLinearGradient(tail, 0, tail - fl, 0);
+    core.addColorStop(0, '#ffffff'); core.addColorStop(0.35, '#bfe0ff'); core.addColorStop(1, 'rgba(110,170,255,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.moveTo(tail + 1, -R * 0.55); ctx.quadraticCurveTo(tail - fl, 0, tail + 1, R * 0.55); ctx.closePath(); ctx.fill();
+    // Aft flaps (behind the body).
+    ctx.fillStyle = '#8f969f'; ctx.strokeStyle = '#4b5058'; ctx.lineWidth = 0.5;
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(tail + 1, sgn * R); ctx.lineTo(tail + 2, sgn * (R + 4.6)); ctx.lineTo(tail + 9, sgn * (R + 4.6)); ctx.lineTo(tail + 13, sgn * R); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    // Forward flaps near the nose.
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(nose - ogive - 6, sgn * R); ctx.lineTo(nose - ogive - 5, sgn * (R + 2.8)); ctx.lineTo(nose - ogive + 1, sgn * (R + 2.4)); ctx.lineTo(nose - ogive + 4, sgn * (R - 0.6)); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    // Body: a steel cylinder that tapers into an ogive nose.
+    const steel = ctx.createLinearGradient(0, -R, 0, R);
+    steel.addColorStop(0, '#7b828b'); steel.addColorStop(0.22, '#e9edf2'); steel.addColorStop(0.38, '#ffffff');
+    steel.addColorStop(0.62, '#b8bec7'); steel.addColorStop(1, '#5f656d');
+    ctx.fillStyle = steel;
+    const hull = () => {
+      ctx.beginPath(); ctx.moveTo(tail, -R); ctx.lineTo(nose - ogive, -R);
+      ctx.bezierCurveTo(nose - ogive * 0.45, -R, nose - 1.5, -R * 0.55, nose, 0);
+      ctx.bezierCurveTo(nose - 1.5, R * 0.55, nose - ogive * 0.45, R, nose - ogive, R);
+      ctx.lineTo(tail, R); ctx.closePath();
+    };
+    hull(); ctx.fill();
+    // Heat-shield belly: dark tiles along the lower side.
+    ctx.save(); hull(); ctx.clip();
+    ctx.fillStyle = 'rgba(28,31,36,.92)'; ctx.fillRect(tail, R * 0.28, nose - tail, R);
+    ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 0.35;
+    for (let px = tail + 2; px < nose; px += 2.4) { ctx.beginPath(); ctx.moveTo(px, R * 0.28); ctx.lineTo(px, R); ctx.stroke(); }
+    // Ring seams between the steel barrel sections.
+    ctx.strokeStyle = 'rgba(40,44,50,.28)'; ctx.lineWidth = 0.45;
+    for (let px = tail + 6; px < nose - ogive; px += 6) { ctx.beginPath(); ctx.moveTo(px, -R); ctx.lineTo(px, R); ctx.stroke(); }
+    ctx.restore();
+    hull(); ctx.strokeStyle = 'rgba(30,34,40,.55)'; ctx.lineWidth = 0.6; ctx.stroke();
+    // Engine skirt.
+    ctx.fillStyle = '#3a3f46'; ctx.fillRect(tail - 1.4, -R + 0.9, 1.6, 2 * R - 1.8);
     ctx.restore();
   }
 
@@ -349,7 +380,7 @@ function viewCrash(v) {
     const tMax = Math.max(10000, elapsed * 1.2), mMax = Math.max(2, exact * 1.25);
     const X = (ms) => Lm + ((W - Lm - R) * ms) / tMax;
     const Y = (mm) => H - B - ((H - B - T) * (mm - 1)) / (mMax - 1);
-    ctx.font = `${11 * k}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(200,205,225,.55)'; ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = k;
+    ctx.font = `${11 * k}px Verdana, Geneva, sans-serif`; ctx.fillStyle = 'rgba(200,205,225,.55)'; ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = k;
     const ys = niceStep(mMax - 1, 5, [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500]);
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (let mm = 1; mm <= mMax; mm += ys) { const y = Y(mm); ctx.beginPath(); ctx.moveTo(Lm, y); ctx.lineTo(W - R, y); ctx.stroke(); ctx.fillText(`${+mm.toFixed(1)}x`, Lm - 8 * k, y); }
@@ -382,15 +413,17 @@ function viewCrash(v) {
         const cx = X(msTo(cashedAt)), cy = Y(cashedAt);
         ctx.fillStyle = '#2fbf71'; ctx.beginPath(); ctx.arc(cx, cy, 6 * k, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * k; ctx.stroke();
-        ctx.font = `700 ${12 * k}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.font = `700 ${12 * k}px Verdana, Geneva, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
         ctx.fillText(`${cashedAt.toFixed(2)}x · ◎ ${coins(shownBet.payout)}`, cx, cy - 10 * k);
       }
     }
     if (!crashed) {
       const [px, py] = pts[Math.max(0, pts.length - 4)];
       const angle = elapsed > 0 ? Math.atan2(tip.y - py, tip.x - px) : -0.5;
-      if (flying) for (let i = 0; i < 2; i++) particles.push({ x: tip.x - Math.cos(angle) * 14 * k, y: tip.y - Math.sin(angle) * 14 * k, vx: -Math.cos(angle) * 2 * k + (Math.random() - 0.5) * k, vy: -Math.sin(angle) * 2 * k + (Math.random() - 0.5) * k, life: 0.8, decay: 0.03, size: (2 + Math.random() * 3) * k, color: Math.random() < 0.5 ? '#ffb020' : '#9aa3c7' });
-      drawRocket(tip.x, tip.y, angle, 1.6 * k, now);
+      if (flying) for (let i = 0; i < 2; i++) particles.push({ x: tip.x - Math.cos(angle) * (Math.min(27, -42 + elapsed * 0.035) + 48) * k, y: tip.y - Math.sin(angle) * (Math.min(27, -42 + elapsed * 0.035) + 48) * k, vx: -Math.cos(angle) * 2 * k + (Math.random() - 0.5) * k, vy: -Math.sin(angle) * 2 * k + (Math.random() - 0.5) * k, life: 0.8, decay: 0.03, size: (2 + Math.random() * 3) * k, color: Math.random() < 0.4 ? '#ffb070' : '#c9d2e0' });
+      // On the pad the whole ship sits ahead of the curve's start; in flight its nose leads the curve.
+      const back = Math.min(27, -42 + elapsed * 0.035) * k;
+      drawRocket(tip.x - Math.cos(angle) * back, tip.y - Math.sin(angle) * back, angle, 1.4 * k, now);
     }
     for (const p of particles) {
       p.x += p.vx; p.y += p.vy; p.vx *= 0.97; p.vy *= 0.97; p.life -= p.decay;

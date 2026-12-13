@@ -1,9 +1,9 @@
 /* Roulette (overrides the base reel styles in styles.css) */
-.r-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+.r-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; margin-bottom: 16px; }
 .r-head h1 { margin: 0; }
 .jackpot { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: var(--bg); border: 1px solid #35c27d40; font-size: 13px; }
-.jp-label { color: var(--muted); font-weight: 600; }
-.jp-amt { font-size: 16px; font-weight: 700; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.jp-label { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.jp-amt { white-space: nowrap; font-size: 16px; font-weight: 700; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .jp-amt .c { color: var(--accent); }
 .jp-streak { display: flex; gap: 4px; }
 .jp-streak .dot { width: 8px; height: 8px; border-radius: 50%; }
@@ -25,11 +25,11 @@
 .pointer::before { top: 0; border-top: 12px solid #fff; }
 .pointer::after { bottom: 0; border-bottom: 12px solid #fff; }
 
-.r-timer { position: relative; height: 34px; margin-top: 12px; border-radius: 9px; background: var(--panel2); overflow: hidden; border: 1px solid var(--line); }
-.r-timer-bar { --hue: 45; position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px;
-  background: linear-gradient(90deg, hsl(var(--hue) 95% 38%), hsl(var(--hue) 98% 50%)); box-shadow: 0 0 14px hsl(var(--hue) 98% 50% / .45); transition: width .1s linear; overflow: hidden; }
+.r-timer { position: relative; height: 22px; margin-top: 10px; border-radius: 6px; background: var(--panel2); overflow: hidden; border: 1px solid var(--line); }
+.r-timer-bar { --hue: 45; position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px;
+  background: linear-gradient(90deg, hsl(var(--hue) 95% 38%), hsl(var(--hue) 98% 50%)); box-shadow: 0 0 8px hsl(var(--hue) 98% 50% / .45); transition: width .1s linear; overflow: hidden; }
 .r-timer-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff40 50%, transparent 70%); background-size: 200% 100%; animation: r-shine 1.8s linear infinite; }
-.r-timer-label { position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; gap: 5px; height: 100%; font-size: 14px; font-weight: 600; text-shadow: 0 1px 2px #000a; font-variant-numeric: tabular-nums; }
+.r-timer-label { position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; gap: 5px; height: 100%; font-size: 12px; font-weight: 600; text-shadow: 0 1px 2px #000a; font-variant-numeric: tabular-nums; }
 .r-timer-label b { font-weight: 800; }
 .r-timer-label.tick { animation: r-tick .45s ease-out; }
 .r-timer[data-mode=urgent] .r-timer-label b { color: #fff; }

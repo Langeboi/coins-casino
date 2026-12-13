@@ -110,10 +110,10 @@ test('coinflip: heads and tails are 50/50 over many seeds', () => {
   assert.ok(Math.abs(heads / 20000 - 0.5) < 0.015, `heads ${heads}`);
 });
 
-test('jackpot: waits for a second player, counts down, draws by ticket, pays 95% of the pot', () => {
+test('jackpot: waits for 5 players, counts down a minute, draws by ticket, pays 95% of the pot', () => {
   const jp = createJackpot(db, { now });
   jp.tick();
-  const a = user('Ida'), b = user('Jon'), c = user('Kim');
+  const a = user('Ida'), b = user('Jon'), c = user('Kim'), d4 = user('Liv'), e5 = user('Mo');
   const before = sumBalances();
   jp.enter(a, { amount: 100 });
   jp.enter(a, { amount: 50 });
@@ -127,12 +127,17 @@ test('jackpot: waits for a second player, counts down, draws by ticket, pays 95%
   assert.strictEqual(wagered(a), 0);
   jp.enter(a, { amount: 100 });
   jp.enter(b, { amount: 300 });
+  assert.strictEqual(jp.state(null).round.status, 'waiting', 'two players is not enough');
+  assert.throws(() => jp.leave(a), /Other players have joined/);
+  jp.enter(c, { amount: 100 });
+  jp.enter(d4, { amount: 100 });
+  assert.strictEqual(jp.state(null).round.status, 'waiting');
+  jp.enter(e5, { amount: 400 });
   s = jp.state(null);
   assert.strictEqual(s.round.status, 'countdown');
+  assert.strictEqual(config.jackpot.roundSeconds, 60);
   assert.strictEqual(s.round.endsAt, clock + config.jackpot.roundSeconds * 1000);
-  assert.throws(() => jp.leave(a), /round has started/);
-  jp.enter(c, { amount: 100 });
-  assert.deepStrictEqual(jp.state(null).round.players.map((p) => p.chance), [0.2, 0.6, 0.2]);
+  assert.deepStrictEqual(s.round.players.map((p) => p.chance), [0.1, 0.3, 0.1, 0.1, 0.4]);
   clock += config.jackpot.roundSeconds * 1000;
   assert.throws(() => jp.enter(c, { amount: 1 }), /closed/);
   jp.tick();
@@ -140,24 +145,57 @@ test('jackpot: waits for a second player, counts down, draws by ticket, pays 95%
   const r = s.round;
   assert.strictEqual(r.status, 'drawn');
   assert.strictEqual(fair.sha256(r.serverSeed), r.hash);
-  assert.strictEqual(r.payout, 475_00);
-  assert.strictEqual(r.rake, 25_00);
+  assert.strictEqual(r.payout, 950_00);
+  assert.strictEqual(r.rake, 50_00);
   const entries = db.prepare('SELECT * FROM jackpot_entries WHERE round_id = ? ORDER BY id').all(r.id);
   const d = draw(r.serverSeed, r.id, entries);
   assert.strictEqual(d.ticket, r.winningTicket);
   assert.strictEqual(d.hash, r.entriesHash);
   const winnerId = entries[d.index].user_id;
-  const ids = [a, b, c];
-  for (const id of ids) assert.strictEqual(bal(id), 1000_00 - entries.filter((e) => e.user_id === id).reduce((x, e) => x + e.amount, 0) + (id === winnerId ? 475_00 : 0));
-  assert.strictEqual(before - sumBalances(), 25_00);
-  assert.deepStrictEqual(ids.map(wagered), [100_00, 300_00, 100_00]);
-  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM bets WHERE game = 'jackpot' AND nonce = ?").get(r.id).n, 3);
+  const ids = [a, b, c, d4, e5];
+  for (const id of ids) assert.strictEqual(bal(id), 1000_00 - entries.filter((e) => e.user_id === id).reduce((x, e) => x + e.amount, 0) + (id === winnerId ? 950_00 : 0));
+  assert.strictEqual(before - sumBalances(), 50_00);
+  assert.deepStrictEqual(ids.map(wagered), [100_00, 300_00, 100_00, 100_00, 400_00]);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM bets WHERE game = 'jackpot' AND nonce = ?").get(r.id).n, 5);
   // Next round opens after the spin and the winner screen.
   assert.throws(() => jp.enter(a, { amount: 1 }), /closed/);
   clock += (config.jackpot.spinSeconds + config.jackpot.showSeconds) * 1000;
   jp.tick();
   assert.strictEqual(jp.state(null).round.status, 'waiting');
-  assert.strictEqual(jp.state(null).history[0].pot, 500_00);
+  assert.strictEqual(jp.state(null).history[0].pot, 1000_00);
+  assert.ok(ledger.audit(db).ok);
+});
+
+test('jackpot: fewer than 5 players draws by itself 5 minutes after the first entry; a lone player keeps waiting', () => {
+  const jp = createJackpot(db, { now });
+  clock += 60_000; jp.tick(); // finish whatever round the last test left
+  const a = user('Nia'), b = user('Oli'), c = user('Pia');
+  jp.enter(a, { amount: 100 });
+  const t0 = clock;
+  assert.strictEqual(jp.state(null).round.deadline, t0 + config.jackpot.fallbackSeconds * 1000);
+  clock += 60_000;
+  jp.enter(b, { amount: 100 });
+  jp.enter(c, { amount: 100 });
+  clock = t0 + config.jackpot.fallbackSeconds * 1000 - 1;
+  jp.tick();
+  assert.strictEqual(jp.state(null).round.status, 'waiting');
+  clock += 1;
+  assert.throws(() => jp.enter(user('Q'), { amount: 1 }), /closed/);
+  jp.tick();
+  assert.strictEqual(jp.state(null).round.status, 'drawn');
+  assert.strictEqual(jp.state(null).round.payout, 285_00);
+
+  // Next round: one player alone past the deadline keeps waiting; a second player starts the short countdown.
+  clock += (config.jackpot.spinSeconds + config.jackpot.showSeconds) * 1000;
+  jp.tick();
+  jp.enter(a, { amount: 10 });
+  clock += config.jackpot.fallbackSeconds * 1000 + 1000;
+  jp.tick();
+  assert.strictEqual(jp.state(null).round.status, 'waiting');
+  jp.enter(b, { amount: 10 });
+  const s = jp.state(null).round;
+  assert.strictEqual(s.status, 'countdown');
+  assert.strictEqual(s.endsAt, clock + config.jackpot.lateSeconds * 1000);
   assert.ok(ledger.audit(db).ok);
 });
 

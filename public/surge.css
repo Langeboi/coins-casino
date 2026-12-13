@@ -19,8 +19,8 @@
   width: 54px; height: 50px; border-radius: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: #1d1e23; border: 1px solid #2c2e35; color: #6d7078; transition: background .25s, border-color .25s, color .25s, box-shadow .25s;
 }
-.sg-slot b { font: 700 15px/1 'Space Grotesk', Inter, sans-serif; }
-.sg-slot span { font: 700 12px/1 'Space Grotesk', Inter, sans-serif; margin-top: 4px; min-height: 12px; }
+.sg-slot b { font: 700 15px/1 var(--font); }
+.sg-slot span { font: 700 12px/1 var(--font); margin-top: 4px; min-height: 12px; }
 .sg-slot.lit { background: #16231e; border-color: #7dd3ae; color: #e9fff5; box-shadow: 0 0 0 1px #7dd3ae33, 0 0 18px #7dd3ae40; }
 .sg-slot.lit span { color: var(--primary); }
 .sg-slot.lit.mid span { color: #b6f0d6; }
@@ -41,7 +41,7 @@
 .sg-charge { position: absolute; left: 14px; bottom: 76px; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px;
   background: #16231ef0; border: 1px solid #7dd3ae; box-shadow: 0 0 18px #7dd3ae33; z-index: 24; animation: bjtag .3s ease-out; max-width: 46%; }
 .sg-charge i { font-style: normal; color: var(--primary); font-size: 16px; }
-.sg-charge b { font: 700 20px/1 'Space Grotesk', Inter, sans-serif; color: #e9fff5; }
+.sg-charge b { font: 700 20px/1 var(--font); color: #e9fff5; }
 .sg-charge span { font-size: 12px; color: #a9c9bb; line-height: 1.2; }
 .sg-charge.using { animation: sgpulse 1.6s ease-in-out infinite; }
 @keyframes sgpulse { 50% { box-shadow: 0 0 28px #7dd3ae66; } }

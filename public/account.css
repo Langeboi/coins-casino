@@ -1,7 +1,10 @@
 /* Profile + Bonuses pages */
 .avatar { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden; flex: none; color: #fff; font-weight: 800; line-height: 1; vertical-align: middle; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.profile-btn { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 1px solid var(--line); border-radius: 999px; font-weight: 700; }
+.profile-btn { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 1px solid var(--line); border-radius: 999px; font-weight: 700; white-space: nowrap; min-width: 0; flex: none; }
+.profile-btn > span:not(.avatar):not(.lvl) { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+/* Half-window widths: the name gives way first, so the chip stays one line (avatar + level). */
+@media (max-width: 1100px) { .profile-btn > span:not(.avatar):not(.lvl) { max-width: 72px; } }
 .profile-btn:hover, .nav-bonus:hover { background: var(--panel2); }
 .nav-bonus { padding: 8px 12px; border-radius: 8px; font-weight: 600; color: var(--muted); }
 .nav-bonus:hover { color: var(--text); }
@@ -31,7 +34,15 @@ button.link { background: none; padding: 0 0 0 6px; color: var(--accent); font-s
 .offer-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .offer-tag { width: 64px; height: 64px; border-radius: 12px; background: var(--accent); color: #111; font-weight: 900; font-size: 20px; display: flex; align-items: center; justify-content: center; }
 .offer h3 { font-size: 15px; margin: 22px 0 8px; }
-.calc { gap: 24px; align-items: end; } .calc b { font-size: 18px; }
+.calc-box { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: var(--bg); max-width: 720px; }
+.calc-in { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.calc-in label { min-width: 0; }
+.calc-in select, .calc-in input { width: 100%; min-width: 0; }
+.calc-out { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
+.calc-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 8px; background: var(--panel2); }
+.calc-stat span { font-size: 12px; color: var(--muted); }
+.calc-stat b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.calc-stat.hl b { color: var(--accent); }
 ol.rules { padding-left: 20px; margin: 0; color: var(--text); } ol.rules li { margin-bottom: 6px; color: #c9ccd6; }
 #ptab .card, .offer, .bonus-history { overflow-x: auto; }
 @media (max-width: 700px) {
@@ -51,8 +62,9 @@ ol.rules { padding-left: 20px; margin: 0; color: var(--text); } ol.rules li { ma
 .offer-tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 2px; }
 .offer-tile.next { border-color: var(--accent); background: linear-gradient(160deg, rgba(242,182,50,.12), var(--panel2) 60%); }
 .offer-tile.used { opacity: .72; }
-.offer-tile-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
-.offer-n { font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+.offer-tile-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 4px; }
+.offer-tile-top .badge { white-space: nowrap; }
+.offer-n { white-space: nowrap; font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
 .offer-pct { font: 700 34px/1.1 var(--font-num); color: var(--accent); }
 .offer-ex { color: var(--muted); margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .bonus-active.dep-only { border-color: var(--primary); }

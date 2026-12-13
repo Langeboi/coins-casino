@@ -104,6 +104,7 @@ function createChat(db, { now = () => Date.now() } = {}) {
 
   // A logged-in player says something.
   function post(user, rawText) {
+    if (!config.chat.enabled) throw new AppError('Chat is coming soon', 403);
     const text = clean(rawText);
     const until = mutedUntil(user.id);
     if (until) throw new AppError(`You are muted in chat until ${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC`, 403);

@@ -33,7 +33,7 @@ async function viewRewards(v) {
   const ach = st.achievements;
   const unclaimed = ach.filter((a) => a.done && !a.claimed).length;
   v.innerHTML = `
-    <div class="card rw-hero"><div><h1>Rewards</h1><p class="muted" style="margin:0">Free Coins every day: open your daily case, claim reloads, unlock achievements and redeem promo codes. Catch rains in the chat and climb the <a href="#/races" class="link">wager races</a>.</p></div>
+    <div class="card rw-hero"><div><h1>Rewards</h1><p class="muted" style="margin:0">Free Coins every day: open your daily case, claim reloads, unlock achievements and redeem promo codes. ${state.cfg.chat?.enabled ? 'Catch rains in the chat and climb' : 'Climb'} the <a href="#/races" class="link">wager races</a>.</p></div>
       <form class="rw-promo" id="rw-promo" autocomplete="off"><label>Promo code<div class="row"><input id="rw-code" placeholder="Enter code" maxlength="32" style="text-transform:uppercase"><button class="btn-primary" type="submit">Redeem</button></div></label></form></div>
     <div class="rw-grid">
       <div class="card rw-case">

@@ -32,7 +32,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 /* Fields */
 .bet-panel input, .bet-panel select, .crash-panel input, .crash-panel select {
   height: var(--ctl-h); min-height: 0; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--ctl-r);
-  background-color: var(--field); color: var(--text); font: 700 15px var(--font-num, Inter), Inter, system-ui, sans-serif;
+  background-color: var(--field); color: var(--text); font: 700 15px var(--font);
 }
 .bet-panel select, .crash-panel select {
   -webkit-appearance: none; appearance: none; padding-right: 32px; cursor: pointer;
@@ -47,7 +47,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 /* Bet amount: one field with the coin, the number and ½ / 2× / Max inside it. */
 .pa-field { height: var(--ctl-h); padding-left: 12px; border: 1px solid var(--field-line); border-radius: var(--ctl-r); background: var(--field); overflow: hidden; }
 .pa-field:focus-within { border-color: var(--cta); }
-.bet-panel .pa-field input, .crash-panel .pa-field input, .pa-field input { height: 100%; border: 0; background: transparent; padding: 0 8px; font: 700 15px var(--font-num, Inter), Inter, system-ui, sans-serif; }
+.bet-panel .pa-field input, .crash-panel .pa-field input, .pa-field input { height: 100%; border: 0; background: transparent; padding: 0 8px; font: 700 15px var(--font); }
 .pa-field button { height: 100%; min-height: 0 !important; padding: 0 11px; background: transparent; border: 0; border-left: 1px solid var(--field-line); border-radius: 0; color: #c9cbd1; font-size: 13px; font-weight: 700; }
 .pa-field button:hover { background: var(--chip); color: var(--text); }
 @media (pointer: coarse) { .pa-field input { font-size: 16px !important; } }

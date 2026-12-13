@@ -450,7 +450,7 @@ function viewJackpot(v) {
       : '<li class="empty muted">Nobody in yet. Be the first.</li>';
     const me = r.players.find((p) => p.mine);
     $('#jpme').innerHTML = me ? `<span>Your stake <b class="num">${coins(me.amount)}</b></span><span>Chance <b class="num">${pvpPct(me.chance)}</b></span>` : '';
-    $('#jpleave').classList.toggle('hidden', !(me && r.status === 'waiting'));
+    $('#jpleave').classList.toggle('hidden', !(me && r.status === 'waiting' && r.players.length === 1));
     $('#jpgo').disabled = r.status === 'drawn';
     $('#jpfair').innerHTML = r.status === 'drawn' && !spinning
       ? `<span>Ticket <b class="num">${r.winningTicket}</b> of ${r.total}</span><span title="Server seed">Seed <code>${esc(r.serverSeed)}</code></span><span title="Entries hash">Entries <code>${esc(r.entriesHash)}</code></span>`
@@ -465,13 +465,24 @@ function viewJackpot(v) {
     if (!r || !alive()) return;
     const t = Date.now() + offset();
     let status, time = '', phase, frac = 0;
-    if (r.status === 'waiting') { phase = 'waiting'; status = r.players.length ? 'Waiting for a second player' : 'Waiting for players'; }
-    else if (r.status === 'countdown') {
+    const clock = (ms) => { const sec = Math.ceil(ms / 1000); return ms >= 10_000 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${(ms / 1000).toFixed(1)}s`; };
+    if (r.status === 'waiting') {
+      phase = 'waiting';
+      const need = st.minPlayers || 5, n = r.players.length;
+      const left = r.deadline ? Math.max(0, r.deadline - t) : null;
+      if (!n) status = `Waiting for ${need} players`;
+      else if (left === 0 && n < 2) status = 'Waiting for a second player';
+      else {
+        status = `${n} of ${need} players`;
+        time = `Draws in ${clock(left)}`;
+        frac = left / ((st.fallbackSeconds || 300) * 1000);
+      }
+    } else if (r.status === 'countdown') {
       const left = Math.max(0, r.endsAt - t);
-      frac = left / (st.roundSeconds * 1000);
+      frac = Math.min(1, left / (st.roundSeconds * 1000));
       phase = left <= 5000 ? 'urgent' : 'countdown';
       status = left <= 5000 ? 'Last chance!' : 'Drawing in';
-      time = `${(left / 1000).toFixed(1)}s`;
+      time = clock(left);
     } else if (t < r.drawnAt + st.spinSeconds * 1000) { phase = 'spinning'; status = 'Spinning…'; }
     else { phase = 'won'; status = 'Next round soon'; }
     stage.className = `card jp-stage st-${phase}`;

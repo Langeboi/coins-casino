@@ -2,7 +2,30 @@
 // v2 key: the chat now starts hidden for everyone until they open it.
 const CHAT_KEY = 'chat-open-v2';
 
+// While the chat is off (config.chat.enabled, CHAT=1 on the server) the panel is a "Coming soon" card and the
+// rain strip just says the forecast is sunny. The top-bar button still opens and closes it.
+function startChatSoon() {
+  const panel = document.createElement('aside');
+  panel.className = 'chat chat-soon';
+  panel.innerHTML = `
+    <div class="chat-head"><b>Chat</b><button class="chat-close" title="Hide chat" aria-label="Hide chat">×</button></div>
+    <div class="chat-rain idle sunny"><span class="cr-ico" aria-hidden="true">☀️</span><div class="cr-body"><b>Forecast shows sunny days</b><span>No rain in sight</span></div></div>
+    <div class="chat-soon-body">
+      <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M10 12h28a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H22l-8 6v-6h-4a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="17" cy="23" r="2" fill="currentColor"/><circle cx="24" cy="23" r="2" fill="currentColor"/><circle cx="31" cy="23" r="2" fill="currentColor"/></svg>
+      <b>Coming soon</b>
+      <span>Live chat is on its way. Check back later.</span>
+    </div>`;
+  document.body.appendChild(panel);
+  const setOpen = (open) => { document.body.classList.toggle('chat-open', open); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); };
+  if (innerWidth >= 1280) setOpen(localStorage.getItem(CHAT_KEY) === '1'); else document.body.classList.remove('chat-open');
+  $('#chat-toggle').addEventListener('click', () => setOpen(!document.body.classList.contains('chat-open')));
+  $('.chat-close', panel).addEventListener('click', () => setOpen(false));
+  document.body.addEventListener('click', (e) => { if (e.target === document.body && innerWidth <= 900 && document.body.classList.contains('chat-open')) setOpen(false); });
+  startChat.refresh = () => {};
+}
+
 function startChat() {
+  if (!state.cfg.chat?.enabled) return startChatSoon();
   const panel = document.createElement('aside');
   panel.className = 'chat';
   panel.innerHTML = `

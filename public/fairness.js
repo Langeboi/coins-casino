@@ -256,7 +256,7 @@ const FAIR_GAMES = {
     },
   },
   crash: {
-    label: 'Crash', kind: 'round', inputs: [], floats: () => 1,
+    label: 'CrashX', kind: 'round', inputs: [], floats: () => 1,
     render(f) {
       const m = crashFromFloat(f[0]);
       const edge = state.cfg.crash.houseEdge;
@@ -454,14 +454,14 @@ function renderFairHow(el) {
       <li><b>When you rotate</b>, the old server seed is revealed. Hash it and compare with what you were shown, then recompute any bet on the <a class="link" href="#/fairness/verify">verifier</a> or with your own code.</li>
     </ol>
     <h2>Shared tables</h2>
-    <p class="muted">Roulette, Mega Roulette and Crash have one result for everybody, so each round gets its own server seed. Its hash is on the table while bets are open, and the seed is shown when the round ends. The client seed is the game name (<span class="mono">roulette</span>, <span class="mono">mega</span> or <span class="mono">crash</span>) and the nonce is the round number.</p>
+    <p class="muted">Roulette, Mega Roulette and CrashX have one result for everybody, so each round gets its own server seed. Its hash is on the table while bets are open, and the seed is shown when the round ends. The client seed is the game name (<span class="mono">roulette</span>, <span class="mono">mega</span> or <span class="mono">crash</span>) and the nonce is the round number.</p>
     <p class="muted">Coinflip and Jackpot are player against player. Each game or round has its own server seed with its hash shown from the start. Coinflip mixes in both players' client seeds; Jackpot uses a hash of all the entries, so nobody can know the winner while people are still joining.</p>
     <h2>Turning numbers into results</h2>
     <table class="list"><tr><th>Game</th><th>Rule</th></tr>
       <tr><td>Dice</td><td>roll = floor(float × 10000) / 100, giving 0.00–99.99</td></tr>
       <tr><td>Plinko</td><td>one float per row: below 0.5 goes left, otherwise right</td></tr>
       <tr><td>Roulette</td><td>slot = floor(float × ${state.cfg.roulette.slots}); 0 green, 1–7 red, 8–14 black${state.cfg.roulette.bonus ? `. Bonus round (red/black ${state.cfg.roulette.bonus.payout.red}x, green ${state.cfg.roulette.bonus.payout.green}x) when the second float &lt; 1/${Math.round(1 / state.cfg.roulette.bonus.chance)}, or when an admin triggered it (shown on the round)` : ''}</td></tr>
-      <tr><td>Crash</td><td>floor(100 × ${1 - state.cfg.crash.houseEdge} / (1 − float)) / 100, between 1.00x and ${state.cfg.crash.maxMultiplier}x</td></tr>
+      <tr><td>CrashX</td><td>floor(100 × ${1 - state.cfg.crash.houseEdge} / (1 − float)) / 100, between 1.00x and ${state.cfg.crash.maxMultiplier}x</td></tr>
       <tr><td>Blackjack, Baccarat</td><td>each card = floor(float × 52) from an infinite deck, dealt in order</td></tr>
       <tr><td>Limbo</td><td>floor(${1 - state.cfg.limbo.houseEdge} / (1 − float) × 100) / 100, you win if it reaches your target</td></tr>
       <tr><td>Mines, Towers</td><td>each float picks one of the tiles still free (floor(float × tiles left)) until all mines or skulls are placed</td></tr>
