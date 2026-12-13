@@ -65,13 +65,13 @@ function viewMega(v) {
 
   const canvas = $('#mwheel'), ctx = canvas.getContext('2d'), box = $('#mbox');
   const L = {
-    st: null, offset: 0, wheel: null, face: null, size: 0, dpr: 1,
+    st: null, wheel: null, face: null, size: 0, dpr: 1,
     angle: 0, // degrees, clockwise. The wheel coordinate under the pointer is (-angle) mod 360.
     anim: null, animatedRound: null, resultFor: null, resultHtml: '', poll: null, raf: null,
     win: null, burst: [],
   };
   const alive = () => document.body.contains(v) && v.contains(canvas);
-  const serverNow = () => Date.now() + L.offset;
+  const serverNow = () => serverClock.now();
   const segDeg = () => 360 / L.wheel.length;
   const mod = (a, n) => ((a % n) + n) % n;
   // Angle that puts fraction f (0..1, clockwise inside the segment) of segment i under the pointer.
@@ -228,9 +228,9 @@ function viewMega(v) {
   async function refresh() {
     if (!alive()) return stop();
     try {
-      const t0 = Date.now();
+      const t0 = serverClock.mark();
       const st = await api('/api/games/mega/state');
-      L.offset = st.serverTime - (t0 + Date.now()) / 2;
+      serverClock.sample(st.serverTime, t0, serverClock.mark());
       apply(st);
     } catch { /* keep polling */ }
   }
@@ -346,19 +346,23 @@ function viewMega(v) {
     v.querySelectorAll('[data-p]').forEach((b) => (b.disabled = !betting));
   }
 
-  // Timer bar under the wheel and the hub in its middle.
+  // Timer bar under the wheel and the hub in its middle. Runs every frame, so elements are looked up once
+  // and styles are only written when they change.
+  const els = { timer: $('#mtimer'), bar: $('#mbar'), lbl: $('#mtime'), info: $('#minfo'), big: $('#mhubbig'), sub: $('#mhubsub'), hub: $('#mhub') };
+  const setWidth = (pct) => { const w = `${pct.toFixed(2)}%`; if (els.bar.style.width !== w) els.bar.style.width = w; };
   function tickClock() {
     const st = L.st;
     if (!st?.round) return;
-    const timer = $('#mtimer'), bar = $('#mbar'), lbl = $('#mtime'), info = $('#minfo'), big = $('#mhubbig'), sub = $('#mhubsub'), hub = $('#mhub');
+    const { timer, bar, lbl, info, big, sub, hub } = els;
     const setHtml = (el, html) => { if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } };
     const setMode = (m) => { if (timer.dataset.mode !== m) { timer.dataset.mode = m; hub.dataset.mode = m; } };
     const r = st.round, t = serverNow();
     if (r.phase === 'betting' && t < r.bettingEndsAt) {
       const left = r.bettingEndsAt - t;
       const frac = Math.min(1, left / (st.bettingSeconds * 1000));
-      bar.style.width = `${frac * 100}%`;
-      bar.style.setProperty('--hue', String(Math.round(8 + 37 * Math.min(1, frac * 2))));
+      setWidth(frac * 100);
+      const hue = String(Math.round(8 + 37 * Math.min(1, frac * 2)));
+      if (bar.dataset.hue !== hue) { bar.dataset.hue = hue; bar.style.setProperty('--hue', hue); }
       setMode(left <= 5000 ? 'urgent' : 'betting');
       const sec = Math.ceil(left / 1000);
       if (left <= 5000 && timer.dataset.sec !== String(sec)) {
@@ -371,12 +375,12 @@ function viewMega(v) {
     } else if (r.phase !== 'spinning') {
       const closingMs = (st.closingSeconds || 0) * 1000;
       const left = Math.max(0, (r.spinsAt ?? r.bettingEndsAt) - t);
-      bar.style.width = closingMs ? `${(left / closingMs) * 100}%` : '0%';
+      setWidth(closingMs ? (left / closingMs) * 100 : 0);
       setMode('closing');
       setHtml(lbl, 'Bets closing…');
       setHtml(big, '…'); setHtml(sub, 'Bets closed');
     } else {
-      bar.style.width = '0%';
+      setWidth(0);
       const done = L.resultFor === r.id;
       setMode(done ? 'result' : 'rolling');
       setHtml(lbl, done ? `Next round in <b>${Math.max(0, (r.nextRoundAt - t) / 1000).toFixed(1)}s</b>` : 'Spinning…');

@@ -180,10 +180,12 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     const userId = auth.userFromToken(db, req.cookies.sid)?.id ?? null;
     let open = true;
     res.on('close', () => { open = false; });
+    const heldFrom = Date.now();
     crashTable.waitForChange(req.query.v, 15_000).then(() => {
       if (!open) return;
       crashTable.tick();
-      res.json(crashTable.state(userId));
+      // How long the request waited here for a change, so the browser can tell it from network time (public/clock.js).
+      res.json({ ...crashTable.state(userId), heldMs: Date.now() - heldFrom });
     }).catch(next);
   });
   // Public: PvP coinflip lobbies and the jackpot pot. Long-poll like crash (?v=<version>).
