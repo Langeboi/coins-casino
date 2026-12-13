@@ -463,3 +463,6 @@ body .mtile:not(:disabled):hover, body .ttile:not(:disabled):not(.safe):not(.sku
 /* No native spinner arrows on number fields, site-wide (amounts are typed or set with the ½ / 2x / Max buttons). */
 input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
 input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+/* No visible scrollbars anywhere: pages, panels and tables still scroll (wheel, trackpad, touch, keys). */
+html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+::-webkit-scrollbar { display: none; width: 0; height: 0; }
