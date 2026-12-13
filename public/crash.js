@@ -14,7 +14,7 @@ function viewCrash(v) {
     <div class="crash-layout">
       <div class="card crash-panel">
         <div class="seg" id="cmode"><button data-mode="manual" class="on">Manual</button><button data-mode="auto">Auto</button></div>
-        ${amountInput('camt')}
+        ${panelAmount('camt')}
         <label><span>Auto cash-out <span id="ctnote">(optional)</span></span><input id="ctarget" type="number" step="0.01" min="1.01" placeholder="Off"></label>
         <details class="crash-auto hidden" id="cauto">
           <summary>Autobet settings</summary>
