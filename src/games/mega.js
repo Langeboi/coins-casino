@@ -1,4 +1,4 @@
-// Mega Roulette: one shared wheel with a fixed pointer. Players bet on a multiplier (1x, 2x, 5x or 50x);
+// Mega Roulette: one shared wheel with a fixed pointer. Players bet on a multiplier (1x, 3x, 5x or 50x);
 // when the wheel stops on that multiplier the bet wins the multiplier on top of the stake
 // (1x pays 1:1 = 2x back, 50x pays 50:1 = 51x back). Dead segments pay nobody.
 //
@@ -18,10 +18,10 @@ const { tx } = require('../db');
 const { AppError } = require('../errors');
 const { parseAmount, recordBet } = require('./common');
 
-const PICKS = ['1', '2', '5', '50'];
+const PICKS = ['1', '3', '5', '50'];
 
 // Builds the wheel from config.mega.counts: 50x at the top (index 0), dead segments and 5x spread evenly,
-// and 1x/2x filling the gaps in a steady 3:2 rhythm. Same input, same wheel, so the layout is fixed.
+// and 1x/3x filling the gaps evenly. Same input, same wheel, so the layout is fixed.
 function buildWheel(counts) {
   const n = Object.values(counts).reduce((s, c) => s + c, 0);
   const wheel = new Array(n).fill(null);
@@ -36,9 +36,9 @@ function buildWheel(counts) {
   placeSpread('0', counts['0'], 0.5);
   placeSpread('5', counts['5'], 0.25);
   const free = wheel.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0);
-  const twos = counts['2'];
+  const threes = counts['3'];
   free.forEach((i, j) => {
-    wheel[i] = Math.floor(((j + 1) * twos) / free.length) > Math.floor((j * twos) / free.length) ? '2' : '1';
+    wheel[i] = Math.floor(((j + 1) * threes) / free.length) > Math.floor((j * threes) / free.length) ? '3' : '1';
   });
   return wheel;
 }
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS mega_rounds (
   starts_at INTEGER NOT NULL,        -- epoch ms
   betting_ends_at INTEGER NOT NULL,  -- epoch ms
   segment INTEGER,                   -- index into the wheel
-  pick TEXT,                         -- '0' (dead), '1', '2', '5' or '50'
+  pick TEXT,                         -- '0' (miss), '1', '3', '5' or '50' (older rounds may hold '2')
   status TEXT NOT NULL DEFAULT 'betting' -- betting | settled
 );
 CREATE TABLE IF NOT EXISTS mega_bets (
@@ -122,7 +122,7 @@ function createMega(db, { now = Date.now } = {}) {
 
   function placeBet(userId, body) {
     const pick = String(body.pick ?? '');
-    if (!PICKS.includes(pick)) throw new AppError('Pick 1x, 2x, 5x or 50x');
+    if (!PICKS.includes(pick)) throw new AppError('Pick 1x, 3x, 5x or 50x');
     const amount = parseAmount(body.amount);
     return tx(db, () => {
       const r = current();

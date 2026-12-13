@@ -139,6 +139,6 @@ textarea:focus { outline: none; border-color: var(--primary); }
 .fv-trow span { aspect-ratio: auto; height: 26px; font-size: 14px; }
 .fv-trow em { position: absolute; left: -22px; top: 4px; font-style: normal; font-size: 11px; color: var(--muted); }
 .fv-mega { display: inline-flex; min-width: 84px; padding: 4px 14px; border-radius: 10px; justify-content: center; background: var(--panel3); }
-.fv-mega.m1 { background: #3d8bfd; } .fv-mega.m2 { background: #22c47a; } .fv-mega.m5 { background: #ff4d6d; } .fv-mega.m50 { background: #ffc23d; color: #111; } .fv-mega.m0 { background: #1c2430; color: var(--muted); }
+.fv-mega.m1 { background: #7ea6ee; color: #10131a; } .fv-mega.m2, .fv-mega.m3 { background: #5cc995; color: #0c1a13; } .fv-mega.m5 { background: #e07a88; color: #1d0e11; } .fv-mega.m50 { background: #e2c27a; color: #1d1708; } .fv-mega.m0 { background: var(--panel3); color: var(--muted); }
 .fv-coin { display: inline-flex; width: 52px; height: 52px; border-radius: 50%; align-items: center; justify-content: center; font-size: 22px; background: var(--accent); color: #111; }
 .fv-coin.tails { background: #93a0b4; }

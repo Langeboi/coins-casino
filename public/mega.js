@@ -2,9 +2,9 @@
 // helpers ($, api, esc, coins, toast, panelAmount…) at call time.
 // The server decides the segment when betting closes (src/games/mega.js). The browser only animates the wheel
 // to that segment with one smooth slowdown; the pointer never moves. Every spin ends on the real result.
-const MEGA_PICKS = ['1', '2', '5', '50'];
-// Four clearly different hues so a segment reads at a glance without a label. Misses are near-black.
-const MEGA_COLORS = { 0: '#1c2430', 1: '#3d8bfd', 2: '#22c47a', 5: '#ff4d6d', 50: '#ffc23d' };
+const MEGA_PICKS = ['1', '3', '5', '50'];
+// Muted Graphite tones (the same family as Jackpot/Coinflip), still clearly different at a glance. Misses are charcoal.
+const MEGA_COLORS = { 0: '#2a2b31', 1: '#7ea6ee', 2: '#5cc995', 3: '#5cc995', 5: '#e07a88', 50: '#e2c27a' };
 const MEGA_SPIN_MS = 11000; // wheel animation; the server keeps the result up for spinSeconds in total
 
 // Autobet survives leaving and coming back to the page (not a reload).
@@ -40,7 +40,7 @@ function viewMega(v) {
         <div class="m-wheel-wrap" id="mwrap">
           <div class="m-wheel-box" id="mbox">
             <canvas id="mwheel"></canvas>
-            <svg class="m-pointer" id="mptr" viewBox="0 0 28 30" aria-hidden="true"><path d="M3 3 H25 L14 27 Z" fill="#f4f6fa" stroke="#0b1017" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 6 H20 L14 19 Z" fill="#f2b632"/></svg>
+            <svg class="m-pointer" id="mptr" viewBox="0 0 20 22" aria-hidden="true"><path d="M2 2 H18 L10 20 Z" fill="#ecedef" stroke="#0f1012" stroke-width="2" stroke-linejoin="round"/></svg>
             <div class="m-hub" id="mhub"><span class="m-hub-big" id="mhubbig">…</span><span class="m-hub-sub" id="mhubsub">Connecting…</span></div>
           </div>
         </div>
@@ -81,7 +81,7 @@ function viewMega(v) {
 
   // ---------------------------------------------------------------- drawing
   // Wheel geometry, as fractions of the radius: segments run from the hub to the rim ring.
-  const SEG_IN = 0.8, SEG_OUT = 0.985;
+  const SEG_IN = 0.85, SEG_OUT = 0.965;
   const shade = (hex, k) => {
     const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(k < 0 ? c * (1 + k) : c + (255 - c) * k);
     return `rgb(${f(n >> 16)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
@@ -102,7 +102,7 @@ function viewMega(v) {
     const n = L.wheel.length, step = (Math.PI * 2) / n;
     g.translate(c, c);
     // Dark base the ring tiles sit on; the gaps between tiles show it.
-    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = '#0d131b'; g.fill();
+    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = '#131417'; g.fill();
     // Ring of flat colour tiles with a small gap between each.
     const gap = Math.min(step * 0.18, (1.6 * dpr) / (R * SEG_OUT));
     for (let i = 0; i < n; i++) {
@@ -110,23 +110,10 @@ function viewMega(v) {
       const a0 = -Math.PI / 2 + i * step + gap / 2, a1 = a0 + step - gap;
       g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a1); g.arc(0, 0, R * SEG_IN, a1, a0, true); g.closePath();
       g.fillStyle = col; g.fill();
-      // Lighter outer lip gives each tile a bit of shape without a gradient wash.
-      g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a1); g.arc(0, 0, R * (SEG_OUT - 0.035), a1, a0, true); g.closePath();
-      g.fillStyle = '#ffffff2e'; g.fill();
-      g.beginPath(); g.arc(0, 0, R * (SEG_IN + 0.03), a0, a1); g.arc(0, 0, R * SEG_IN, a1, a0, true); g.closePath();
-      g.fillStyle = '#00000038'; g.fill();
-    }
-    // The 50x tile glows.
-    const top = L.wheel.indexOf('50');
-    if (top >= 0) {
-      const a0 = -Math.PI / 2 + top * step + gap / 2, a1 = a0 + step - gap;
-      g.save(); g.shadowColor = '#ffd166'; g.shadowBlur = 18 * dpr;
-      g.beginPath(); g.arc(0, 0, R * SEG_OUT, a0, a1); g.arc(0, 0, R * SEG_IN, a1, a0, true); g.closePath();
-      g.strokeStyle = '#fff1c2'; g.lineWidth = 1.5 * dpr; g.stroke(); g.restore();
     }
     // Big dark centre with two faint rings and soft light from the top.
     const disc = g.createLinearGradient(0, -R * 0.75, 0, R * 0.75);
-    disc.addColorStop(0, '#1c2533'); disc.addColorStop(1, '#111821');
+    disc.addColorStop(0, '#1b1c20'); disc.addColorStop(1, '#18191d');
     g.beginPath(); g.arc(0, 0, R * (SEG_IN - 0.04), 0, Math.PI * 2); g.fillStyle = disc; g.fill();
     g.strokeStyle = '#ffffff12'; g.lineWidth = 1.5 * dpr;
     g.beginPath(); g.arc(0, 0, R * (SEG_IN - 0.04), 0, Math.PI * 2); g.stroke();
@@ -148,7 +135,7 @@ function viewMega(v) {
       const k = Math.min(1, (t - L.win.at) / 350);
       ctx.save(); ctx.globalAlpha = 0.55 * k;
       ctx.beginPath(); ctx.arc(0, 0, R * SEG_OUT, 0, Math.PI * 2); ctx.arc(0, 0, R * SEG_IN, 0, Math.PI * 2, true);
-      ctx.fillStyle = '#0b1017'; ctx.fill('evenodd'); ctx.restore();
+      ctx.fillStyle = '#0f1012'; ctx.fill('evenodd'); ctx.restore();
     }
     ctx.restore();
     if (L.win) {
@@ -157,7 +144,7 @@ function viewMega(v) {
       segPath(ctx, R, L.win.segment); ctx.save(); ctx.clip(); ctx.drawImage(L.face, -c, -c); ctx.restore();
       const pulse = Math.max(0, 1 - (t - L.win.at) / 2600);
       ctx.globalAlpha = 0.7 + 0.3 * Math.abs(Math.sin((t - L.win.at) / 170)) * pulse;
-      segPath(ctx, R, L.win.segment, SEG_IN, SEG_OUT); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * dpr; ctx.stroke();
+      segPath(ctx, R, L.win.segment, SEG_IN, SEG_OUT); ctx.strokeStyle = '#ecedef'; ctx.lineWidth = 2 * dpr; ctx.stroke();
       ctx.restore();
     }
     // Gold burst for a 50x.
@@ -211,9 +198,9 @@ function viewMega(v) {
     L.win = { segment: r.segment, at: t };
     if (r.pick === '50') {
       const dpr = L.dpr;
-      L.burst = Array.from({ length: 140 }, () => {
+      L.burst = Array.from({ length: 60 }, () => {
         const a = Math.random() * Math.PI * 2, sp = (2 + Math.random() * 6) * dpr;
-        return { x: 0, y: -L.size * 0.2 * dpr, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3 * dpr, s: (2 + Math.random() * 3) * dpr, life: 70 + Math.random() * 50, c: Math.random() < 0.7 ? '#f2b632' : '#fff3c4' };
+        return { x: 0, y: -L.size * 0.2 * dpr, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3 * dpr, s: (2 + Math.random() * 3) * dpr, life: 70 + Math.random() * 50, c: Math.random() < 0.7 ? '#e2c27a' : '#ecedef' };
       });
     }
     showResult(r);
