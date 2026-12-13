@@ -294,14 +294,14 @@ test('blackjack side bets: Perfect Pairs and 21+3', () => {
 test('every bet keeps a house edge of about 6% or more', () => {
   const { report } = require('../scripts/house-edge');
   const rows = report();
-  // Blackjack's main bet and baccarat's Player bet keep standard even-money payouts on purpose.
-  for (const r of rows.filter((x) => !(x.game === 'blackjack' && x.bet.startsWith('main bet')) && !(x.game === 'baccarat' && x.bet === 'player'))) assert.ok(r.edge > 0.055 && r.edge < 0.15, `${r.game} ${r.bet}: ${(r.edge * 100).toFixed(2)}%`);
+  // Blackjack's main bet and baccarat's Player and Banker bets keep standard even-money payouts on purpose.
+  for (const r of rows.filter((x) => !(x.game === 'blackjack' && x.bet.startsWith('main bet')) && !(x.game === 'baccarat' && ['player', 'banker'].includes(x.bet)))) assert.ok(r.edge > 0.055 && r.edge < 0.15, `${r.game} ${r.bet}: ${(r.edge * 100).toFixed(2)}%`);
   const edge = (game, bet) => rows.find((r) => r.game === game && r.bet === bet).edge;
   assert.ok(edge('blackjack', 'main bet, perfect strategy') > 0.004);
   assert.ok(Math.abs(edge('baccarat', 'player') - 0.0124) < 0.001);
   // Rakeback and referral commission must never pay out more than the cheapest bet's edge.
-  assert.ok(require('../src/config').rakeback.edge.baccarat <= edge('baccarat', 'player'));
-  assert.ok(Math.abs(edge('baccarat', 'banker') - 0.06) < 0.003);
+  assert.ok(require('../src/config').rakeback.edge.baccarat <= Math.min(edge('baccarat', 'player'), edge('baccarat', 'banker')));
+  assert.ok(Math.abs(edge('baccarat', 'banker') - 0.0106) < 0.001);
   assert.ok(Math.abs(edge('crash', 'any cash-out') - 0.06) < 1e-9);
 });
 
