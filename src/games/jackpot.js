@@ -101,8 +101,8 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
         if (won) ledger.post(db, uid, 'win', payout, `jackpot:${r.id}`);
       }
       if (chat && payout >= cfg.announceMinCoins) {
-        const u = db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(winnerId);
-        announce = `${displayName(u.first_name, u.last_name)} won the jackpot: ${(payout / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Coins with a ${(100 * stakes.get(winnerId) / d.total).toFixed(1)}% chance`;
+        const u = db.prepare('SELECT first_name, last_name, is_bot FROM users WHERE id = ?').get(winnerId);
+        if (!u.is_bot) announce = `${displayName(u.first_name, u.last_name)} won the jackpot: ${(payout / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Coins with a ${(100 * stakes.get(winnerId) / d.total).toFixed(1)}% chance`;
       }
     });
     feed.changed();

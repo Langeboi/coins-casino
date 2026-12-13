@@ -113,7 +113,13 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     try { const out = casino.wallet(req.body.toString('utf8'), req.headers); res.status(out.status).json(out.body); } catch (e) { next(e); }
   });
 
-  app.use('/api', security.sameOrigin, limit('api-ip', 600, MIN));
+  // Play mode: the betting bots (src/bots.js) all come from one IP, so they skip the per-IP limit. Per-user limits still apply.
+  const ipLimit = limit('api-ip', 600, MIN);
+  const isBot = (req) => {
+    const m = /(?:^|;\s*)sid=([0-9a-f]{64})/.exec(req.headers.cookie || '');
+    return !!(m && auth.userFromToken(db, m[1])?.is_bot);
+  };
+  app.use('/api', security.sameOrigin, config.MODE === 'play' ? (req, res, next) => (isBot(req) ? next() : ipLimit(req, res, next)) : ipLimit);
   app.use(express.json({ limit: '20kb', strict: true }));
   app.use(cookieParser());
   app.use(express.static(path.join(__dirname, '..', 'public'), { dotfiles: 'deny', index: 'index.html' }));

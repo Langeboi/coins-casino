@@ -59,6 +59,18 @@ module.exports = {
   // otherwise anyone can fake their IP with an X-Forwarded-For header and dodge rate limits.
   TRUST_PROXY: Number(process.env.TRUST_PROXY || 0),
   DB_PATH: process.env.DB_PATH || 'casino.db',
+  // Betting bots (src/bots.js): fake players that play every game through the real API, so every feature runs
+  // with players going at it. Play mode only: never started in sandbox or live, whatever these say.
+  // BOTS=0 turns them off. Each bot is topped back up to `fund` when it drops under `topUpBelow`.
+  bots: {
+    count: Math.max(0, Math.min(500, Number(process.env.BOTS ?? 150) || 0)),
+    minBet: Number(process.env.BOTS_MIN_BET || 10), // Coins
+    maxBet: Number(process.env.BOTS_MAX_BET || 50),
+    fund: 10_000_00, // 10,000 Coins each
+    topUpBelow: 500_00,
+    // Pause between one bot's bets, ms "min-max". 150 bots at 3-8 s is about 27 bets a second in all.
+    pace: String(process.env.BOTS_PACE_MS || '3000-8000').split('-').map(Number),
+  },
   MIN_AGE: 18,
   COINS_PER_USD: 12,
   MIN_BET: 1_00, // 1 Coin (≈ 0.08 USD)

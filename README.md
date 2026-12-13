@@ -87,6 +87,26 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   - **Tips**: players gift Coins with `/tip Name Amount` or by clicking a name in chat. Each tip is a `tip_sent` + `tip_received` ledger pair in one transaction and is announced in chat. The sender must be KYC verified, at least level 3, have no active bonus, and stay within 12-12,000 Coins per tip, 60,000 a day, one tip per 10 s and 20 an hour (all in `config.tips`, `src/tips.js`).
 - **Welcome bonus** (`src/bonus.js`): opt-in at signup (can be changed on the Bonuses page until the first deposit). 100% of the first deposit up to 1,200 Coins, 45x wagering on the bonus amount, 120 Coins max bet while active. Withdrawals are blocked until wagering is done or the bonus is forfeited. Blackjack counts 10% towards wagering (its edge is ~0.6%), every other game 100% (`welcomeBonus.wagerContribution`).
 
+## Betting bots and load tests
+
+In play mode the server starts **150 betting bots** with itself (`src/bots.js`), so every feature runs with players going at it. Each bot has 10,000 Coins (topped back up below 500), bets 10-50 Coins every 3-8 s on a random game (roulette, mega, crash with auto and live cash-outs, blackjack, baccarat, dice, plinko, mines, limbo, towers, coinflip, jackpot) through the real HTTP API with its own session, like a browser. That's roughly 27 bets a second in all.
+
+- Settings: `BOTS` (count, `0` turns them off and takes their Coins back), `BOTS_MIN_BET`, `BOTS_MAX_BET` (Coins), `BOTS_PACE_MS` (pause between one bot's bets, e.g. `1000-4000`).
+- Never in sandbox or live mode, whatever the settings say.
+- Bot accounts are flagged `users.is_bot`, can't log in, and are funded through the ledger (`bot_credit`). They are left out of every admin stat and the house result (GGR, players, signups, balances), the wager races and jackpot chat announcements. They do show at the shared tables and in the live bets feed as `Bot01 B.` and so on. Add `?bots=1` to `/api/admin/stats/users` to list them.
+- From the server's own IP they skip the per-IP request limit (play mode only); per-player limits still apply.
+
+**Load test** (on the server machine, from the app folder, while the site runs):
+
+```bash
+npm run stress                                   # 150 extra bots, fast pace (0.3-1.5 s), 2 minutes, then a report
+npm run stress -- --bots 300 --duration 600 --pace 200-1000 --out report.json
+npm run stress -- --games crash,roulette         # only some games
+npm run stress -- --cleanup                      # take the Coins back from every bot account
+```
+
+Ctrl+C stops it cleanly. The report gives bets per second, skipped bets (round closed and the like), rate-limited and failed requests with samples, latency per route (p50 / p95 / p99 / max), and money checks: every balance equals its ledger, no negative balances, and the stress bots' ledger equals the result of their settled bets. It exits non-zero if anything is off. `test/bots.test.js` runs a short burst in `npm test`, so a change that breaks a game under load fails the tests.
+
 ## Promotions (rain, races, rewards)
 
 All free rewards pay through `src/rewards.js`, one of two ways: **cash** (a `reward` ledger row that counts as a deposit for the 3x deposit wagering rule, like a received tip) or **bonus** (a bonus row with its own wagering, 45x by default, which locks withdrawals and applies the bonus max bet like a deposit bonus). Every claim is a row in `reward_claims` with a UNIQUE (player, kind, period), so double clicks pay once. Admins change the numbers on the Admin page (**Promotions** card); changes are saved in `reward_settings`, win over `src/config.js` and are audit-logged.
