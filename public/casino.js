@@ -165,17 +165,22 @@ async function casinoCatalog() {
 }
 
 const casinoPath = (g) => `#/${g.kind === 'live' ? 'live' : 'slots'}/${encodeURIComponent(g.id)}`;
+// Until a provider is connected the cards are muted, labelled "Coming soon" and can't be opened.
 function casinoCard(g) {
   const art = g.thumbnail ? `<img class="gart" src="${esc(g.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : casinoArt(g);
+  const meta = `<span class="ccard-meta"><b>${esc(g.name)}</b><span>${esc(g.provider)}</span></span>`;
+  if (!casinoState.data?.connected) {
+    return `<div class="gcard ccard soon" title="${esc(g.name)}: coming soon" aria-disabled="true">${art}<span class="ccard-soon">Coming soon</span>${meta}</div>`;
+  }
   const badge = g.kind === 'live' ? '<span class="gcard-badge live"><i></i>Live</span>' : g.isNew ? '<span class="gcard-badge new">New</span>' : '';
-  return `<a class="gcard ccard" href="${casinoPath(g)}" title="${esc(g.name)}">${art}${badge}<span class="ccard-meta"><b>${esc(g.name)}</b><span>${esc(g.provider)}</span></span></a>`;
+  return `<a class="gcard ccard" href="${casinoPath(g)}" title="${esc(g.name)}">${art}${badge}${meta}</a>`;
 }
 
 function casinoNotice(data) {
   if (data.connected) return '';
   const admin = state.me?.isAdmin;
   return `<div class="casino-notice"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
-    <div><b>Coming soon.</b> These games open for real play once FeatureSpins connects its licensed game provider. Until then you can browse the lineup.${admin ? ` <span class="muted">Admin: set the CASINO_* settings in .env (README, "Slots and live games").</span>` : ''}</div></div>`;
+    <div><b>Coming soon.</b> Slots and live games are in the works. Here's a preview of the lineup; the games open once FeatureSpins connects its licensed game provider.${admin ? ` <span class="muted">Admin: set the CASINO_* settings in .env (README, "Slots and live games").</span>` : ''}</div></div>`;
 }
 
 const viewSlots = (v, sub) => viewCasino(v, 'slot', sub);
