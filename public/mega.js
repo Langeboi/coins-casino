@@ -329,7 +329,9 @@ function viewMega(v) {
       const ul = $(`#mb-${p}`);
       const old = new Map([...ul.children].map((li) => [li.dataset.id, li]));
       let prevEl = null;
-      for (const b of list) {
+      // Only the 10 biggest bets (the list comes sorted by amount), plus your own if it's further down. No scrolling.
+      const shown = list.filter((b, i) => i < 10 || b.mine);
+      for (const b of shown) {
         const key = String(b.id);
         let li = old.get(key);
         if (li) old.delete(key);
