@@ -51,21 +51,40 @@ function sameOrigin(req, res, next) {
 }
 
 // ---------------------------------------------------------------- Rate limits
-// Fixed-window counters in memory. Fine for one Node process (pm2 fork mode, 1 instance).
-// If you ever run several instances, move these counters to Redis.
+// Fixed-window counters. In memory with one server. With REDIS_URL the counters live in Redis, so a limit counts
+// requests across every server (otherwise 3 servers would allow 3x the limit). If Redis is down, the in-memory
+// counters keep limiting per server.
+const redis = require('./redis');
+let epoch = '0'; // changed by reset() (tests) so shared counters start over too
 const buckets = new Map();
 setInterval(() => {
   const now = Date.now();
   for (const [k, b] of buckets) if (b.reset <= now) buckets.delete(k);
 }, 60_000).unref();
 
-// Returns true when the action is allowed, false when over the limit.
-function hit(key, max, windowMs) {
+function localHit(key, windowMs) {
   const now = Date.now();
   let b = buckets.get(key);
-  if (!b || b.reset <= now) { b = { n: 0, reset: now + windowMs }; buckets.set(key, b); }
+  if (!b || b.reset <= now) { b = { n: 0, shared: 0, reset: now + windowMs }; buckets.set(key, b); }
   b.n++;
-  return b.n <= max;
+  return b;
+}
+
+// One shared counter per key and window: INCR, and set the expiry when the window starts.
+function sharedHit(key, windowMs) {
+  const k = redis.key('rl', epoch, key, Math.floor(Date.now() / windowMs));
+  return redis.command(async (c) => {
+    const [n] = await c.multi().incr(k).pExpire(k, windowMs + 1000).exec();
+    return Number(n);
+  });
+}
+
+// Returns true when the action is allowed, false when over the limit. Synchronous: with Redis it also counts
+// what the other servers saw, as of the last answer from Redis for this key.
+function hit(key, max, windowMs) {
+  const b = localHit(key, windowMs);
+  if (redis.enabled()) sharedHit(key, windowMs).then((n) => { if (n != null && n > b.shared) b.shared = n; });
+  return Math.max(b.n, b.shared) <= max;
 }
 function check(key, max, windowMs, message = 'Too many requests. Slow down and try again in a bit.') {
   if (!hit(key, max, windowMs)) throw new AppError(message, 429);
@@ -73,11 +92,20 @@ function check(key, max, windowMs, message = 'Too many requests. Slow down and t
 
 // Express middleware. keyFn(req) picks who is limited (IP, user id, email...).
 function limit(name, max, windowMs, keyFn = (req) => req.ip) {
+  const tooMany = () => new AppError('Too many requests. Slow down and try again in a bit.', 429);
   return (req, res, next) => {
-    try { check(`${name}:${keyFn(req)}`, max, windowMs); next(); } catch (e) { next(e); }
+    let key;
+    try { key = `${name}:${keyFn(req)}`; } catch (e) { return next(e); }
+    const b = localHit(key, windowMs);
+    if (!redis.enabled()) return next(b.n <= max ? undefined : tooMany());
+    sharedHit(key, windowMs).then((n) => {
+      if (n == null) return next(b.n <= max ? undefined : tooMany()); // Redis unavailable: this server's count
+      b.shared = Math.max(b.shared, n);
+      next(n <= max ? undefined : tooMany());
+    });
   };
 }
 
-const reset = () => buckets.clear(); // tests
+const reset = () => { buckets.clear(); epoch = Math.random().toString(36).slice(2); }; // tests
 
 module.exports = { headers, sameOrigin, limit, check, hit, reset, CSP };

@@ -67,7 +67,7 @@ function draw(serverSeed, roundId, entries) {
 function createJackpot(db, { now = Date.now, chat = null } = {}) {
   db.exec(SCHEMA);
   const cfg = config.jackpot;
-  const feed = changeFeed();
+  const feed = changeFeed('jackpot');
   const current = () => db.prepare('SELECT * FROM jackpot_rounds ORDER BY id DESC LIMIT 1').get();
   const entriesOf = (roundId) => db.prepare('SELECT * FROM jackpot_entries WHERE round_id = ? ORDER BY id').all(roundId);
   const playersIn = (roundId) => db.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM jackpot_entries WHERE round_id = ?').get(roundId).n;

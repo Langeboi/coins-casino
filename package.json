@@ -25,7 +25,8 @@
     "express": "^4.21.2",
     "multer": "^2.0.2",
     "pg": "^8.23.1",
-    "qrcode-generator": "^2.0.4"
+    "qrcode-generator": "^2.0.4",
+    "redis": "^4.7.1"
   },
   "devDependencies": {
     "@scure/bip39": "^1.6.0"
