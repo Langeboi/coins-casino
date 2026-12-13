@@ -108,6 +108,22 @@ function fvDrawDistinct(floats, n, k) {
   return out;
 }
 const fvPicks = (p) => String(p.picks || '').split(',').filter((x) => x !== '').map(Number);
+// Mirrors src/games/surge.js surgeFromFloats.
+function fvWeighted(table, f) {
+  const e = Object.entries(table), total = e.reduce((s, [, w]) => s + w, 0);
+  let x = f * total;
+  for (const [k, w] of e) { if (x < w) return k; x -= w; }
+  return e[e.length - 1][0];
+}
+function fvSurge(f) {
+  const c = state.cfg.surge;
+  const count = Number(fvWeighted(c.counts, f[0]));
+  const order = ['17', '18', '19', '20', '21', 'BJ'];
+  for (let i = order.length - 1, k = 1; i > 0; i--, k++) { const j = Math.floor(f[k] * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const surge = {};
+  for (let i = 0; i < count; i++) surge[order[i]] = Number(fvWeighted(c.values, f[6 + i]));
+  return { count, surge, golden: f[10] < c.golden.chance ? (f[11] < 0.5 ? 0 : 1) : null };
+}
 const MEGA_LABEL = { 0: 'Miss', 1: '1x', 2: '2x', 3: '3x', 5: '5x', 50: '50x' };
 const cardsHtml = (cards) => `<div class="fv-cards">${cards.map((c) => cardHtml(c)).join('')}</div>`; // cardHtml: app.js
 
@@ -157,6 +173,29 @@ const FAIR_GAMES = {
         sub: 'Your two cards against the dealer\'s up card',
         html: `<div class="fv-stream">${cards.map((c, i) => `<div><span class="muted small">${label(i)}</span>${cardHtml(c)}</div>`).join('')}</div>`,
         steps: ['Cards come off the stream in order: you, dealer, you, dealer (hole card), then every hit, double, split and dealer draw takes the next card'],
+      };
+    },
+  },
+  surge: {
+    label: 'Surge Blackjack', kind: 'player', inputs: [['cards', 'Cards to show', 'number', '12']],
+    floats: (p) => 16 + Math.min(52, Math.max(4, Number(p.cards) || 12)),
+    render(f) {
+      const r = fvSurge(f);
+      const cards = f.slice(16).map(fairCard);
+      if (r.golden != null) cards[r.golden === 0 ? 0 : 2].golden = true;
+      const label = (i) => (i === 0 ? 'You' : i === 1 ? 'Dealer' : i === 2 ? 'You' : i === 3 ? 'Hole' : `#${i + 1}`);
+      const slots = ['17', '18', '19', '20', '21', 'BJ'];
+      return {
+        big: Object.keys(r.surge).length ? slots.filter((s) => r.surge[s]).map((s) => `${s}: ${r.surge[s]}x`).join(' · ') : 'No surge',
+        sub: `${cards[0].rank}${cards[0].suit} ${cards[2].rank}${cards[2].suit} vs ${cards[1].rank}${cards[1].suit}${r.golden != null ? ` · <b class="pos">golden ${r.golden === 0 ? 'first' : 'second'} card</b>` : ''}`,
+        html: `<div class="fv-stream">${cards.map((c, i) => `<div${c.golden ? ' class="fv-gold"' : ''}><span class="muted small">${label(i)}${c.golden ? ' ★' : ''}</span>${cardHtml(c)}</div>`).join('')}</div>`,
+        steps: [
+          `Float 0 picks how many totals surge (weights ${Object.entries(state.cfg.surge.counts).map(([k, w]) => `${k}: ${w}`).join(', ')}): ${r.count}`,
+          'Floats 1-5 shuffle 17, 18, 19, 20, 21, BJ (Fisher-Yates from the end: swap position i with floor(float × (i + 1))); the first ones surge',
+          `Floats 6-9 pick each surged total's multiplier (weights ${Object.entries(state.cfg.surge.values).map(([k, w]) => `${k}x: ${w}`).join(', ')})`,
+          `Float 10 below ${state.cfg.surge.golden.chance} means a golden card; float 11 below 0.5 makes it your first card, else your second`,
+          'Cards start at float 16, in order: you, dealer, you, dealer (hole card), then every hit, double, split and dealer draw takes the next card',
+        ],
       };
     },
   },

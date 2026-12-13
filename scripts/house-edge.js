@@ -100,6 +100,114 @@ function twentyOnePlus3Edge(t = SIDE_BETS.twentyOnePlus3) {
   return 1 - ret;
 }
 
+// ---------------------------------------------------------------- Surge Blackjack
+// House edge of Surge Blackjack (src/games/surge.js) with optimal play, as a share of everything wagered
+// (stake + Surge fee). The player knows this round's surge and any carried charge before acting, so for every
+// possible surge layout we solve the best play exactly, valuing a win on a surged total by what the charge is
+// worth next round. That worth (G[m] below) is itself solved from the same model (relative value iteration on
+// the charge, which converges in one refinement). Split hands each count their own charge, so the result is a
+// slight overestimate of the player's return: the real edge is a touch higher. Takes a few minutes:
+//   node scripts/house-edge.js --surge
+function surgeEdge(cfg = config.surge) {
+  const P = [[2, 1 / 13], [3, 1 / 13], [4, 1 / 13], [5, 1 / 13], [6, 1 / 13], [7, 1 / 13], [8, 1 / 13], [9, 1 / 13], [10, 4 / 13], [11, 1 / 13]];
+  const add = (t, soft, c) => {
+    if (c === 11) return t + 11 <= 21 ? [t + 11, true] : [t + 1, soft];
+    t += c;
+    return t > 21 && soft ? [t - 10, false] : [t, soft];
+  };
+  const start = (c) => (c === 11 ? [11, true] : [c, false]);
+  const dmemo = new Map();
+  const dealer = (t, soft) => {
+    const k = `${t},${soft}`;
+    if (dmemo.has(k)) return dmemo.get(k);
+    let r;
+    if (t > 21) r = new Map([[22, 1]]);
+    else if (t > 17 || (t === 17 && !(soft && cfg.dealerHitsSoft17))) r = new Map([[t, 1]]);
+    else { r = new Map(); for (const [c, p] of P) for (const [k2, v] of dealer(...add(t, soft, c))) r.set(k2, (r.get(k2) || 0) + p * v); }
+    dmemo.set(k, r);
+    return r;
+  };
+  // [win, lose] probability standing on t against each up card (dealer has no blackjack).
+  const WL = new Float64Array(22 * 12 * 2);
+  for (const [up] of P) {
+    const out = new Map(); let tot = 0;
+    for (const [c, p] of P) {
+      if ((up === 11 && c === 10) || (up === 10 && c === 11)) continue;
+      tot += p;
+      for (const [k, v] of dealer(...add(...start(up), c))) out.set(k, (out.get(k) || 0) + p * v);
+    }
+    for (let t = 4; t <= 21; t++) {
+      let w = 0, l = 0;
+      for (const [k, v] of out) { if (k === 22 || t > k) w += v / tot; else if (t < k) l += v / tot; }
+      WL[(t * 12 + up) * 2] = w; WL[(t * 12 + up) * 2 + 1] = l;
+    }
+  }
+  const memo = new Float64Array(22 * 2 * 12 * 2);
+  // Expected return per 1 staked for one surge layout. M: the charge in play (1 = none). g[t]: what a win on
+  // total t is worth next round, gBJ the same for a natural.
+  function round(M, g, gBJ) {
+    memo.fill(NaN);
+    const stand = (t, up, dbl) => {
+      if (t > 21) return dbl ? -2 : -1;
+      const w = WL[(t * 12 + up) * 2], l = WL[(t * 12 + up) * 2 + 1], e = g[t] || 0;
+      return dbl ? w * (M + 1 + e) - 2 * l : w * (M + e) - l;
+    };
+    const best = (t, soft, up, cd) => {
+      if (t > 21) return -1;
+      const key = ((t * 2 + (soft ? 1 : 0)) * 12 + up) * 2 + (cd ? 1 : 0);
+      if (!Number.isNaN(memo[key])) return memo[key];
+      let hit = 0, dbl = 0;
+      for (const [c, p] of P) { const [nt, ns] = add(t, soft, c); hit += p * best(nt, ns, up, false); if (cd) dbl += p * stand(nt, up, true); }
+      return (memo[key] = Math.max(stand(t, up, false), hit, cd ? dbl : -Infinity));
+    };
+    const splitEv = (c1, up) => {
+      let e = 0;
+      for (const [c, p] of P) { const [t, s] = add(...start(c1), c); e += p * (c1 === 11 ? stand(t, up, false) : best(t, s, up, true)); }
+      return 2 * e;
+    };
+    const bj = Math.max(M, 1.5) + gBJ;
+    let total = 0;
+    for (const [up, pu] of P) {
+      const dbj = up === 11 ? 4 / 13 : up === 10 ? 1 / 13 : 0;
+      for (const [c1, p1] of P) for (const [c2, p2] of P) {
+        const p = pu * p1 * p2;
+        if ((c1 === 10 && c2 === 11) || (c1 === 11 && c2 === 10)) { total += p * (1 - dbj) * bj; continue; }
+        let e = best(...add(...start(c1), c2), up, true);
+        if (c1 === c2) e = Math.max(e, splitEv(c1, up));
+        total += p * (-dbj + (1 - dbj) * e);
+      }
+    }
+    return total;
+  }
+  // Every surge layout with its probability.
+  const SL = [17, 18, 19, 20, 21, 'BJ'];
+  const vals = Object.entries(cfg.values).map(([m, w]) => [Number(m), w]);
+  const vw = vals.reduce((s, x) => s + x[1], 0), cw = Object.values(cfg.counts).reduce((a, b) => a + b, 0);
+  const combos = (arr, k) => (k === 0 ? [[]] : arr.flatMap((x, i) => combos(arr.slice(i + 1), k - 1).map((c) => [x, ...c])));
+  const assign = (n) => (n === 0 ? [[1, []]] : assign(n - 1).flatMap(([p, a]) => vals.map(([m, w]) => [p * w / vw, [...a, m]])));
+  const layouts = [];
+  for (const [k, w] of Object.entries(cfg.counts)) {
+    const cs = combos(SL, Number(k)), as = assign(Number(k));
+    for (const c of cs) for (const [pa, a] of as) layouts.push([w / cw / cs.length * pa, Object.fromEntries(c.map((s, i) => [s, a[i]]))]);
+  }
+  const Ms = [...new Set([1, ...vals.map(([m]) => m)])], pg = cfg.golden.chance, gp = cfg.golden.pays;
+  const withGolden = (m, g, gBJ) => (1 - pg) * round(m, g, gBJ) + pg * round(Math.max(m, gp), g, gBJ);
+  // First pass: a charge's worth ignoring what the next round can earn (the same for every layout).
+  const G = {};
+  const zero = {};
+  for (const m of Ms) G[m] = withGolden(m, zero, 0) - withGolden(1, zero, 0);
+  // Second pass: every layout, wins on surged totals valued at G.
+  const EQ = Object.fromEntries(Ms.map((m) => [m, 0]));
+  for (const [p, lay] of layouts) {
+    const g = {};
+    for (const t of [17, 18, 19, 20, 21]) g[t] = lay[t] ? G[lay[t]] : 0;
+    const gBJ = lay.BJ ? G[lay.BJ] : 0;
+    for (const m of Ms) EQ[m] += p * withGolden(m, g, gBJ);
+  }
+  const net = EQ[1] - cfg.fee;
+  return { edge: -net / (1 + cfg.fee), edgeOfStake: -net, chargeWorth: Object.fromEntries(Ms.filter((m) => m !== 1).map((m) => [m, EQ[m] - EQ[1]])), layouts: layouts.length };
+}
+
 // ---------------------------------------------------------------- Baccarat
 // Enumerates every 6-card sequence (values 0-9; 10/J/Q/K count 0) and the bets that depend only on totals.
 function baccaratEdges(cfg = config.baccarat) {
@@ -186,6 +294,12 @@ function report() {
 
 if (require.main === module) {
   for (const r of report()) console.log(`${r.game.padEnd(10)} ${r.bet.padEnd(46)} ${(r.edge * 100).toFixed(2).padStart(6)}%`);
+  if (process.argv.includes('--surge')) {
+    const s = surgeEdge();
+    console.log(`${'surge'.padEnd(10)} ${'optimal play, of stake + fee'.padEnd(46)} ${(s.edge * 100).toFixed(2).padStart(6)}%`);
+    console.log(`${'surge'.padEnd(10)} ${'optimal play, of the main stake'.padEnd(46)} ${(s.edgeOfStake * 100).toFixed(2).padStart(6)}%`);
+    console.log(`${'surge'.padEnd(10)} charge worth next round (x stake): ${Object.entries(s.chargeWorth).map(([m, v]) => `${m}x ${v.toFixed(2)}`).join(', ')}`);
+  } else console.log('surge      run with --surge for Surge Blackjack (takes a few minutes)');
 }
 
-module.exports = { blackjackEdge, perfectPairsEdge, twentyOnePlus3Edge, baccaratEdges, plinkoEdge, report };
+module.exports = { surgeEdge, blackjackEdge, perfectPairsEdge, twentyOnePlus3Edge, baccaratEdges, plinkoEdge, report };

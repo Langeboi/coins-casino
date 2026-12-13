@@ -12,7 +12,7 @@ const auth = require('./auth');
 const ledger = require('./ledger');
 const { tx } = require('./db');
 
-const GAMES = ['roulette', 'mega', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'];
+const GAMES = ['roulette', 'mega', 'crash', 'blackjack', 'surge', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'];
 // Answers that are a normal part of play (round closed, already in, someone else got there first), not failures.
 const EXPECTED = /closed|already have a bet|too late|wait for the next|no longer open|is full|finish your current|has not started|nothing in this round|joined this coinflip first|up to \d+ (entries|open)|not found/i;
 
@@ -134,6 +134,20 @@ function createFleet({ db, baseUrl, prefix = 'bot', count = 150, minBet = 10, ma
           : h.canDouble && (t === 10 || t === 11) ? 'double'
           : t < 12 || (t < 17 && h.dealerTotal >= 7) ? 'hit' : 'stand';
         h = await call(b, 'POST', '/api/games/blackjack/action', { action });
+      }
+    },
+    // Surge Blackjack: same simple strategy as blackjack, doubles a little more often with a charge to spend.
+    async surge(b) {
+      const cur = await call(b, 'GET', '/api/games/surge');
+      let h = cur.hand;
+      if (!h || h.status !== 'active') h = await call(b, 'POST', '/api/games/surge/start', { amount: amount() });
+      for (let i = 0; i < 12 && h.status === 'active'; i++) {
+        const hand = h.hands[h.activeHand ?? 0];
+        const t = hand.total, c = hand.cards;
+        const action = h.canSplit && ['A', '8'].includes(c[0]?.rank) ? 'split'
+          : h.canDouble && (t === 10 || t === 11 || (h.carryIn && t === 9)) ? 'double'
+          : t < 12 || (t < 17 && h.dealerTotal >= 7) ? 'hit' : 'stand';
+        h = await call(b, 'POST', '/api/games/surge/action', { action });
       }
     },
     mines: (b) => steps(b, 'mines', { mines: pick([1, 3, 5, 10]) }, 25),

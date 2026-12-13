@@ -1,0 +1,81 @@
+/* Surge Blackjack: graphite table, a surge strip across the top, the carried charge and the golden card.
+   Cards, seats and buttons come from blackjack.css. */
+.sg-table {
+  background: radial-gradient(ellipse 80% 70% at 50% 30%, #23252b 0%, #191a1f 60%, #121316 100%);
+  box-shadow: inset 0 0 0 1px #ffffff12, inset 0 -40px 80px #0005, 0 10px 30px #0006;
+}
+.sg-table::before { border-color: #ffffff0d; }
+.sg-table .bj-dealer { top: 78px; }
+.sg-table .bj-felt { top: 47%; }
+.sg-table .bj-arc { color: #ffffff24; letter-spacing: 6px; }
+.sg-table .bj-arc2 { color: #ffffff1c; }
+.sg-table .bj-shoe div { background: linear-gradient(135deg, #2a2b31, #34363d); border-color: #7dd3ae66; }
+.sg-table .bj-back { background: repeating-linear-gradient(45deg, #2a2b31 0 6px, #24252a 6px 12px); border-color: #d9dbe0; }
+.sg-table .bj-back span { color: var(--primary); text-shadow: 0 0 10px #7dd3ae66; }
+
+/* Surge strip: six totals, the surged ones light up with their multiplier. */
+.sg-strip { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 22; }
+.sg-slot {
+  width: 54px; height: 50px; border-radius: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #1d1e23; border: 1px solid #2c2e35; color: #6d7078; transition: background .25s, border-color .25s, color .25s, box-shadow .25s;
+}
+.sg-slot b { font: 700 15px/1 'Space Grotesk', Inter, sans-serif; }
+.sg-slot span { font: 700 12px/1 'Space Grotesk', Inter, sans-serif; margin-top: 4px; min-height: 12px; }
+.sg-slot.lit { background: #16231e; border-color: #7dd3ae; color: #e9fff5; box-shadow: 0 0 0 1px #7dd3ae33, 0 0 18px #7dd3ae40; }
+.sg-slot.lit span { color: var(--primary); }
+.sg-slot.lit.mid span { color: #b6f0d6; }
+.sg-slot.lit.big { background: #2a2414; border-color: var(--accent); box-shadow: 0 0 0 1px #e2c27a44, 0 0 22px #e2c27a55; }
+.sg-slot.lit.big span { color: var(--accent); }
+.sg-slot.strike { animation: sgstrike .5s ease-out; }
+.sg-slot.won { animation: sgwon 1s ease-in-out 2; }
+@keyframes sgstrike { 0% { transform: translateY(-6px) scale(1.2); filter: brightness(2.2); } 100% { transform: none; filter: none; } }
+@keyframes sgwon { 50% { transform: scale(1.12); filter: brightness(1.6); } }
+
+/* A quick bolt of light across the table when the surge lands. */
+.sg-flash { position: absolute; inset: 0; pointer-events: none; z-index: 21; opacity: 0;
+  background: linear-gradient(100deg, transparent 35%, #7dd3ae22 47%, #e9fff533 50%, #7dd3ae22 53%, transparent 65%); background-size: 250% 100%; }
+.sg-flash.go { animation: sgflash .6s ease-out; }
+@keyframes sgflash { 0% { opacity: 1; background-position: 120% 0; } 100% { opacity: 0; background-position: -30% 0; } }
+
+/* The charge carried into (or out of) a round. */
+.sg-charge { position: absolute; left: 14px; bottom: 76px; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px;
+  background: #16231ef0; border: 1px solid #7dd3ae; box-shadow: 0 0 18px #7dd3ae33; z-index: 24; animation: bjtag .3s ease-out; max-width: 46%; }
+.sg-charge i { font-style: normal; color: var(--primary); font-size: 16px; }
+.sg-charge b { font: 700 20px/1 'Space Grotesk', Inter, sans-serif; color: #e9fff5; }
+.sg-charge span { font-size: 12px; color: #a9c9bb; line-height: 1.2; }
+.sg-charge.using { animation: sgpulse 1.6s ease-in-out infinite; }
+@keyframes sgpulse { 50% { box-shadow: 0 0 28px #7dd3ae66; } }
+
+.bj-seat.sg-boost { box-shadow: 0 0 0 2px var(--primary), 0 0 32px #7dd3ae66; }
+.bj-tag.boost { background: var(--primary); color: #0b2a1e; }
+.bj-banner.sg-big { border-color: var(--primary); color: #e9fff5; box-shadow: 0 0 50px #7dd3ae66, 0 10px 30px #000a; }
+.bj-banner .sg-next { color: var(--primary) !important; margin-top: 2px; }
+.sg-gold-tag { font-style: normal; margin-left: 6px; padding: 1px 6px; border-radius: 5px; font-size: 11px; background: var(--accent); color: #2a1f05; }
+
+/* Golden card: gold face, slow shine; the reveal pops it and warms the table for the round. */
+.bj-card.gold .bj-front { background: linear-gradient(150deg, #fff3c9 0%, #e7c46b 38%, #c9973a 62%, #f6dc8e 100%); color: #3a2706; box-shadow: 0 0 0 2px #f3d27a, 0 0 22px #e2c27aaa, 0 4px 10px #0009; overflow: hidden; }
+.bj-card.gold.red .bj-front { color: #7a1f14; }
+.bj-card.gold .bj-front::after { content: ''; position: absolute; inset: -40%; background: linear-gradient(110deg, transparent 40%, #fffbe9cc 50%, transparent 60%); animation: sgshine 2.6s ease-in-out infinite; }
+.bj-card.gold.reveal { animation: sggold .9s cubic-bezier(.2,1.3,.4,1); z-index: 50 !important; }
+@keyframes sgshine { 0% { transform: translateX(-60%); } 60%, 100% { transform: translateX(60%); } }
+@keyframes sggold { 0% { transform: scale(1); } 40% { transform: scale(1.35) rotate(-4deg); filter: drop-shadow(0 0 24px #f3d27a); } 100% { transform: scale(1); } }
+.sg-table.golden { box-shadow: inset 0 0 0 1px #e2c27a55, inset 0 0 80px #e2c27a1c, 0 10px 30px #0006; }
+
+.sg-bets { align-items: center; }
+.sg-cost { display: flex; flex-direction: column; gap: 2px; }
+.sg-cost b { font-size: 15px; }
+
+@media (max-width: 560px) {
+  .sg-strip { top: 76px; gap: 4px; }
+  .sg-slot { width: 46px; height: 40px; border-radius: 7px; }
+  .sg-slot b { font-size: 13px; } .sg-slot span { font-size: 11px; margin-top: 2px; }
+  .sg-table { height: 530px; }
+  .sg-table .bj-dealer { top: 124px; }
+  .sg-table .bj-felt { top: 258px; }
+  .sg-charge { left: 50%; transform: translateX(-50%); bottom: auto; top: 250px; max-width: calc(100% - 20px); padding: 5px 10px; white-space: nowrap; }
+  .sg-charge b { font-size: 16px; }
+  .sg-table:has(.sg-charge:not(.hidden)) .bj-felt { visibility: hidden; }
+  .sg-bets { display: grid; grid-template-columns: 1fr; }
+}
+.fv-gold .pc { background: linear-gradient(150deg, #fff3c9, #e2c27a 50%, #c9973a); box-shadow: 0 0 0 2px #f3d27a, 0 0 14px #e2c27a88; }
+.sg-hint { display: block; font-size: 12px; font-weight: 600; color: var(--primary); }
