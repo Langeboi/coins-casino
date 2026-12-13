@@ -18,7 +18,9 @@ const coin3d = (id = '') => `<div class="cf-arena"><div class="cf-shadow" ${id ?
 // One clean toss that lands once, different every time: random height, spin count, speed and duration.
 // The spin slows down by a random amount as it comes down, so the last turns are slow and you can't tell
 // which side it will settle on until it lands. Purely visual: the server already decided `result`.
-// Returns Web Animations keyframes for the coin and its shadow, and the total duration in ms.
+// Returns Web Animations keyframes for the coin and its shadow, and the total duration in ms. `mini` is the same
+// toss for the small coin in a list row: identical spin and timing (so a row and its Watch view stay in step), but
+// a short hop that stays inside the row instead of a big throw that flies over the rows around it.
 function cfFlipPlan(result) {
   const rnd = (a, b) => a + Math.random() * (b - a);
   const flightMs = rnd(2200, 4200);
@@ -27,25 +29,30 @@ function cfFlipPlan(result) {
   const total = halfTurns * 180;
   const slow = rnd(1.6, 3.2); // how hard the spin brakes towards the end
   const tiltA = rnd(-14, 14), tiltF = rnd(1, 3);
-  const N = 72, coin = [], shadow = [];
   const settleMs = 420, duration = flightMs + settleMs;
-  for (let i = 0; i <= N; i++) {
-    const k = i / N;
-    const y = -height * 4 * k * (1 - k);
-    const x = total * (1 - (1 - k) ** slow);
-    const z = tiltA * Math.sin(Math.PI * k * tiltF) * (1 - k);
-    const off = (k * flightMs) / duration;
-    coin.push({ offset: off, transform: `translateY(${y.toFixed(1)}px) scale(${(1 - y / 380).toFixed(3)}) rotateZ(${z.toFixed(1)}deg) rotateX(${x.toFixed(1)}deg)` });
-    shadow.push({ offset: off, transform: `scale(${(1 + y / 260).toFixed(3)})`, opacity: Math.max(0.15, 0.6 + y / 300) });
-  }
-  // On the table: a small rocking that dies out. It never leaves the table again.
-  const rock = [6, -3.5, 1.5, 0];
-  rock.forEach((w, i) => {
-    const off = (flightMs + ((i + 1) / rock.length) * settleMs) / duration;
-    coin.push({ offset: off, transform: `translateY(0px) scale(1) rotateZ(0deg) rotateX(${(total + w).toFixed(1)}deg)` });
-    shadow.push({ offset: off, transform: 'scale(1)', opacity: 0.6 });
-  });
-  return { coin, shadow, duration };
+  const build = (h, grow, lift) => {
+    const N = 72, coin = [], shadow = [];
+    for (let i = 0; i <= N; i++) {
+      const k = i / N;
+      const up = 4 * k * (1 - k); // 0 → 1 → 0
+      const y = -h * up;
+      const x = total * (1 - (1 - k) ** slow);
+      const z = tiltA * Math.sin(Math.PI * k * tiltF) * (1 - k);
+      const off = (k * flightMs) / duration;
+      coin.push({ offset: off, transform: `translateY(${y.toFixed(1)}px) scale(${(1 + grow * up).toFixed(3)}) rotateZ(${z.toFixed(1)}deg) rotateX(${x.toFixed(1)}deg)` });
+      shadow.push({ offset: off, transform: `scale(${(1 - lift * up).toFixed(3)})`, opacity: +(0.6 - 0.45 * lift / 0.85 * up).toFixed(3) });
+    }
+    // On the table: a small rocking that dies out. It never leaves the table again.
+    const rock = [6, -3.5, 1.5, 0];
+    rock.forEach((w, i) => {
+      const off = (flightMs + ((i + 1) / rock.length) * settleMs) / duration;
+      coin.push({ offset: off, transform: `translateY(0px) scale(1) rotateZ(0deg) rotateX(${(total + w).toFixed(1)}deg)` });
+      shadow.push({ offset: off, transform: 'scale(1)', opacity: 0.6 });
+    });
+    return { coin, shadow };
+  };
+  const big = build(height, height / 380, Math.min(0.85, height / 260));
+  return { ...big, mini: build(32, 0.12, 0.35), duration, flightMs };
 }
 
 // Long-poll helper: calls apply(state) on every change while `alive()` holds.
@@ -160,8 +167,8 @@ function viewCoinflip(v) {
     const coin = el.querySelector('.cf-coin'), sh = el.querySelector('.cf-shadow');
     if (coin.getAnimations().length) return;
     const t = performance.now() - f.start;
-    coin.animate(f.plan.coin, { duration: f.plan.duration, fill: 'forwards' }).currentTime = t;
-    sh.animate(f.plan.shadow, { duration: f.plan.duration, fill: 'forwards' }).currentTime = t;
+    coin.animate(f.plan.mini.coin, { duration: f.plan.duration, fill: 'forwards' }).currentTime = t;
+    sh.animate(f.plan.mini.shadow, { duration: f.plan.duration, fill: 'forwards' }).currentTime = t;
   }
 
   function startFlip(g, balance = null) {
@@ -219,7 +226,8 @@ function viewCoinflip(v) {
     }).join('') : '<span class="muted">No flips yet.</span>';
   }
 
-  // One loop for every coin on screen: the player whose side is facing up lights up.
+  // One loop for every coin on screen: the player whose side is facing up lights up. In the small rows that
+  // only starts once the spin has slowed down, so the avatars don't strobe while the coin whirls.
   (function lean() {
     if (!alive()) return;
     for (const f of L.live.values()) {
@@ -227,8 +235,9 @@ function viewCoinflip(v) {
       const el = L.rows.get(`live:${f.g.id}`)?.el;
       const coin = el?.querySelector('.cf-coin');
       if (!coin) continue;
+      const slowed = performance.now() - f.start > f.plan.flightMs * 0.6;
       const up = new DOMMatrix(getComputedStyle(coin).transform).m33 >= 0 ? 'heads' : 'tails';
-      el.querySelectorAll('.cf-p[data-side]').forEach((p) => p.classList.toggle('lean', p.dataset.side === up));
+      el.querySelectorAll('.cf-p[data-side]').forEach((p) => p.classList.toggle('lean', slowed && p.dataset.side === up));
     }
     requestAnimationFrame(lean);
   })();
