@@ -181,5 +181,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 .og-readout b { color: var(--cta); font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .og-readout b:empty { display: none; }
 @media (max-width: 600px) { .og-readout { margin-top: 12px; padding: 8px 14px; } }
-/* Limbo on phones: no fixed stage height now that the explainer is gone, so the bet options sit higher. */
-@media (max-width: 600px) { .limbo-stage { min-height: 0; padding-bottom: 28px; } }
+/* Limbo: a compact stage, just the result number and the target line, so the bet options sit higher. */
+.limbo-stage { min-height: 0; padding-bottom: 24px; }
+.limbo-stage .limbo-big { font-size: 80px; margin: 28px 0 8px; }
+@media (max-width: 600px) { .limbo-stage { padding-bottom: 16px; } .limbo-stage .limbo-big { font-size: 56px; margin: 10px 0 6px; } }
