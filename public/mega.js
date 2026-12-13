@@ -389,7 +389,7 @@ function viewMega(v) {
       setHtml(lbl, done ? `Next round in <b>${Math.max(0, (r.nextRoundAt - t) / 1000).toFixed(1)}s</b>` : 'Spinning…');
       if (done) {
         setHtml(big, `<span class="m-res m-res-${r.pick}">${label(r.pick)}</span>`);
-        setHtml(sub, r.pick === '50' ? 'MEGA HIT' : r.pick === '0' ? 'Nobody wins' : 'Winner');
+        setHtml(sub, r.pick === '50' ? 'MEGA HIT' : r.pick === '0' ? '' : 'Winner'); // a miss shows just "Miss"
       } else { setHtml(big, ''); setHtml(sub, ''); }
     }
     if (r.phase === 'spinning' && L.resultFor === r.id) setHtml(info, L.resultHtml);

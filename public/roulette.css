@@ -33,9 +33,8 @@
 .r-timer-label b { font-weight: 800; }
 .r-timer-label.tick { animation: r-tick .45s ease-out; }
 .r-timer[data-mode=urgent] .r-timer-label b { color: #fff; }
-.r-timer[data-mode=closing] .r-timer-bar { background: repeating-linear-gradient(-45deg, #c9363b 0 12px, #e5484d 12px 24px); background-size: 34px 34px; animation: r-stripes .6s linear infinite; box-shadow: 0 0 14px #e5484d77; }
-.r-timer[data-mode=closing] .r-timer-bar::after { display: none; }
-.r-timer[data-mode=closing] .r-timer-label { letter-spacing: .5px; animation: r-blink 1s ease-in-out infinite; }
+/* Bets closing: just the text, no bar. */
+.r-timer[data-mode=closing] .r-timer-bar { display: none; }
 .r-timer[data-mode=rolling] .r-timer-label { animation: r-blink 1.2s ease-in-out infinite; }
 .r-timer[data-mode=result] .r-timer-label { color: var(--muted); font-weight: 500; }
 @keyframes r-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
