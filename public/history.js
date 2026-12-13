@@ -89,7 +89,7 @@ function betSummary(b) {
   switch (b.game) {
     case 'dice': return !has('roll') ? '' : `Rolled ${Number(r.roll).toFixed(2)} · ${r.direction} ${r.target}`;
     case 'plinko': return !has('slot') ? '' : `${r.mode === 'extreme' ? 'Extreme' : `${r.rows} rows, ${r.risk}`} · slot ${r.slot}`;
-    case 'roulette': return !has('round', 'color') ? '' : `Round ${r.round} · bet ${r.bet}, landed ${r.color} ${r.slot}${r.jackpot ? ' · jackpot!' : ''}`;
+    case 'roulette': return !has('round', 'color') ? '' : `Round ${r.round} · bet ${r.bet}, landed ${r.color === 'dead' ? 'dark tile' : r.color} ${r.slot}${r.bonus ? ` · bonus round${r.bonus === 'admin' ? ' (admin-triggered)' : ''}` : ''}${r.jackpot ? ' · jackpot!' : ''}`;
     case 'crash': return !has('round', 'crashPoint') ? '' : `Round ${r.round} · ${r.cashedOutAt ? `cashed at ${Number(r.cashedOutAt).toFixed(2)}x` : 'no cash-out'} · crashed ${Number(r.crashPoint).toFixed(2)}x`;
     case 'baccarat': return r.winner ? `${r.winner === 'tie' ? 'Tie' : `${r.winner[0].toUpperCase()}${r.winner.slice(1)} won`} ${r.playerTotal}–${r.bankerTotal}` : '';
     case 'blackjack': return r.hands ? `${r.hands.length > 1 ? `${r.hands.length} hands` : 'One hand'}${r.dealer ? ` · dealer ${r.dealer.length} cards` : ''}` : '';

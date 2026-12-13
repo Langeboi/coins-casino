@@ -329,3 +329,81 @@ test('no maximum bet: big stakes parse, only absurd amounts and bad input are re
   assert.ok(Number.isSafeInteger(9_999_999_999 * 100_000));
   assert.ok(parseBets({ bets: { player: '50000', tie: '50000' } }).stake === 10_000_000);
 });
+
+test('roulette bonus round: seeded trigger, admin trigger, bonus wheel payouts, spin counter', () => {
+  const os = require('node:os'), path = require('node:path'), fs = require('node:fs');
+  const config = require('../src/config');
+  const fair = require('../src/fair');
+  const { openDb } = require('../src/db');
+  const ledger = require('../src/ledger');
+  const rl = require('../src/games/roulette');
+  const bc = config.roulette.bonus;
+  // Layout: 30 tiles, every slot once, edge the same as a normal round.
+  const wheel = rl.bonusWheel();
+  assert.strictEqual(wheel.length, rl.bonusSlots());
+  assert.deepStrictEqual([...wheel].sort((a, b) => a - b), Array.from({ length: wheel.length }, (_, i) => i));
+  const n = rl.bonusSlots();
+  assert.ok(Math.abs((bc.counts.red / n) * bc.payout.red - 14 / 15) < 1e-9);
+  assert.ok(Math.abs((bc.counts.green / n) * bc.payout.green - 14 / 15) < 1e-9);
+  // Trigger rate from the seed is about bc.chance.
+  let hits = 0;
+  for (let i = 0; i < 20000; i++) if (rl.bonusFromSeed(`s${i}`, i)) hits++;
+  assert.ok(Math.abs(hits / 20000 - bc.chance) < 0.004, `trigger rate ${hits / 20000}`);
+
+  const db = openDb(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'roulb-')), 'r.db'));
+  const a = Number(db.prepare(`INSERT INTO users (email, password_hash, first_name, last_name, date_of_birth, address_line1, city, postal_code, country, balance)
+    VALUES ('a@x', 'x', 'Bo', 'Lund', '1990-01-01', 'a', 'b', 'c', 'DK', 100000)`).run().lastInsertRowid);
+  let t = 1_000_000;
+  const R = rl.createRoulette(db, { now: () => t });
+  const cfg = config.roulette;
+  const step = () => { t += (cfg.bettingSeconds + cfg.closingSeconds) * 1000; R.tick(); t += cfg.spinSeconds * 1000; R.tick(); };
+  R.tick();
+  // Admin trigger applies to the next round, announced when it opens.
+  if (R.state().round.bonus) step();
+  R.triggerBonus();
+  assert.strictEqual(R.state().bonusPending, true);
+  assert.strictEqual(R.state().round.bonus, null);
+  step();
+  // The next round is the admin's (or, 1% of the time, the seed's own, and the admin's waits for the one after).
+  while (R.state().round.bonus === 'seed') step();
+  const id = R.state().round.id;
+  assert.strictEqual(R.state().round.phase, 'betting');
+  assert.strictEqual(R.state().round.bonus, 'admin');
+  assert.strictEqual(R.state().bonusPending, false);
+  assert.deepStrictEqual(R.state().round.payout, bc.payout);
+  const seedFor = (want) => { for (let i = 0; ; i++) { const s = `b${i}`; if (rl.bonusColorOf(rl.rollBonusRound(s, id)) === want) return s; } };
+  db.prepare('UPDATE roulette_rounds SET server_seed = ? WHERE id = ?').run(seedFor('red'), id);
+  const before = ledger.balance(db, a);
+  R.placeBet(a, { color: 'red', amount: 1 });
+  R.placeBet(a, { color: 'green', amount: 1 });
+  t += (cfg.bettingSeconds + cfg.closingSeconds) * 1000; R.tick();
+  const st = R.state(a);
+  assert.strictEqual(st.round.color, 'red');
+  assert.strictEqual(st.bets.red[0].payout, 100 * bc.payout.red);
+  assert.strictEqual(st.bets.green[0].payout, 0);
+  assert.strictEqual(ledger.balance(db, a), before - 200 + 100 * bc.payout.red);
+  const bet = db.prepare("SELECT result FROM bets WHERE user_id = ? AND game = 'roulette' ORDER BY id DESC LIMIT 1").get(a);
+  assert.strictEqual(JSON.parse(bet.result).bonus, 'admin');
+  t += cfg.spinSeconds * 1000; R.tick();
+  const st2 = R.state();
+  assert.strictEqual(st2.lastBonusRound, id);
+  assert.strictEqual(st2.spinsSinceBonus, 0);
+  step();
+  assert.strictEqual(R.state().spinsSinceBonus, 1);
+  assert.strictEqual(R.state().history.find((h) => h.id === id).bonus, 'admin');
+  // A dark tile pays nobody.
+  while (R.state().round.bonus) step();
+  db.prepare('UPDATE roulette_jackpot SET bonus_pending = 1 WHERE id = 1').run();
+  step();
+  while (R.state().round.bonus === 'seed') step();
+  const id2 = R.state().round.id;
+  assert.strictEqual(R.state().round.bonus, 'admin');
+  const darkSeed = (() => { for (let i = 0; ; i++) { const s = `d${i}`; if (rl.bonusColorOf(rl.rollBonusRound(s, id2)) === 'dead') return s; } })();
+  db.prepare('UPDATE roulette_rounds SET server_seed = ? WHERE id = ?').run(darkSeed, id2);
+  R.placeBet(a, { color: 'black', amount: 1 });
+  t += (cfg.bettingSeconds + cfg.closingSeconds) * 1000; R.tick();
+  assert.strictEqual(R.state(a).round.color, 'dead');
+  assert.strictEqual(R.state(a).bets.black[0].payout, 0);
+  assert.strictEqual(R.state().jackpot.streak, 0);
+  void fair;
+});

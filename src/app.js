@@ -542,6 +542,13 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     wallet.markSent(id, req.user.id, req.body?.txHash);
     logAudit(req, 'withdrawal_marked_sent', `withdrawal:${id}`, { txHash: req.body?.txHash || null });
   }));
+  // Roulette bonus round: the next round opens as a bonus round (announced when betting opens, marked admin-triggered).
+  app.post('/api/admin/roulette/bonus', wrap((req) => {
+    const cancel = req.body?.cancel === true;
+    const out = cancel ? rouletteTable.cancelBonus() : rouletteTable.triggerBonus();
+    logAudit(req, cancel ? 'roulette_bonus_cancelled' : 'roulette_bonus_triggered', 'roulette:next');
+    return out;
+  }));
   app.post('/api/admin/chat/:id/delete', wrap((req) => {
     chat.remove(req.params.id, req.user.id);
     logAudit(req, 'chat_message_deleted', `chat:${Number(req.params.id)}`);

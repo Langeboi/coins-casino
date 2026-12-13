@@ -4,6 +4,9 @@ const SLOT_COLORS = Array.from({ length: 15 }, (_, i) => (i === 0 ? 'green' : i 
 const WHEEL = [1, 8, 2, 9, 3, 10, 4, 0, 11, 5, 12, 6, 13, 7, 14];
 const SPIN_MS = 6000;
 const R_COLORS = ['red', 'green', 'black'];
+// Bonus round: the same three bets, shown in the bonus colors. 'dead' is a dark tile that pays nobody.
+const BONUS_NAMES = { red: 'Pink', black: 'Blue', green: 'Gold', dead: 'Dark' };
+const rColorName = (c, bonus) => (bonus ? BONUS_NAMES[c] : c[0].toUpperCase() + c.slice(1));
 
 // Autobet survives leaving and coming back to the page (not a reload).
 const autobet = { running: false, settings: null, current: 0, played: 0, profit: 0, placedRound: null };
@@ -62,7 +65,9 @@ function viewRoulette(v) {
       </div>
       <div class="card game-stage roulette">
       <div class="r-head">
-        <h1>Roulette</h1>
+        <div class="r-title"><h1>Roulette</h1><span class="rb-badge" id="rbbadge" hidden>Bonus round</span></div>
+        <div class="rb-counter" id="rbcount" title="Bonus rounds come about once every ${Math.round(1 / (state.cfg.roulette.bonus?.chance || 0.01))} spins"><span class="rb-spark">✦</span> <span id="rbcounttxt">–</span></div>
+        <button class="rb-admin" id="rbadmin" type="button" hidden>Trigger bonus</button>
         <div class="jackpot" title="Green three rounds in a row pays the jackpot to everyone on green that round, split by stake">
           <span class="jp-label">Green jackpot</span>
           <span class="jp-amt"><span class="c">◎</span> <span id="rjpamt">–</span></span>
@@ -77,7 +82,7 @@ function viewRoulette(v) {
       </div>
       <div class="bet-cols">
         ${R_COLORS.map((c) => `<div class="bet-col">
-          <button class="r-bet btn-${c}" data-c="${c}"><b>${cap(c)}</b><span class="r-x">${state.cfg.roulette.payout[c]}x</span></button>
+          <button class="r-bet btn-${c}" data-c="${c}"><b class="r-name">${cap(c)}</b><span class="r-x">${state.cfg.roulette.payout[c]}x</span></button>
           <div class="col-total" id="rt-${c}"></div>
           <ul class="col-bets" id="rb-${c}"></ul>
         </div>`).join('')}
@@ -90,17 +95,50 @@ function viewRoulette(v) {
   v.querySelector('[data-clear]').addEventListener('click', () => { amt.value = '0.00'; });
 
   const reel = $('#reel');
-  const tiles = [];
-  for (let r = 0; r < 8; r++) for (const s of WHEEL) tiles.push(`<div class="tile ${SLOT_COLORS[s]}"><span>${s}</span></div>`);
-  reel.innerHTML = tiles.join('');
+  const stage = v.querySelector('.game-stage');
   const TILE = 76;
+  // Two wheels: the normal one and the bonus wheel (layout from the server). restIdx is a position on the current one.
+  const bonusColor = (slot) => {
+    const c = state.cfg.roulette.bonus.counts;
+    return slot < c.green ? 'green' : slot < c.green + c.red ? 'red' : slot < c.green + c.red + c.black ? 'black' : 'dead';
+  };
+  const wheelFor = (bonus) => (bonus && local.st?.bonus ? local.st.bonus.wheel : WHEEL);
+  function buildReel(bonus, wave = false) {
+    const wheel = wheelFor(bonus);
+    const pay = local.st?.bonus?.payout || {};
+    const tiles = [];
+    for (let rep = 0; rep < 8; rep++) {
+      for (const s of wheel) {
+        if (!bonus) { tiles.push(`<div class="tile ${SLOT_COLORS[s]}"><span>${s}</span></div>`); continue; }
+        const c = bonusColor(s);
+        tiles.push(`<div class="tile bt ${c}"><span>${c === 'dead' ? '' : `${pay[c]}x`}</span></div>`);
+      }
+    }
+    reel.innerHTML = tiles.join('');
+    reel.dataset.mode = bonus ? 'bonus' : 'normal';
+    local.wheel = wheel;
+    local.restIdx = Math.floor(wheel.length / 2);
+    restAt(local.restIdx);
+    if (wave && !prefs.reducedMotion()) {
+      // Tiles flip into their new colors in a wave that starts under the pointer.
+      const mid = reel.parentElement.clientWidth / 2;
+      const base = parseFloat(/translateX\((-?[\d.]+)px\)/.exec(reel.style.transform)?.[1] || 0);
+      [...reel.children].forEach((t, i) => {
+        const x = base + i * TILE + TILE / 2;
+        if (x < -TILE || x > mid * 2 + TILE) return;
+        t.style.animationDelay = `${Math.abs(x - mid) * 1.4}ms`;
+        t.classList.add('flip-in');
+      });
+    }
+  }
   const center = () => reel.parentElement.clientWidth / 2 - TILE / 2 + 3;
-  const restAt = (slot, jitter = 0) => {
+  const restAt = (idx, jitter = 0) => {
     reel.style.transition = 'none';
-    reel.style.transform = `translateX(${center() - TILE * (WHEEL.length + WHEEL.indexOf(slot)) + jitter}px)`;
+    reel.style.transform = `translateX(${center() - TILE * (local.wheel.length + Math.max(0, idx)) + jitter}px)`;
   };
 
-  const local = { st: null, offset: 0, animatedRound: null, restSlot: 0, poll: null, raf: null, resultFor: null, resultHtml: '' };
+  const local = { st: null, offset: 0, animatedRound: null, restIdx: 0, poll: null, raf: null, resultFor: null, resultHtml: '', wheel: WHEEL, bonusMode: false, announced: null };
+  buildReel(false);
   const alive = () => document.body.contains(v) && v.contains(reel);
   const serverNow = () => Date.now() + local.offset;
 
@@ -122,11 +160,24 @@ function viewRoulette(v) {
     local.st = st;
     const r = st.round;
     if (!prev) {
-      // First paint: park the wheel on the last result (or the one being shown right now).
-      local.restSlot = r?.phase === 'spinning' ? r.slot : st.history[0]?.slot ?? 0;
-      restAt(local.restSlot);
-      if (r?.phase === 'spinning') local.animatedRound = r.id;
+      // First paint: park the wheel on the last result (or the one being shown right now), on the right wheel.
+      const bonus = !!r?.bonus;
+      setBonusMode(bonus, false, r);
+      const last = r?.phase === 'spinning' ? r : st.history[0];
+      local.restIdx = last && !!last.bonus === bonus ? local.wheel.indexOf(last.slot) : Math.floor(local.wheel.length / 2);
+      restAt(local.restIdx);
+      if (r?.phase === 'spinning') { local.animatedRound = r.id; local.announced = r.id; }
+      if (bonus) local.announced = r.id;
+    } else if (r && r.phase !== 'spinning' && !!r.bonus !== local.bonusMode) {
+      // A new round switched wheels: announce a bonus round, or go back to the normal wheel after one.
+      const fresh = r.phase === 'betting' && r.bettingEndsAt - serverNow() > 2500;
+      setBonusMode(!!r.bonus, fresh, r);
+    } else if (r?.bonus && r.phase === 'betting' && local.announced !== r.id && r.bettingEndsAt - serverNow() > 2500 && !prefs.reducedMotion()) {
+      // Bonus round right after another one: announce it again.
+      takeover(r);
+      setTimeout(() => { if (alive()) buildReel(true, true); }, 650);
     }
+    drawCounter(st);
     if (r?.phase === 'spinning' && local.animatedRound !== r.id) spin(r);
     if (r?.phase === 'betting' && prev?.round?.id !== r.id) {
       local.resultHtml = '';
@@ -135,7 +186,7 @@ function viewRoulette(v) {
     // While this round's result is showing, the server still leaves it out of the history (so the spin isn't
     // spoiled for anyone). Keep it in, or the newest dot vanished on the next poll and came back a round later.
     if (r?.phase !== 'spinning') drawHistory(st.history);
-    else if (local.resultFor === r.id) drawHistory([{ id: r.id, slot: r.slot, color: r.color }, ...st.history]);
+    else if (local.resultFor === r.id) drawHistory([{ id: r.id, slot: r.slot, color: r.color, bonus: r.bonus }, ...st.history]);
     drawBets(st);
     // The jackpot changes when the round settles, which is when the spin starts. Hold the old
     // value and streak until the wheel stops so the dots don't give the result away.
@@ -152,12 +203,94 @@ function viewRoulette(v) {
     }
   }
 
+  // Switches the table between the normal and the bonus wheel. With announce, plays the full-screen takeover.
+  function setBonusMode(on, announce, r) {
+    if (local.bonusMode === on && reel.dataset.mode) return;
+    local.bonusMode = on;
+    stage.classList.toggle('bonus', on);
+    $('#rbbadge').hidden = !on;
+    $('#rbbadge').textContent = on && r?.bonus === 'admin' ? 'Bonus round · admin' : 'Bonus round';
+    $('#rbbadge').title = on && r?.bonus === 'admin' ? 'An admin made this round a bonus round. The result still comes from the round seed.' : 'This round\'s seed made it a bonus round (about 1 round in 100).';
+    const pay = on ? r?.payout || local.st.bonus.payout : state.cfg.roulette.payout;
+    v.querySelectorAll('[data-c]').forEach((b) => {
+      b.querySelector('.r-name').textContent = rColorName(b.dataset.c, on);
+      b.querySelector('.r-x').textContent = `${pay[b.dataset.c]}x`;
+    });
+    v.querySelectorAll('[data-abc]').forEach((b) => (b.textContent = rColorName(b.dataset.abc, on)));
+    if (on && announce && !prefs.reducedMotion()) {
+      takeover(r);
+      setTimeout(() => { if (alive()) buildReel(true, true); }, 650);
+      return;
+    }
+    buildReel(on, !on && reel.dataset.mode === 'bonus');
+  }
+
+  // The bonus announcement: flash, spinning light rays, the title slamming in, the new payouts, sparks.
+  function takeover(r) {
+    if (local.announced === r.id) return;
+    local.announced = r.id;
+    const pay = r.payout || local.st.bonus.payout;
+    const el = document.createElement('div');
+    el.className = 'rb-takeover';
+    const sparks = Array.from({ length: 36 }, (_, i) => {
+      const a = (i / 36) * Math.PI * 2 + Math.random() * 0.3;
+      const d = 160 + Math.random() * 260;
+      const hue = ['#ff3ea5', '#3ec5ff', '#ffd23e', '#b26bff'][i % 4];
+      return `<i style="--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px;--c:${hue};--d:${(Math.random() * 0.25).toFixed(2)}s"></i>`;
+    }).join('');
+    const title = 'BONUS ROUND'.split('').map((ch, i) => `<span style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
+    el.innerHTML = `<div class="rb-flash"></div><div class="rb-rays"></div><div class="rb-sparks">${sparks}</div>
+      <div class="rb-card">
+        <div class="rb-kicker">${r.bonus === 'admin' ? 'Admin-triggered' : 'It\'s happening'}</div>
+        <div class="rb-title">${title}</div>
+        <div class="rb-pays">
+          <span class="rb-chip red">Pink <b>${pay.red}x</b></span>
+          <span class="rb-chip green">Gold <b>${pay.green}x</b></span>
+          <span class="rb-chip black">Blue <b>${pay.black}x</b></span>
+        </div>
+        <div class="rb-sub">Double payouts this round · dark tiles pay nobody</div>
+      </div>`;
+    stage.appendChild(el);
+    stage.classList.remove('rb-shake'); stage.offsetWidth; stage.classList.add('rb-shake');
+    setTimeout(() => el.classList.add('out'), 3000);
+    setTimeout(() => el.remove(), 3600);
+  }
+
+  function drawCounter(st) {
+    const r = st.round;
+    const el = $('#rbcounttxt');
+    if (!el) return;
+    // Hold the old count while the wheel is still spinning (the server counts a round once it's settled).
+    if (r?.phase === 'spinning' && local.resultFor !== r.id && el.dataset.n !== undefined) return;
+    let html;
+    if (r?.bonus && r.phase !== 'spinning') html = '<b>Bonus round now!</b>';
+    else if (st.lastBonusRound === null && !st.spinsSinceBonus) html = 'No bonus yet';
+    else html = `<b>${st.spinsSinceBonus}</b> spin${st.spinsSinceBonus === 1 ? '' : 's'} since bonus`;
+    if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+    el.dataset.n = st.spinsSinceBonus;
+    const admin = $('#rbadmin');
+    if (state.me?.isAdmin && st.bonus) {
+      admin.hidden = false;
+      admin.textContent = st.bonusPending ? 'Next round: bonus ✓' : 'Trigger bonus';
+      admin.classList.toggle('on', !!st.bonusPending);
+      admin.title = st.bonusPending ? 'Click to cancel' : 'Make the next round a bonus round (shown as admin-triggered)';
+    }
+  }
+
+  $('#rbadmin').addEventListener('click', guard(async () => {
+    const pending = !!local.st?.bonusPending;
+    await api('/api/admin/roulette/bonus', { method: 'POST', body: { cancel: pending } });
+    toast(pending ? 'Bonus round cancelled' : 'The next round will be a bonus round');
+    refresh();
+  }));
+
   async function spin(r) {
     local.animatedRound = r.id;
+    if (!!r.bonus !== local.bonusMode) setBonusMode(!!r.bonus, false, r);
     const remaining = (r.spinsAt ?? r.bettingEndsAt) + SPIN_MS - serverNow();
     const jitter = (Math.random() - 0.5) * (TILE - 16);
-    const target = `translateX(${center() - TILE * (WHEEL.length * 6 + WHEEL.indexOf(r.slot)) + jitter}px)`;
-    restAt(local.restSlot);
+    const target = `translateX(${center() - TILE * (local.wheel.length * 6 + local.wheel.indexOf(r.slot)) + jitter}px)`;
+    restAt(local.restIdx);
     reel.offsetWidth; // reflow
     if (remaining > 800) {
       reel.style.transition = `transform ${remaining}ms cubic-bezier(.12,.75,.2,1)`;
@@ -165,8 +298,12 @@ function viewRoulette(v) {
       await sleep(remaining + 100);
     } else reel.style.transform = target;
     if (!alive()) return;
-    local.restSlot = r.slot;
-    restAt(r.slot, jitter);
+    local.restIdx = local.wheel.indexOf(r.slot);
+    restAt(local.restIdx, jitter);
+    if (r.bonus) {
+      const hit = reel.children[local.wheel.length + local.restIdx];
+      if (hit) { hit.classList.remove('hit'); hit.offsetWidth; hit.classList.add('hit'); }
+    }
     showResult(r);
   }
 
@@ -174,13 +311,15 @@ function viewRoulette(v) {
     local.resultFor = r.id;
     const st = local.st;
     const sameRound = st.round?.id === r.id;
-    const hist = sameRound ? [{ id: r.id, slot: r.slot, color: r.color }, ...st.history] : st.history;
+    const hist = sameRound ? [{ id: r.id, slot: r.slot, color: r.color, bonus: r.bonus }, ...st.history] : st.history;
     drawHistory(hist);
     const mine = sameRound ? R_COLORS.flatMap((c) => st.bets[c].filter((b) => b.mine)) : [];
     const staked = mine.reduce((s, b) => s + b.amount, 0);
     const won = mine.reduce((s, b) => s + (b.payout || 0) + (b.jackpot || 0), 0);
     const jp = mine.reduce((s, b) => s + (b.jackpot || 0), 0);
-    let html = `<b class="${r.color}-txt">${cap(r.color)} ${r.slot}</b>`;
+    let html = r.bonus
+      ? (r.color === 'dead' ? '<b class="dead-txt">Dark tile</b> · nobody wins' : `<b class="b${r.color}-txt">${rColorName(r.color, true)} ${r.payout[r.color]}x</b>`)
+      : `<b class="${r.color}-txt">${cap(r.color)} ${r.slot}</b>`;
     if (r.jackpotPaid) html += ` · <span class="jp-hit">Jackpot ◎ ${coins(r.jackpotPaid)} paid out</span>`;
     if (staked) html += won ? ` · <span class="win">You won ${coins(won)}${jp ? ` (jackpot ${coins(jp)})` : ''}</span>` : ` · <span class="lose">You lost ${coins(staked)}</span>`;
     local.resultHtml = html;
@@ -193,8 +332,8 @@ function viewRoulette(v) {
     const seen = new Set();
     patchHistory($('#rhist'), hist.filter((h) => !seen.has(h.id) && seen.add(h.id)), 12, (h) => {
       const d = document.createElement('span');
-      d.className = `dot ${h.color}`;
-      d.title = `#${h.id}: ${h.slot}`;
+      d.className = `dot ${h.color}${h.bonus ? ' bonus' : ''}`;
+      d.title = h.bonus ? `#${h.id}: bonus round, ${rColorName(h.color, true).toLowerCase()}${h.bonus === 'admin' ? ' (admin-triggered)' : ''}` : `#${h.id}: ${h.slot}`;
       return d;
     });
   }
