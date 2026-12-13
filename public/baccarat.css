@@ -150,6 +150,12 @@
   .bc { width: 50px; height: 70px; } .bc-pip { font-size: 21px; } .bc-corner { font-size: 11px; top: 4px; left: 5px; } .bc-corner.br { bottom: 4px; right: 5px; }
   .bc.third { margin: 0 10px; } .bc-face { border-radius: 6px; } .bc-back { border-width: 2px; } .bc-back span { font-size: 15px; }
   .bac-cards { gap: 5px; min-height: 70px; }
+  /* Three cards in a hand: shrink them so the hand stays inside its half of the stage. */
+  .bac-hand { min-width: 0; }
+  .bac-cards:has(.bc:nth-child(3)) { gap: 4px; }
+  .bac-cards:has(.bc:nth-child(3)) .bc { width: 44px; height: 62px; }
+  .bac-cards:has(.bc:nth-child(3)) .bc-pip { font-size: 18px; }
+  .bac-cards:has(.bc:nth-child(3)) .bc-corner { font-size: 10px; }
   .bac-banner span { font-size: 12.5px; } .bac-banner { padding: 6px 12px; }
   .bac-mains { gap: 8px; }
   .bac-main { height: 72px; } .bac-main .bac-spot-label { font-size: 14px; letter-spacing: 1px; margin-top: 6px; } .bac-main .bac-spot-pay { font-size: 10.5px; }

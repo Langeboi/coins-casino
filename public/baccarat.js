@@ -204,7 +204,9 @@ async function bacDealCard(which, c, third) {
   const shoe = $('#bacShoe');
   if (!hand || !shoe) return;
   const el = document.createElement('div');
-  el.className = 'bc' + (third ? ' third' : '');
+  // The third card lies sideways like at a real table, except on phones where there is no room for it.
+  const turn = third && !matchMedia('(max-width: 700px)').matches;
+  el.className = 'bc' + (turn ? ' third' : '');
   el.innerHTML = bacCardHtml(c);
   hand.appendChild(el);
   const to = el.getBoundingClientRect(), from = shoe.getBoundingClientRect();
@@ -212,7 +214,7 @@ async function bacDealCard(which, c, third) {
   el.style.opacity = '0.4';
   void el.offsetWidth;
   el.classList.add('moving');
-  el.style.transform = third ? 'rotate(90deg)' : '';
+  el.style.transform = turn ? 'rotate(90deg)' : '';
   el.style.opacity = '1';
   await sleep(420);
   el.classList.add('up');

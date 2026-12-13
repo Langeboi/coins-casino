@@ -108,10 +108,10 @@ module.exports = {
   blackjack: { blackjackPays: 2.5, winPays: 2, dealerHitsSoft17: false },
   // Every number is the total returned per 1 Coin staked (2 = even money, 12 = 11:1).
   // Cards come from an infinite deck. House edge per bet (npm run house-edge recomputes these):
-  // Player 6.1%, Banker 6.1%, Tie 14.1%, pairs 7.7%, Either Pair 11.2%, Perfect Pair 7.7%,
+  // Player 1.2% (even money, like a real table), Banker 6.1%, Tie 14.1%, pairs 7.7%, Either Pair 11.2%, Perfect Pair 7.7%,
   // Player Bonus 6.4%, Banker Bonus 9.3%.
   baccarat: {
-    payout: { player: 1.89, banker: 1.84, tie: 9 },
+    payout: { player: 2, banker: 1.84, tie: 9 },
     sideBets: {
       playerPair: 12, // 11:1, first two Player cards share a rank
       bankerPair: 12, // 11:1, first two Banker cards share a rank
@@ -340,8 +340,9 @@ module.exports = {
     // [weekly wager in cents needed, share of the house edge in %]. 0 / 500 / 2.5k / 10k / 50k / 250k USD.
     weekly: [[0, 5], [6_000_00, 7.5], [30_000_00, 10], [120_000_00, 12.5], [600_000_00, 15], [3_000_000_00, 20]],
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
-    // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus).
-    edge: { roulette: 0.06, mega: 0.055, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.06, mines: 0.06, limbo: 0.06, towers: 0.06, blackjack: 0.005, coinflip: 0.05, jackpot: 0.05 },
+    // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus);
+    // baccarat's Player bet pays even money (~1.2%), so baccarat uses that edge.
+    edge: { roulette: 0.06, mega: 0.055, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.012, mines: 0.06, limbo: 0.06, towers: 0.06, blackjack: 0.005, coinflip: 0.05, jackpot: 0.05 },
     minClaim: 1, // cents (0.01 Coins)
   },
 
@@ -354,8 +355,9 @@ module.exports = {
     wagerMultiplier: 45, // bonus amount x45 must be wagered
     maxBetWhileActive: 120_00, // 120 Coins (≈ 10 USD)
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
-    // counts 10%, or players could clear the bonus almost for free. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, mega: 1, crash: 1, blackjack: 0.1, baccarat: 1, coinflip: 1, jackpot: 1 },
+    // counts 10%, or players could clear the bonus almost for free. Baccarat's Player bet pays even money (~1.2% edge),
+    // so baccarat counts 20%. Every other game has ~6% and counts 100%.
+    wagerContribution: { roulette: 1, mega: 1, crash: 1, blackjack: 0.1, baccarat: 0.2, coinflip: 1, jackpot: 1 },
   },
 
   // Every deposit has to be bet 3x before it can be withdrawn. Withdrawing earlier is allowed, but 15% of the
