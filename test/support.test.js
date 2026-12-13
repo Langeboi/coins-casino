@@ -233,7 +233,7 @@ test('browser verifier: roulette bonus rounds match the server', () => {
   const g = ctx.api.FAIR_GAMES.roulette;
   const strip = (h) => String(h).replace(/<[^>]+>/g, ' ');
   let seeded = 0;
-  for (let i = 0; i < 3000; i++) {
+  for (let i = 0; i < 4000; i++) {
     const ss = fair.sha256(`rb${i}`);
     const f = fair.take(ss, 'roulette', i, g.floats({}));
     const seedBonus = rl.bonusFromSeed(ss, i);
@@ -241,10 +241,9 @@ test('browser verifier: roulette bonus rounds match the server', () => {
     for (const src of ['', 'admin']) {
       const out = g.render(f, { bonusSource: src });
       const bonus = seedBonus || src === 'admin';
-      const slot = bonus ? rl.rollBonusRound(ss, i) : rl.rollRound(ss, i);
-      assert.match(strip(out.big), new RegExp(`^\\s*${slot}\\s`));
-      assert.strictEqual(/Bonus round/.test(out.sub), bonus);
+      assert.match(strip(out.big), new RegExp(`^\\s*${rl.rollRound(ss, i)}\\s`));
+      assert.strictEqual(/bonus round/.test(out.sub), bonus);
     }
   }
-  assert.ok(seeded > 5 && seeded < 70);
+  assert.ok(seeded > 8 && seeded < 50, `seeded ${seeded}`);
 });

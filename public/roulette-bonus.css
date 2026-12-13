@@ -1,112 +1,65 @@
-/* Roulette bonus round: its own colors (pink / electric blue / gold, dark tiles that pay nobody), the takeover
-   animation that announces it, and the "spins since bonus" counter. */
+/* Roulette bonus round: the table changes to bright blue / white / gold (red / black / green bets) in a wave that
+   washes over it when betting closes, with a small "Bonus round" label. Plus the "spins since bonus" counter. */
 :root {
-  --bz-pink: #ff2e93; --bz-pink2: #ff7ac0;
-  --bz-blue: #1f8bff; --bz-blue2: #39e0ff;
-  --bz-gold: #ffb800; --bz-gold2: #ffe46b;
-  --bz-violet: #8a3dff;
+  --bz-blue: #2b8cff; --bz-blue2: #5aa8ff;
+  --bz-white: #f4f7ff; --bz-ink: #10213d;
+  --bz-gold: #ffbf1f; --bz-gold2: #ffd968; --bz-gold-ink: #3b2700;
 }
 
-/* Header: title + badge, counter, admin button */
+/* Header: title + label, counter, admin button */
 @media (max-width: 700px) { .r-head { flex-wrap: wrap; } }
 .r-title { display: flex; align-items: center; gap: 12px; margin-right: auto; }
-.rb-badge { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #1a0b00;
-  background: linear-gradient(90deg, var(--bz-gold2), var(--bz-gold), var(--bz-pink2), var(--bz-gold2)); background-size: 300% 100%; animation: rb-slide 2.4s linear infinite; box-shadow: 0 0 18px #ffb80080; }
-.rb-counter { display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: var(--bg); border: 1px solid #8a3dff55; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rb-badge { padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .04em; color: var(--bz-gold-ink);
+  background: linear-gradient(90deg, var(--bz-gold2), var(--bz-gold)); box-shadow: 0 0 12px #ffbf1f55; animation: rb-label-in .5s var(--wd, 0ms) ease-out both; }
+.rb-counter { display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rb-counter b { color: var(--text); font-family: var(--font-num); }
 .rb-spark { color: var(--bz-gold); }
-.rb-admin { padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #8a3dff26; color: #cbb2ff; border: 1px dashed #8a3dff88; }
-.rb-admin.on { background: #ffb80026; color: var(--bz-gold2); border-color: #ffb80088; }
+.rb-admin { padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #2b8cff1f; color: #9cc8ff; border: 1px dashed #2b8cff88; }
+.rb-admin.on { background: #ffbf1f22; color: var(--bz-gold2); border-color: #ffbf1f88; }
 
-/* The bonus table */
-.game-stage.roulette { position: relative; transition: background .6s, box-shadow .6s; }
-.game-stage.roulette.bonus {
-  background: radial-gradient(120% 80% at 50% -10%, #3d1470 0%, #1a0b33 45%, #0e0820 100%);
-  box-shadow: 0 0 0 2px #8a3dff88, 0 0 40px #8a3dff55, inset 0 0 60px #ff2e9322;
-  animation: rb-glow 2.6s ease-in-out infinite;
-}
-.roulette.bonus .rb-counter { border-color: #ffb80088; }
+/* Color changes: each element waits for the wave (--wd, set per element) before switching. */
+.game-stage.roulette { position: relative; overflow: hidden; isolation: isolate; }
+.roulette .tile, .roulette .r-bet, .roulette .r-timer, .roulette .history .dot, .roulette .rb-counter {
+  transition: background-color .35s ease var(--wd, 0ms), color .35s ease var(--wd, 0ms), box-shadow .35s ease var(--wd, 0ms), border-color .35s ease var(--wd, 0ms); }
+.game-stage.roulette::before { content: ''; position: absolute; inset: 0; pointer-events: none;  z-index: -1; opacity: 0; transition: opacity .9s ease .3s;
+  background: radial-gradient(110% 70% at 50% 0%, #2b8cff24 0%, transparent 60%), radial-gradient(80% 50% at 50% 100%, #ffbf1f14 0%, transparent 70%); }
+.game-stage.roulette.bonus::before { opacity: 1; }
+.game-stage.roulette.bonus { box-shadow: inset 0 0 0 1px #ffbf1f55; }
+
+.roulette.bonus .tile.red { background-color: var(--bz-blue); color: #fff; }
+.roulette.bonus .tile.black { background-color: var(--bz-white); color: var(--bz-ink); }
+.roulette.bonus .tile.green { background-color: var(--bz-gold); color: var(--bz-gold-ink); box-shadow: inset 0 -3px 0 #0003, 0 0 16px #ffbf1f88; }
+.roulette .tile.hit { animation: rb-hit .9s ease-out 2; position: relative; z-index: 1; }
+
+.roulette.bonus .r-bet.btn-red { background-color: var(--bz-blue); color: #fff; }
+.roulette.bonus .r-bet.btn-black { background-color: var(--bz-white); color: var(--bz-ink); border-color: transparent; }
+.roulette.bonus .r-bet.btn-green { background-color: var(--bz-gold); color: var(--bz-gold-ink); box-shadow: 0 0 16px #ffbf1f66; }
+.roulette.bonus .r-bet .r-x { background: #0000001f; }
+.roulette.bonus .rb-counter { border-color: #ffbf1f66; }
 .roulette.bonus .rb-counter b { color: var(--bz-gold2); }
-.roulette.bonus .reel-wrap { background: #0b0618; box-shadow: inset 0 0 0 1px #ffb80055, 0 0 30px #ff2e9333; }
-.roulette.bonus .reel-wrap::before { background: linear-gradient(90deg, #0b0618, transparent); }
-.roulette.bonus .reel-wrap::after { background: linear-gradient(-90deg, #0b0618, transparent); }
 .roulette.bonus .pointer::before { border-top-color: var(--bz-gold2); }
 .roulette.bonus .pointer::after { border-bottom-color: var(--bz-gold2); }
-.roulette.bonus .pointer { filter: drop-shadow(0 0 6px var(--bz-gold)); }
 
-.roulette .tile.bt { font-size: 19px; font-weight: 900; color: #fff; text-shadow: 0 1px 3px #0008; }
-.roulette .tile.bt.red { background: linear-gradient(160deg, var(--bz-pink2), var(--bz-pink) 60%, #c4006a); box-shadow: inset 0 -3px 0 #0005, 0 0 14px #ff2e9355; }
-.roulette .tile.bt.black { background: linear-gradient(160deg, var(--bz-blue2), var(--bz-blue) 60%, #3a2bd6); box-shadow: inset 0 -3px 0 #0005, 0 0 14px #1f8bff55; }
-.roulette .tile.bt.green { background: linear-gradient(160deg, #fff3b0, var(--bz-gold2) 25%, var(--bz-gold) 65%, #e07b00); color: #3a1d00; text-shadow: 0 1px 0 #fff8; box-shadow: inset 0 -3px 0 #0004, 0 0 22px #ffb800aa; }
-.roulette .tile.bt.dead { background: repeating-linear-gradient(135deg, #1c1430 0 8px, #151022 8px 16px); box-shadow: inset 0 0 0 1px #ffffff10; }
-.roulette .tile.flip-in { animation: rb-flip .55s cubic-bezier(.3,1.4,.5,1) both; }
-.roulette .tile.hit { animation: rb-hit 1.1s ease-out 2; position: relative; z-index: 1; }
-
-.roulette.bonus .r-bet { position: relative; overflow: hidden; }
-.roulette.bonus .r-bet::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff45 50%, transparent 70%); background-size: 250% 100%; animation: r-shine 2.2s linear infinite; pointer-events: none; }
-.roulette.bonus .r-bet.btn-red { background: linear-gradient(135deg, var(--bz-pink2), var(--bz-pink)); color: #fff; box-shadow: 0 0 18px #ff2e9366; }
-.roulette.bonus .r-bet.btn-black { background: linear-gradient(135deg, var(--bz-blue2), var(--bz-blue)); color: #fff; border: 0; box-shadow: 0 0 18px #1f8bff66; }
-.roulette.bonus .r-bet.btn-green { background: linear-gradient(135deg, var(--bz-gold2), var(--bz-gold)); color: #3a1d00; box-shadow: 0 0 22px #ffb80088; }
-.roulette.bonus .r-bet .r-x { background: #00000038; font-size: 14px; animation: rb-pulse 1.2s ease-in-out infinite; }
-.roulette.bonus .r-timer { box-shadow: inset 0 0 0 1px #8a3dff66; }
-.roulette.bonus .r-timer-bar { background: linear-gradient(90deg, var(--bz-violet), var(--bz-pink), var(--bz-gold)); box-shadow: 0 0 16px #ff2e9388; }
-.roulette.bonus .col-bets li { background: #ffffff0d; }
-.roulette.bonus .col-total .c, .roulette.bonus #rinfo .c { color: var(--bz-gold); }
-.game-stage.roulette.rb-shake { animation: rb-shake .5s cubic-bezier(.36,.07,.19,.97); }
+/* The wave: a soft band of light that sweeps across the table while the colors change underneath it. */
+.rb-wave { position: absolute; top: 0; bottom: 0; left: 0; width: 45%; z-index: 4; pointer-events: none; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, #5aa8ff1c 30%, #ffffff30 50%, #ffd96826 65%, transparent 100%);
+  filter: blur(6px); animation: rb-wave var(--wms, 1100ms) cubic-bezier(.45,.05,.4,1) forwards; }
+@keyframes rb-wave { to { transform: translateX(330%); } }
+@keyframes rb-label-in { from { opacity: 0; transform: translateY(-4px) scale(.9); } }
+@keyframes rb-hit { 0%, 100% { transform: scale(1); filter: none; } 35% { transform: scale(1.1); filter: brightness(1.25); } }
 
 /* Result text and history dots in the bonus colors */
-.bred-txt { color: var(--bz-pink2); } .bblack-txt { color: var(--bz-blue2); } .bgreen-txt { color: var(--bz-gold2); } .dead-txt { color: #8c80a8; }
-.history .dot.bonus { box-shadow: 0 0 0 2px #ffe46b, 0 0 8px #ffb800aa; }
-.history .dot.bonus.red { background: var(--bz-pink); }
-.history .dot.bonus.black { background: var(--bz-blue); }
+.bred-txt { color: var(--bz-blue2); } .bblack-txt { color: var(--bz-white); } .bgreen-txt { color: var(--bz-gold2); }
+.rb-paid { color: var(--bz-gold2); font-weight: 700; }
+.history .dot.bonus { box-shadow: 0 0 0 2px var(--bz-gold2); }
+.history .dot.bonus.red { background: var(--bz-blue); }
+.history .dot.bonus.black { background: var(--bz-white); }
 .history .dot.bonus.green { background: var(--bz-gold); }
-.history .dot.dead { background: #241a3a; }
-.fv-ball.dead { background: #241a3a; }
-
-/* Takeover */
-.rb-takeover { position: absolute; inset: 0; z-index: 20; border-radius: inherit; overflow: hidden; display: grid; place-items: center; pointer-events: none;
-  background: radial-gradient(circle at 50% 45%, #5a1aa8ee 0%, #1a0b33f2 55%, #07030ff8 100%); animation: rb-in .35s ease-out both; }
-.rb-takeover.out { animation: rb-out .6s ease-in forwards; }
-.rb-flash { position: absolute; inset: 0; background: #fff; animation: rb-flash .5s ease-out forwards; }
-.rb-rays { position: absolute; left: 50%; top: 45%; width: 220vmax; height: 220vmax; transform: translate(-50%, -50%);
-  background: repeating-conic-gradient(from 0deg, #ffd23e22 0deg 7deg, transparent 7deg 18deg, #ff3ea51c 18deg 25deg, transparent 25deg 36deg);
-  animation: rb-spin 9s linear infinite; mask: radial-gradient(circle, #000 0%, transparent 38%); -webkit-mask: radial-gradient(circle, #000 0%, transparent 38%); }
-.rb-sparks { position: absolute; left: 50%; top: 45%; }
-.rb-sparks i { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c), 0 0 20px var(--c);
-  animation: rb-burst 1.4s cubic-bezier(.1,.8,.3,1) var(--d) both; }
-.rb-card { position: relative; text-align: center; padding: 0 16px; }
-.rb-kicker { font-size: 13px; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--bz-blue2); animation: rb-rise .4s .25s ease-out both; }
-.rb-title { margin: 6px 0 14px; font-size: clamp(38px, 7vw, 78px); font-weight: 900; line-height: 1; letter-spacing: .02em; white-space: nowrap; }
-.rb-title span { display: inline-block; background: linear-gradient(180deg, #fffbe0 0%, var(--bz-gold2) 35%, var(--bz-gold) 60%, #ff6a00 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 4px 0 #6b1d00) drop-shadow(0 0 24px #ffb800aa); animation: rb-slam .55s cubic-bezier(.2,1.6,.4,1) calc(.15s + var(--i) * .045s) both; }
-.rb-pays { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; animation: rb-rise .45s .8s ease-out both; }
-.rb-chip { padding: 8px 14px; border-radius: 999px; font-weight: 800; font-size: 15px; color: #fff; }
-.rb-chip b { font-size: 18px; margin-left: 4px; }
-.rb-chip.red { background: linear-gradient(135deg, var(--bz-pink2), var(--bz-pink)); box-shadow: 0 0 18px #ff2e9399; }
-.rb-chip.black { background: linear-gradient(135deg, var(--bz-blue2), var(--bz-blue)); box-shadow: 0 0 18px #1f8bff99; }
-.rb-chip.green { background: linear-gradient(135deg, var(--bz-gold2), var(--bz-gold)); color: #3a1d00; box-shadow: 0 0 24px #ffb800cc; transform: scale(1.12); }
-.rb-sub { margin-top: 14px; font-size: 13px; color: #d8c8ff; opacity: .85; animation: rb-rise .45s 1.05s ease-out both; }
-
-@keyframes rb-in { from { opacity: 0; } }
-@keyframes rb-out { to { opacity: 0; transform: scale(1.08); } }
-@keyframes rb-flash { from { opacity: .9; } to { opacity: 0; } }
-@keyframes rb-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
-@keyframes rb-burst { 0% { transform: translate(0, 0) scale(.4); opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; } }
-@keyframes rb-slam { 0% { transform: translateY(-60px) scale(2.2) rotate(-8deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes rb-rise { from { transform: translateY(14px); opacity: 0; } }
-@keyframes rb-flip { 0% { transform: rotateY(90deg) scale(.7); filter: brightness(2.5); } 100% { transform: none; filter: none; } }
-@keyframes rb-hit { 0%, 100% { transform: scale(1); filter: none; } 30% { transform: scale(1.14); filter: brightness(1.6); } }
-@keyframes rb-glow { 50% { box-shadow: 0 0 0 2px #ff2e9399, 0 0 56px #ff2e9355, inset 0 0 70px #8a3dff33; } }
-@keyframes rb-pulse { 50% { transform: scale(1.12); } }
-@keyframes rb-slide { to { background-position: -300% 0; } }
-@keyframes rb-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
+.fv-ball.bonus.red { background: var(--bz-blue); } .fv-ball.bonus.black { background: var(--bz-white); color: var(--bz-ink); } .fv-ball.bonus.green { background: var(--bz-gold); color: var(--bz-gold-ink); }
 
 @media (max-width: 700px) {
   .r-title { justify-content: space-between; margin-right: 0; }
   .rb-counter { justify-content: center; }
-  .rb-chip { font-size: 13px; padding: 6px 10px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .game-stage.roulette.bonus, .rb-badge, .roulette.bonus .r-bet::after, .roulette.bonus .r-bet .r-x { animation: none; }
-}
-.fv-ball.bonus.red { background: var(--bz-pink); } .fv-ball.bonus.black { background: var(--bz-blue); } .fv-ball.bonus.green { background: var(--bz-gold); color: #3a1d00; }
+@media (prefers-reduced-motion: reduce) { .rb-wave { display: none; } }
+.history .dot.dead { background: #2a2f3a; } /* bonus rounds from the first version */

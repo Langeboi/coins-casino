@@ -542,7 +542,8 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     wallet.markSent(id, req.user.id, req.body?.txHash);
     logAudit(req, 'withdrawal_marked_sent', `withdrawal:${id}`, { txHash: req.body?.txHash || null });
   }));
-  // Roulette bonus round: the next round opens as a bonus round (announced when betting opens, marked admin-triggered).
+  // Roulette bonus round: the next round is a bonus round (shown to players once its betting closes, marked admin-triggered).
+  app.get('/api/admin/roulette/bonus', wrap(() => rouletteTable.adminState()));
   app.post('/api/admin/roulette/bonus', wrap((req) => {
     const cancel = req.body?.cancel === true;
     const out = cancel ? rouletteTable.cancelBonus() : rouletteTable.triggerBonus();

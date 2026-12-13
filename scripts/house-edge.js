@@ -164,11 +164,13 @@ function report() {
   add('roulette', 'red / black', 1 - reds * rl.payout.red);
   add('roulette', 'green', 1 - green * rl.payout.green);
   if (rl.bonus) {
-    const c = rl.bonus.counts, n = c.green + c.red + c.black + c.dead;
-    add('roulette', `bonus round (${rl.bonus.chance * 100}% of rounds) red / black ${rl.bonus.payout.red}x`, 1 - (c.red / n) * rl.bonus.payout.red);
-    add('roulette', `bonus round green ${rl.bonus.payout.green}x`, 1 - (c.green / n) * rl.bonus.payout.green);
+    // Bonus rounds are secret until betting closes, so the edge that matters is the blend over all rounds.
+    const p = rl.bonus.chance, one = `1 in ${Math.round(1 / p)}`;
+    add('roulette', `red / black incl. bonus rounds (${one} pays ${rl.bonus.payout.red}x)`, 1 - reds * ((1 - p) * rl.payout.red + p * rl.bonus.payout.red));
+    add('roulette', `green incl. bonus rounds (${one} pays ${rl.bonus.payout.green}x)`, 1 - green * ((1 - p) * rl.payout.green + p * rl.bonus.payout.green));
   }
-  if (rl.jackpot) add('roulette', `any, after ${rl.jackpot.contributionPercent}% jackpot contribution`, 1 - reds * rl.payout.red - rl.jackpot.contributionPercent / 100);
+  const redPays = rl.bonus ? (1 - rl.bonus.chance) * rl.payout.red + rl.bonus.chance * rl.bonus.payout.red : rl.payout.red;
+  if (rl.jackpot) add('roulette', `red / black, after ${rl.jackpot.contributionPercent}% jackpot contribution${rl.bonus ? ' and bonus rounds' : ''}`, 1 - reds * redPays - rl.jackpot.contributionPercent / 100);
   if (config.plinko) {
     for (const r of config.plinko.rows) for (const [risk, half] of Object.entries(config.plinko.tables[r])) add('plinko', `${r} rows ${risk}`, plinkoEdge(half, r));
     add('plinko', 'extreme', plinkoEdge(config.plinko.extreme.table, config.plinko.extreme.rows));
