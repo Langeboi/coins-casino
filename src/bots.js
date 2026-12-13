@@ -103,7 +103,7 @@ function createFleet({ db, baseUrl, prefix = 'bot', count = 150, minBet = 10, ma
     },
     async mega(b) {
       await waitForBetting(b, '/api/games/mega/state');
-      return call(b, 'POST', '/api/games/mega/bet', { pick: pick(['1', '1', '2', '2', '5', '50']), amount: amount() });
+      return call(b, 'POST', '/api/games/mega/bet', { pick: pick(['1', '1', '1', '3', '3', '5', '50']), amount: amount() });
     },
     dice: (b) => call(b, 'POST', '/api/games/dice', { direction: pick(['over', 'under']), target: (rand(10, 90)).toFixed(2), amount: amount() }),
     plinko: (b) => call(b, 'POST', '/api/games/plinko', { risk: pick(['easy', 'normal', 'hard']), rows: pick([8, 12, 16]), amount: amount() }),

@@ -112,17 +112,17 @@ module.exports = {
   // Mega Roulette: one shared wheel, bet on a multiplier. A win pays the multiplier on top of the stake
   // (1x pays 1:1, 50x pays 50:1). Segment counts (54 in all, each segment equally likely):
   //   1x  25 segments  46.3% chance  returns 2x   RTP 92.6%
-  //   2x  17 segments  31.5% chance  returns 3x   RTP 94.4%
+  //   3x  13 segments  24.1% chance  returns 4x   RTP 96.3%
   //   5x   8 segments  14.8% chance  returns 6x   RTP 88.9%
   //   50x  1 segment    1.9% chance  returns 51x  RTP 94.4%  (about once every 54 rounds)
-  //   dead 3 segments   5.6% chance  pays nobody
-  // 54 segments can't give every bet the same edge; 108 segments (2/51/34/17 + 4 dead) gives exactly 5.6% on all,
-  // at the cost of thinner segments. Change a count and the wheel is rebuilt to match.
+  //   miss 7 segments  13.0% chance  pays nobody
+  // 1x can't take much more than half the wheel: at 27+ segments it would pay back 100% or more.
+  // Change a count and the wheel is rebuilt to match.
   mega: {
-    counts: { 50: 1, 0: 3, 5: 8, 2: 17, 1: 25 },
+    counts: { 50: 1, 0: 7, 5: 8, 3: 13, 1: 25 },
     bettingSeconds: 10,
     closingSeconds: 2.5,
-    spinSeconds: 14, // ~11 s teasing spin + 3 s showing the result
+    spinSeconds: 14, // ~11 s spin + 3 s showing the result
   },
   // Shared rounds: after each crash the crashed screen stays up for bettingSeconds while everyone bets
   // on the next round, then the rocket launches.
@@ -367,7 +367,7 @@ module.exports = {
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
     // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus);
     // baccarat's Player (~1.2%) and Banker (~1.1%) bets pay like a real table, so baccarat uses the lower edge.
-    edge: { roulette: 0.06, mega: 0.055, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.01, mines: 0.06, limbo: 0.06, towers: 0.06, blackjack: 0.005, coinflip: 0.05, jackpot: 0.05 },
+    edge: { roulette: 0.06, mega: 0.035, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.01, mines: 0.06, limbo: 0.06, towers: 0.06, blackjack: 0.005, coinflip: 0.05, jackpot: 0.05 },
     minClaim: 1, // cents (0.01 Coins)
   },
 

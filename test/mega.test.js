@@ -11,11 +11,11 @@ test('mega wheel: 54 segments, 50x once, RTP per bet as documented', () => {
   const { WHEEL } = mega;
   assert.strictEqual(WHEEL.length, 54);
   const count = (p) => WHEEL.filter((s) => s === p).length;
-  assert.deepStrictEqual([count('1'), count('2'), count('5'), count('50'), count('0')], [25, 17, 8, 1, 3]);
+  assert.deepStrictEqual([count('1'), count('3'), count('5'), count('50'), count('0')], [25, 13, 8, 1, 7]);
   assert.strictEqual(WHEEL[0], '50');
   const rtp = Object.fromEntries(mega.odds().map((o) => [o.pick, o.rtp]));
-  assert.deepStrictEqual(Object.fromEntries(Object.entries(rtp).map(([k, v]) => [k, Math.round(v * 1000) / 1000])), { 1: 0.926, 2: 0.944, 5: 0.889, 50: 0.944 });
-  for (const v of Object.values(rtp)) assert.ok(v < 0.95);
+  assert.deepStrictEqual(Object.fromEntries(Object.entries(rtp).map(([k, v]) => [k, Math.round(v * 1000) / 1000])), { 1: 0.926, 3: 0.963, 5: 0.889, 50: 0.944 });
+  for (const v of Object.values(rtp)) assert.ok(v < 0.97);
   // No two dead segments or 5x segments sit next to each other, and 50x has ordinary neighbours.
   for (let i = 0; i < 54; i++) {
     const a = WHEEL[i], b = WHEEL[(i + 1) % 54];
@@ -25,7 +25,7 @@ test('mega wheel: 54 segments, 50x once, RTP per bet as documented', () => {
   const f = fair.take('seed', 'mega', 7, 1)[0];
   assert.strictEqual(mega.rollRound('seed', 7), Math.floor(f * 54));
   // Over many seeds the hit rate matches the counts.
-  const hits = { 0: 0, 1: 0, 2: 0, 5: 0, 50: 0 };
+  const hits = { 0: 0, 1: 0, 3: 0, 5: 0, 50: 0 };
   for (let i = 0; i < 32000; i++) hits[mega.pickOf(mega.rollRound(`s${i}`, i))]++;
   assert.ok(Math.abs(hits[1] / 32000 - 25 / 54) < 0.015);
   assert.ok(hits[50] > 480 && hits[50] < 720, `50x hits ${hits[50]}`);
@@ -48,7 +48,7 @@ test('mega roulette: shared rounds, payouts, closing window, history hides the s
   M.placeBet(a, { pick: '50', amount: 1 }); // stacks
   M.placeBet(a, { pick: '1', amount: 1 });
   M.placeBet(b, { pick: '50', amount: 1 });
-  assert.throws(() => M.placeBet(a, { pick: '3', amount: 1 }), /Pick/);
+  assert.throws(() => M.placeBet(a, { pick: '2', amount: 1 }), /Pick/); // 2x was replaced by 3x
   setSeed(seedFor('50'));
   t += cfg.bettingSeconds * 1000; M.tick();
   assert.strictEqual(M.state(a).round.phase, 'closing');

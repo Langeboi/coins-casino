@@ -1,54 +1,53 @@
-/* Mega Roulette. Shares the timer bar, status row and bet columns with roulette.css. */
-.mega { --m1: #3d8bfd; --m2: #22c47a; --m5: #ff4d6d; --m50: #f2b632; --m0: #2a3647; }
+/* Mega Roulette, Graphite style: flat charcoal, muted tile colours, thin ring. Shares the timer bar, status row
+   and bet columns with roulette.css. Tile colours match MEGA_COLORS in mega.js. */
+.mega { --m0: #2a2b31; --m1: #7ea6ee; --m3: #5cc995; --m5: #e07a88; --m50: #e2c27a; }
 .m-head { margin-bottom: 8px; }
-.m-drought { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--bg); border: 1px solid #f2b63240; font-size: 13px; font-weight: 700; font-family: var(--font-num); color: #ffd98a; }
-.m-drought.hot { background: #f2b63222; border-color: var(--accent); animation: m-hot 1s ease-in-out infinite; }
-.m-gem { width: 10px; height: 10px; background: var(--accent); transform: rotate(45deg); border-radius: 2px; box-shadow: 0 0 8px var(--accent); }
-@keyframes m-hot { 50% { box-shadow: 0 0 18px #f2b63288; } }
+.m-drought { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; font-family: var(--font-num); color: var(--muted); }
+.m-drought.hot { color: var(--m50); border-color: #e2c27a55; }
+.m-gem { width: 8px; height: 8px; background: var(--m50); transform: rotate(45deg); border-radius: 2px; }
 
-.m-wheel-wrap { position: relative; display: flex; justify-content: center; padding: 22px 0 8px;
-  background: radial-gradient(closest-side, #ffffff08, transparent 70%); transition: background .4s; }
+.m-wheel-wrap { position: relative; display: flex; justify-content: center; padding: 20px 0 8px; }
 .m-wheel-box { position: relative; max-width: 100%; }
-.m-wheel-box canvas { display: block; border-radius: 50%; box-shadow: 0 14px 40px #0008; }
-.m-pointer { position: absolute; left: 50%; top: -12px; width: 28px; height: 30px; transform: translateX(-50%); z-index: 3; filter: drop-shadow(0 3px 4px #000b); }
-.m-hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 66%; aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; text-align: center; }
-.m-hub-big { font: 800 clamp(34px, 11vw, 64px)/1 var(--font-num); font-variant-numeric: tabular-nums; }
-.m-hub-sub { font-size: 12.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); min-height: 16px; }
-.m-hub[data-mode=urgent] .m-hub-big { color: #ff8f6b; }
-.m-hub[data-mode=rolling] .m-hub-big::after { content: ''; display: block; width: 26px; height: 26px; border-radius: 50%; border: 3px solid #ffffff22; border-top-color: var(--accent); animation: m-rot .8s linear infinite; }
-.m-hub[data-mode=result] .m-hub-big { animation: m-pop .4s ease-out; }
+.m-wheel-box canvas { display: block; border-radius: 50%; }
+.m-pointer { position: absolute; left: 50%; top: -6px; width: 20px; height: 22px; transform: translateX(-50%); z-index: 3; }
+.m-hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 66%; aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; text-align: center; }
+.m-hub-big { font: 700 clamp(32px, 10vw, 58px)/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--text); }
+.m-hub-sub { font-size: 11.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--faint, var(--muted)); min-height: 15px; }
+.m-hub[data-mode=urgent] .m-hub-big { color: var(--red); }
+.m-hub[data-mode=rolling] .m-hub-big::after { content: ''; display: block; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--primary); animation: m-rot .8s linear infinite; }
+.m-hub[data-mode=result] .m-hub-big { animation: m-pop .3s ease-out; }
 @keyframes m-rot { to { transform: rotate(360deg); } }
-@keyframes m-pop { from { transform: scale(.6); opacity: 0; } }
+@keyframes m-pop { from { transform: scale(.8); opacity: 0; } }
 
-.m-res { font-family: var(--font-num); font-weight: 800; }
-.m-res-1 { color: #7fb2ff; } .m-res-2 { color: #5fe0a2; } .m-res-5 { color: #ff8098; } .m-res-0 { color: var(--muted); }
-.m-res-50 { color: var(--accent); text-shadow: 0 0 14px #f2b63299; }
+.m-res { font-family: var(--font-num); font-weight: 700; }
+.m-res-1 { color: var(--m1); } .m-res-2, .m-res-3 { color: var(--m3); } .m-res-5 { color: var(--m5); } .m-res-50 { color: var(--m50); } .m-res-0 { color: var(--muted); }
 
 .m-history { display: flex; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
-.m-chip { flex: none; min-width: 34px; padding: 2px 6px; border-radius: 6px; text-align: center; font: 700 11.5px/16px var(--font-num); color: #fff; background: var(--m0, #2a3647); }
-.m-chip-1 { background: #3d8bfd; } .m-chip-2 { background: #22c47a; } .m-chip-5 { background: #ff4d6d; }
-.m-chip-50 { background: #f2b632; color: #2f2814; box-shadow: 0 0 10px #f2b63299; } .m-chip-0 { background: #2a3647; color: var(--muted); }
+.m-chip { flex: none; min-width: 32px; padding: 1px 6px; border-radius: 5px; text-align: center; font: 600 11px/16px var(--font-num); color: var(--text); background: var(--panel3); }
+.m-chip-1 { background: #7ea6ee26; color: var(--m1); } .m-chip-2, .m-chip-3 { background: #5cc99526; color: var(--m3); }
+.m-chip-5 { background: #e07a8826; color: var(--m5); } .m-chip-50 { background: #e2c27a2e; color: var(--m50); } .m-chip-0 { color: var(--faint, var(--muted)); }
 
+/* Bet buttons: flat charcoal with the tile colour as a thin top edge and the label colour. */
 .m-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.m-bet { padding: 12px 14px; }
-.m-bet b { font-family: var(--font-num); font-size: 18px; }
-.m-bet-1 { background: var(--m1); } .m-bet-2 { background: var(--m2); } .m-bet-5 { background: var(--m5); }
-.m-bet-50 { background: linear-gradient(135deg, #f7c84a, #d99a12); color: #2f2814; box-shadow: 0 0 18px #f2b63240; }
-.m-bet-50 .r-x { background: #2f281422; }
-.m-bet:disabled { opacity: .55; cursor: default; }
-.m-bet.m-hit { opacity: 1; box-shadow: 0 0 0 2px #fff, 0 0 22px #ffffff55; }
+.mega .m-bet { padding: 12px 14px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-top: 3px solid var(--mc, var(--line)); box-shadow: none; }
+.mega .m-bet:hover:not(:disabled) { background: var(--panel3); filter: none; }
+.m-bet b { font-family: var(--font-num); font-size: 18px; color: var(--mc); }
+.m-bet .r-x { background: var(--bg); color: var(--muted); font-weight: 600; }
+.m-bet-1 { --mc: var(--m1); } .m-bet-3 { --mc: var(--m3); } .m-bet-5 { --mc: var(--m5); } .m-bet-50 { --mc: var(--m50); }
+.m-bet:disabled { opacity: .6; cursor: default; }
+.mega .m-bet.m-hit { opacity: 1; border-color: var(--mc); background: var(--panel3); }
 
 .m-seg { display: flex; }
 .m-seg button { flex: 1; padding: 0 6px; }
-.bet-panel .m-seg .m-pick-1.on { background: #3d8bfd; color: #fff; } .bet-panel .m-seg .m-pick-2.on { background: #22c47a; color: #fff; }
-.bet-panel .m-seg .m-pick-5.on { background: #ff4d6d; color: #fff; } .bet-panel .m-seg .m-pick-50.on { background: #f2b632; color: #2f2814; }
+.bet-panel .m-seg .m-pick-1.on { color: var(--m1); } .bet-panel .m-seg .m-pick-3.on { color: var(--m3); }
+.bet-panel .m-seg .m-pick-5.on { color: var(--m5); } .bet-panel .m-seg .m-pick-50.on { color: var(--m50); }
+.bet-panel .m-seg button.on { background: var(--panel3); box-shadow: inset 0 0 0 1px currentColor; }
 #mautobox .auto-row { margin-top: 0; }
-
 
 /* Phones: all four multipliers in one compact row, bettors listed small underneath. */
 @media (max-width: 700px) {
   .mega .m-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .mega .m-bet { flex-direction: column; justify-content: center; gap: 2px; padding: 8px 2px; border-radius: 9px; }
+  .mega .m-bet { flex-direction: column; justify-content: center; gap: 2px; padding: 8px 2px; border-radius: 8px; }
   .mega .m-bet b { font-size: 17px; line-height: 1.1; }
   .mega .m-bet .r-x { font-size: 10.5px; padding: 1px 6px; }
   .mega .col-total { flex-direction: column; align-items: center; gap: 0; font-size: 11px; padding: 0; line-height: 1.3; }

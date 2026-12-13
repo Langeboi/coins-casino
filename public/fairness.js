@@ -108,7 +108,7 @@ function fvDrawDistinct(floats, n, k) {
   return out;
 }
 const fvPicks = (p) => String(p.picks || '').split(',').filter((x) => x !== '').map(Number);
-const MEGA_LABEL = { 0: 'Dead', 1: '1x', 2: '2x', 5: '5x', 50: '50x' };
+const MEGA_LABEL = { 0: 'Miss', 1: '1x', 2: '2x', 3: '3x', 5: '5x', 50: '50x' };
 const cardsHtml = (cards) => `<div class="fv-cards">${cards.map((c) => cardHtml(c)).join('')}</div>`; // cardHtml: app.js
 
 const FAIR_GAMES = {

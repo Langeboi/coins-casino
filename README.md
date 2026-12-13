@@ -1,6 +1,6 @@
 # FeatureSpins
 
-A crypto casino where every balance is shown in **Coins** (1 USD = 12 Coins, set by `COINS_PER_USD` in `src/config.js`). Games: Roulette (red / black / green), Mega Roulette (1x / 2x / 5x / 50x wheel), Crash, Plinko, Dice, Mines, Limbo, Towers, Blackjack vs dealer, Baccarat, and PvP Coinflip and Jackpot. All results are provably fair.
+A crypto casino where every balance is shown in **Coins** (1 USD = 12 Coins, set by `COINS_PER_USD` in `src/config.js`). Games: Roulette (red / black / green), Mega Roulette (1x / 3x / 5x / 50x wheel), Crash, Plinko, Dice, Mines, Limbo, Towers, Blackjack vs dealer, Baccarat, and PvP Coinflip and Jackpot. All results are provably fair.
 
 ## Run it
 
@@ -42,7 +42,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
     Green jackpot: green 3 rounds in a row pays the pool to that round's green bets, split by stake. The pool starts at 1,200 Coins and grows by 0.5% of every roulette bet plus 0.60 Coins per round (all in `roulette.jackpot`). While a welcome bonus is active, red and black in the same round is blocked and the max bet applies to the whole round.
     Bonus round (`roulette.bonus`): about 1 round in 100 the wheel turns into the bonus wheel, announced with a full-table animation when betting opens. 30 tiles: 1 gold (green bets, 28x), 7 pink (red bets, 4x), 7 blue (black bets, 4x) and 15 dark tiles that pay nobody, so every bet still returns 93.3% (same 6.7% edge; nobody can profit by betting only bonus rounds). The trigger is the round's second float (< 0.01), from HMAC-SHA256(serverSeed, `roulette:<roundId>:0`), and shows in the fairness verifier. Admins can make the next round a bonus round (admin page, or the button on the table); it's marked admin-triggered on the table, in bet history and in the verifier, and the result still comes from the seed. The table shows how many spins it has been since the last bonus round.
     The round loop runs inside the Node process, so run a single instance (no pm2 cluster mode).
-  - Mega Roulette: a round wheel of 54 equal segments with a fixed pointer. Bet on 1x, 2x, 5x or 50x; a win pays the multiplier on top of the stake (1x returns 2x, 50x returns 51x). Segments: 25 x 1x, 17 x 2x, 8 x 5x, 1 x 50x, 3 dead. House edge 7.4% / 5.6% / 11.1% / 5.6% (54 segments can't give every bet the same edge; `config.mega.counts` rebuilds the wheel from any counts, e.g. 51/34/17/2 + 4 dead on 108 segments gives 5.6% on all).
+  - Mega Roulette: a round wheel of 54 equal segments with a fixed pointer. Bet on 1x, 3x, 5x or 50x; a win pays the multiplier on top of the stake (1x returns 2x, 3x returns 4x, 50x returns 51x). Segments: 25 x 1x, 13 x 3x, 8 x 5x, 1 x 50x, 7 misses. House edge 7.4% / 3.7% / 11.1% / 5.6% (1x can't go much past half the wheel without paying back 100%+; `config.mega.counts` rebuilds the wheel from any counts).
     Shared rounds like roulette (10 s betting, 2.5 s closing, 14 s spin + result). Result = HMAC-SHA256(serverSeed, `mega:<roundId>:0`) -> segment index. The pointer is fixed; the wheel does one smooth slowdown onto the rolled segment, and about half the spins only just creep over the edge into the final colour. Where it rests inside the segment is seeded from the round hash (never from the multiplier), so every viewer sees the same spin.
   - Crash: 6% house edge. Shared rounds like roulette: the moment a round crashes the next one opens for bets, with the crashed screen and one 10 s countdown (`config.crash.bettingSeconds`), then the rocket launches (multiplier = e^(0.00007 x ms), 2x at ~10 s). One bet per player per round; cash out live with the button or set an auto cash-out, which the server pays at its target. Each round has its own server seed, hashed while betting and revealed after the crash (crash point = HMAC-SHA256(seed, "crash:<roundId>:0")). The crash point never leaves the server while the round runs; the client long-polls `/api/games/crash/state?v=<version>`, which answers on every bet, cash-out, launch and crash. Autobet (count, on win / on loss reset or increase %, stop on profit / loss) runs in the browser.
   - Plinko: 8, 12 or 16 rows with easy / normal / hard risk, plus an Extreme mode (16 rows, 10,000x on each edge, 1 in 65,536). Every table is ~94% RTP (6% edge); tables live in `src/config.js`.
@@ -65,7 +65,7 @@ Copy `.env.example` to `.env` and fill it in (load it with `node --env-file=.env
   | Coinflip, Jackpot (PvP) | any | 5.0% house cut of every pot |
   | Plinko | every board | 5.8% to 6.2% |
   | Roulette | red / black / green | 6.7% (6.2% after jackpot contribution) |
-  | Mega Roulette | 1x / 2x / 5x / 50x | 7.4% / 5.6% / 11.1% / 5.6% |
+  | Mega Roulette | 1x / 3x / 5x / 50x | 7.4% / 3.7% / 11.1% / 5.6% |
   | Blackjack | main bet, perfect basic strategy | 0.6% (standard 1:1 / 3:2 payouts kept on purpose) |
   | Blackjack | Perfect Pairs / 21+3 | 5.8% / 6.4% |
   | Baccarat | Player / Banker / Tie | 6.1% / 6.1% / 14.1% |
