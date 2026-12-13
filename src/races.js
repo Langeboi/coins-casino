@@ -57,7 +57,7 @@ function createRaces(db, chat, { now = () => Date.now() } = {}) {
     return db.prepare(`SELECT b.user_id, CAST(SUM(${weightExpr()}) AS INTEGER) AS wagered, u.first_name, u.last_name
       FROM bets b JOIN users u ON u.id = b.user_id
       WHERE b.status = 'settled' AND b.created_at >= ? AND b.created_at < ? AND u.is_admin = 0 AND u.is_bot = 0
-      GROUP BY b.user_id ORDER BY wagered DESC, MIN(b.id) ASC LIMIT ?`).all(rewards.sqlTime(start), rewards.sqlTime(end), limit);
+      GROUP BY b.user_id, u.first_name, u.last_name ORDER BY wagered DESC, MIN(b.id) ASC LIMIT ?`).all(rewards.sqlTime(start), rewards.sqlTime(end), limit);
   }
 
   function settle(key) {

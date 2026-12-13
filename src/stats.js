@@ -6,7 +6,7 @@ const { AppError } = require('./errors');
 const BUCKETS = {
   hour: (col) => `strftime('%Y-%m-%d %H:00', ${col})`,
   day: (col) => `date(${col})`,
-  week: (col) => `date(${col}, '-' || ((strftime('%w', ${col}) + 6) % 7) || ' days')`, // Monday start
+  week: (col) => `date(${col}, '-' || ((CAST(strftime('%w', ${col}) AS INTEGER) + 6) % 7) || ' days')`, // Monday start
   month: (col) => `strftime('%Y-%m-01', ${col})`,
 };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -193,7 +193,7 @@ function createStats(db) {
     const series = mergeSeries(range, [betSeries(range, 'AND b.game = ?', [g])]);
     const topPlayers = all(`SELECT b.user_id, u.email, COUNT(*) AS rounds, SUM(b.amount) AS wagered, SUM(b.payout) AS paid, SUM(b.amount - b.payout) AS ggr
       FROM bets b JOIN users u ON u.id = b.user_id WHERE b.status = 'settled' AND b.game = ? AND ${wb.sql}
-      GROUP BY b.user_id ORDER BY wagered DESC LIMIT 20`, [g, ...wb.params]);
+      GROUP BY b.user_id, u.email ORDER BY wagered DESC LIMIT 20`, [g, ...wb.params]);
     // Bet sizes in Coins: <1, 1-5, 5-10, 10-50, 50-100, 100-500, 500+
     const edges = [0, 100, 500, 1000, 5000, 10000, 50000];
     const sizes = all(`SELECT CASE ${edges.slice(1).map((e, i) => `WHEN b.amount < ${e} THEN ${i}`).join(' ')} ELSE ${edges.length - 1} END AS idx,
@@ -297,7 +297,7 @@ function createStats(db) {
       return row;
     });
     const topDepositors = all(`SELECT d.user_id, u.email, COUNT(*) AS count, SUM(d.coins_credited) AS coins FROM deposits d JOIN users u ON u.id = d.user_id
-      WHERE d.status = 'credited' AND ${wd.sql} GROUP BY d.user_id ORDER BY coins DESC LIMIT 15`, wd.params);
+      WHERE d.status = 'credited' AND ${wd.sql} GROUP BY d.user_id, u.email ORDER BY coins DESC LIMIT 15`, wd.params);
     const recent = {
       deposits: all(`SELECT d.id, d.user_id, u.email, d.currency, d.crypto_amount, d.coins_requested, d.coins_credited, d.status, d.created_at
         FROM deposits d JOIN users u ON u.id = d.user_id WHERE ${where(range, 'd.created_at').sql} ORDER BY d.id DESC LIMIT 50`, where(range, 'd.created_at').params),

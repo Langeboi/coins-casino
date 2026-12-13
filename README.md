@@ -4,7 +4,7 @@ A crypto casino where every balance is shown in **Coins** (1 USD = 12 Coins, set
 
 ## Run it
 
-Needs Node 22.5+ (uses the built-in `node:sqlite`).
+Needs Node 22.5+ (uses the built-in `node:sqlite`). Set `DATABASE_URL` to run on Postgres instead of the SQLite file, which is what running more than one server needs: see [docs/scaling.md](docs/scaling.md), including how to move an existing site over.
 
 ```bash
 npm install
@@ -213,7 +213,7 @@ Real third-party games can't be copied or embedded on your own: Pragmatic Play (
 
 - WebSockets instead of long-polling for the shared Roulette and Crash tables.
 - Country geo-blocking.
-- PostgreSQL instead of SQLite once there's real traffic; email verification; password reset; Redis for rate limits if you run more than one instance.
+- Email verification; password reset; Redis for rate limits if you run more than one instance.
 - Blackjack split and insurance.
 
 ## Look and feel

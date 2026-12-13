@@ -41,7 +41,10 @@ if (payments instanceof SelfHostedProvider) {
   }
 }
 const db = openDb(config.DB_PATH);
-for (const f of [config.DB_PATH, `${config.DB_PATH}-wal`, `${config.DB_PATH}-shm`]) if (fs.existsSync(f)) fs.chmodSync(f, 0o600);
+if (db.dialect === 'sqlite') {
+  for (const f of [config.DB_PATH, `${config.DB_PATH}-wal`, `${config.DB_PATH}-shm`]) if (fs.existsSync(f)) fs.chmodSync(f, 0o600);
+}
+console.log(db.dialect === 'pg' ? `Database: Postgres (schema ${db.schema})` : `Database: SQLite file ${config.DB_PATH}`);
 
 // Tamper check on every start.
 const led = ledger.audit(db), chain = audit.verify(db);

@@ -1,3 +1,6 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
 const config = require('./config');
 const { DatabaseSync } = require('node:sqlite');
 
@@ -328,12 +331,13 @@ function rescaleForCoinRate(db, rate) {
   if (from === rate || !hasUsers) return save();
   const f = rate / from;
   const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
-  const scale = (table, cols, where = '1') => {
+  const scale = (table, cols, where = 'TRUE') => {
     if (!has(table)) return;
     db.exec(`UPDATE ${table} SET ${cols.map((c) => `${c} = CAST(ROUND(${c} * ${f}) AS INTEGER)`).join(', ')} WHERE ${where}`);
   };
   const sc = (n) => (typeof n === 'number' ? Math.round(n * f) : n);
-  db.exec('BEGIN IMMEDIATE');
+  const outer = db.isTransaction;
+  if (!outer) db.exec('BEGIN IMMEDIATE');
   try {
     const ref = `coin-rate:${from}->${rate}`;
     const ins = db.prepare("INSERT INTO transactions (user_id, type, amount, balance_after, ref) VALUES (?, 'rate_change', ?, ?, ?)");
@@ -366,31 +370,104 @@ function rescaleForCoinRate(db, rate) {
       db.prepare('UPDATE bets SET amount = ?, result = ? WHERE id = ?').run(sc(b.amount), JSON.stringify(st), b.id);
     }
     save();
-    db.exec('COMMIT');
+    if (!outer) db.exec('COMMIT');
     console.log(`Coin rate changed from ${from} to ${rate} per USD: balances and open amounts rescaled x${f}.`);
   } catch (e) {
-    db.exec('ROLLBACK');
+    if (!outer) db.exec('ROLLBACK');
     throw e;
   }
 }
 
-function openDb(path) {
-  const db = new DatabaseSync(path);
+// Postgres versions of the GUARDS triggers.
+const PG_GUARDS = `
+CREATE OR REPLACE FUNCTION guard_raise() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '%', TG_ARGV[0]; END $$;
+CREATE OR REPLACE FUNCTION guard_settled_final() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF OLD.status = 'settled' THEN RAISE EXCEPTION 'settled bets are final'; END IF; RETURN NEW; END $$;
+CREATE OR REPLACE TRIGGER transactions_no_update BEFORE UPDATE ON transactions FOR EACH ROW EXECUTE FUNCTION guard_raise('ledger is append-only');
+CREATE OR REPLACE TRIGGER transactions_no_delete BEFORE DELETE ON transactions FOR EACH ROW EXECUTE FUNCTION guard_raise('ledger is append-only');
+CREATE OR REPLACE TRIGGER audit_no_update BEFORE UPDATE ON audit_log FOR EACH ROW EXECUTE FUNCTION guard_raise('audit log is append-only');
+CREATE OR REPLACE TRIGGER audit_no_delete BEFORE DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION guard_raise('audit log is append-only');
+CREATE OR REPLACE TRIGGER bets_no_delete BEFORE DELETE ON bets FOR EACH ROW EXECUTE FUNCTION guard_raise('bets cannot be deleted');
+CREATE OR REPLACE TRIGGER bets_settled_final BEFORE UPDATE ON bets FOR EACH ROW EXECUTE FUNCTION guard_settled_final();
+CREATE OR REPLACE VIEW sqlite_master AS SELECT 'table'::text AS type, table_name::text AS name, table_name::text AS tbl_name
+  FROM information_schema.tables WHERE table_schema = current_schema();
+`;
+
+// Postgres when DATABASE_URL is set, otherwise the SQLite file at `file`.
+// With DATABASE_SCHEMA_PER_FILE=1 (the test suite on Postgres) every file name gets its own schema, so each
+// test file starts empty just like it does with a fresh SQLite file.
+function openDb(file) {
+  const url = process.env.DATABASE_URL;
+  return url ? openPg(url, file) : openSqlite(file);
+}
+
+function openSqlite(file) {
+  const db = new DatabaseSync(file);
+  db.dialect = 'sqlite';
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
+  init(db);
+  db.exec(GUARDS);
+  return db;
+}
+
+function pgSchemaFor(file) {
+  if (process.env.DATABASE_SCHEMA_PER_FILE === '1') return `t_${crypto.createHash('sha256').update(path.resolve(String(file))).digest('hex').slice(0, 20)}`;
+  return process.env.DATABASE_SCHEMA || 'public';
+}
+
+function openPg(url, file) {
+  const { SyncPgDatabase, quoteIdent } = require('./pg/client');
+  const schema = pgSchemaFor(file);
+  const db = new SyncPgDatabase(url, { schema, appName: `coins-casino:${process.pid}` });
+  // Set-up runs under one lock so several servers starting together don't trip over each other.
+  db.pgExec(`BEGIN; SELECT pg_advisory_xact_lock(72011002); CREATE SCHEMA IF NOT EXISTS ${quoteIdent(schema)};
+    ${fs.readFileSync(path.join(__dirname, 'pg', 'compat.sql'), 'utf8')}; COMMIT;`);
+  db.begin();
+  try {
+    // The tables the app needs, in Postgres types. The sqlite_master view must exist before init() looks.
+    db.pgExec("CREATE OR REPLACE VIEW sqlite_master AS SELECT 'table'::text AS type, table_name::text AS name, table_name::text AS tbl_name FROM information_schema.tables WHERE table_schema = current_schema()");
+    init(db);
+    db.exec(GUARDS.replace(/CREATE TRIGGER[\s\S]*?END;/g, ''));
+    db.pgExec(PG_GUARDS);
+    db.commit();
+  } catch (e) {
+    if (db.isTransaction) db.rollback();
+    throw e;
+  }
+  return db;
+}
+
+function init(db) {
   const hadVip = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'user_vip'").get();
   db.exec(SCHEMA);
   migrate(db);
   // First start with levels: everyone keeps the level their past bets earned.
   if (!hadVip) db.exec("INSERT INTO user_vip (user_id, wagered) SELECT user_id, SUM(amount) FROM bets WHERE status = 'settled' GROUP BY user_id");
   rescaleForCoinRate(db, config.COINS_PER_USD);
-  db.exec(GUARDS);
-  return db;
 }
 
 // Runs fn inside a transaction; rolls back on throw.
 // Never pass an async function: the transaction must not stay open across an await.
+// Nested calls run inside the outer transaction as a savepoint, so a helper that uses tx() can be called from
+// inside another transaction (the shared-game ticks do this).
+// On Postgres every transaction takes one cluster-wide lock first (see pg/client.js), so two servers never
+// interleave writes: the same one-writer-at-a-time rule SQLite enforced on one server.
+let savepoints = 0;
 function tx(db, fn) {
   if (fn.constructor.name === 'AsyncFunction') throw new Error('tx() callback must be synchronous');
+  if (db.isTransaction) {
+    const sp = `sp_${++savepoints}`;
+    db.exec(`SAVEPOINT ${sp}`);
+    try {
+      const out = fn();
+      db.exec(`RELEASE SAVEPOINT ${sp}`);
+      return out;
+    } catch (e) {
+      db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+      db.exec(`RELEASE SAVEPOINT ${sp}`);
+      throw e;
+    }
+  }
   db.exec('BEGIN IMMEDIATE');
   try {
     const out = fn();
