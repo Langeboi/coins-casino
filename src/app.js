@@ -33,6 +33,7 @@ const { createRain } = require('./rain');
 const { createRaces } = require('./races');
 const { createPromos } = require('./promos');
 const { createPerks } = require('./perks');
+const { createCasino } = require('./casino');
 const fxLib = require('./fx');
 const roulette = require('./games/roulette');
 const mega = require('./games/mega');
@@ -47,7 +48,7 @@ const towers = require('./games/towers');
 const coinflip = require('./games/coinflip');
 const jackpot = require('./games/jackpot');
 
-function createApp({ db, payments, fx = fxLib.createFx() }) {
+function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   const app = express();
   const wallet = createWallet(db, payments);
   app.locals.wallet = wallet;
@@ -84,6 +85,8 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   app.locals.races = races;
   const promos = createPromos(db);
   const perks = createPerks(db);
+  // Slots and live games from a licensed game aggregator (src/casino.js).
+  const casino = createCasino(db, opts.casinoFetch ? { fetchImpl: opts.casinoFetch } : {});
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.kyc.maxFileBytes, files: 1, fields: 5, fieldSize: 1024, parts: 8 } });
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
@@ -105,6 +108,10 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   const hookLimit = limit('webhook', 120, MIN);
   app.post('/api/webhooks/payments/deposit', hookLimit, rawJson, hook(wallet.handleDepositWebhook));
   app.post('/api/webhooks/payments/payout', hookLimit, rawJson, hook(wallet.handlePayoutWebhook));
+  // Casino game aggregator: seamless-wallet calls (bet / win / rollback / balance). Signed with CASINO_API_SECRET.
+  app.post('/api/webhooks/casino', limit('casino-wallet', 6000, MIN), rawJson, (req, res, next) => {
+    try { const out = casino.wallet(req.body.toString('utf8'), req.headers); res.status(out.status).json(out.body); } catch (e) { next(e); }
+  });
 
   app.use('/api', security.sameOrigin, limit('api-ip', 600, MIN));
   app.use(express.json({ limit: '20kb', strict: true }));
@@ -202,6 +209,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   const liveAll = liveBetsSql(''), liveBig = liveBetsSql('AND b.payout >= 10 * b.amount AND b.payout > 0');
   const liveRow = (r) => ({ id: r.id, game: r.game, amount: r.amount, payout: r.payout, at: r.created_at,
     name: `${r.first_name}${r.last_name ? ` ${r.last_name[0].toUpperCase()}.` : ''}` });
+  app.get('/api/casino/games', (req, res) => res.json(casino.catalog()));
   app.get('/api/bets/live', (req, res) => res.json({ all: liveAll.all().map(liveRow), big: liveBig.all().map(liveRow) }));
   // Public: both wager races with their leaderboards (your own place too when logged in).
   app.get('/api/races', wrap((req) => races.state(auth.userFromToken(db, req.cookies.sid)?.id ?? null)));
@@ -339,6 +347,7 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
     app.post(`/api/games/${name}/cashout`, wrap((req) => g.cashout(db, req.user.id)));
     app.post(`/api/games/${name}/auto`, wrap((req) => g.auto(db, req.user.id, req.body || {})));
   }
+  app.post('/api/casino/launch', limit('casino-launch', 30, MIN, byUser), wrap((req) => casino.launch(req.user, req.body?.gameId, `${config.PUBLIC_URL}/#/${req.body?.kind === 'live' ? 'live' : 'slots'}`)));
   app.post('/api/games/limbo', wrap((req) => limbo.play(db, req.user.id, req.body || {})));
   app.post('/api/games/baccarat', wrap((req) => baccarat.play(db, req.user.id, req.body || {})));
   app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));
@@ -442,6 +451,8 @@ function createApp({ db, payments, fx = fxLib.createFx() }) {
   };
   app.use('/api/admin', requireAdmin, limit('admin', 120, MIN, byUser));
   app.get('/api/admin/kyc', wrap(() => kyc.queue()));
+  app.get('/api/admin/casino', wrap(() => casino.status()));
+  app.post('/api/admin/casino/sync', wrap(async (req) => { const r = await casino.sync(); logAudit(req, 'casino_catalog_synced', null, r); return r; }));
   app.get('/api/admin/kyc/documents/:id', (req, res, next) => {
     try {
       const id = Number(req.params.id);

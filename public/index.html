@@ -9,6 +9,7 @@
   <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/lobby.css" />
+  <link rel="stylesheet" href="/casino.css" />
   <link rel="stylesheet" href="/roulette.css" />
   <link rel="stylesheet" href="/mega.css" />
   <link rel="stylesheet" href="/baccarat.css" />
@@ -32,6 +33,13 @@
       <nav class="side-nav" aria-label="Main">
         <a href="#/" data-route=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg><span>Lobby</span></a>
       </nav>
+      <div class="side-group" id="side-casino">
+        <button class="side-group-btn" type="button" aria-expanded="true" aria-controls="side-casino-list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.4 7.2 16.9l.9-5.4-3.9-3.8 5.4-.8z"/><path d="M5 21h14"/></svg><span>Casino</span><svg class="side-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <nav class="side-nav side-subnav" id="side-casino-list" aria-label="Casino">
+          <a href="#/slots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14M15 5v14"/><path d="M5 10h2.4l-1.4 4M11 10h2.4l-1.4 4M17 10h2.4l-1.4 4"/></svg><span>Slots</span></a>
+          <a href="#/live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="15" height="12" rx="2.5"/><path d="M17 10l5-3v10l-5-3"/><circle cx="7" cy="12" r="1.6" fill="currentColor"/></svg><span>Live games</span><i class="live-dot" aria-hidden="true"></i></a>
+        </nav>
+      </div>
       <div class="side-label">ORIGINALS</div>
       <nav class="side-nav" aria-label="Games">
         <a href="#/roulette"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg><span>Roulette</span></a>
@@ -103,6 +111,7 @@
   <script src="/vip.js"></script>
   <script src="/wagering.js"></script>
   <script src="/lobby.js"></script>
+  <script src="/casino.js"></script>
   <script src="/wallet.js"></script>
   <script src="/affiliates.js"></script>
   <script src="/rewards.js"></script>

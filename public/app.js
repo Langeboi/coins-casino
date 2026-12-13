@@ -654,7 +654,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { lobby: viewLobby, roulette: viewRoulette, mega: viewMega, crash: viewCrash, dice: viewDice, plinko: viewPlinko, mines: viewMines, limbo: viewLimbo, towers: viewTowers, blackjack: viewBlackjack, baccarat: viewBaccarat, coinflip: viewCoinflip, jackpot: viewJackpot, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, affiliates: viewAffiliates, rewards: viewRewards, races: viewRaces, admin: viewAdmin, stats: (v) => viewStats(v), // viewStats lives in admin-stats.js
+const routes = { lobby: viewLobby, slots: (v, sub) => viewSlots(v, sub), live: (v, sub) => viewLive(v, sub), roulette: viewRoulette, mega: viewMega, crash: viewCrash, dice: viewDice, plinko: viewPlinko, mines: viewMines, limbo: viewLimbo, towers: viewTowers, blackjack: viewBlackjack, baccarat: viewBaccarat, coinflip: viewCoinflip, jackpot: viewJackpot, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, affiliates: viewAffiliates, rewards: viewRewards, races: viewRaces, admin: viewAdmin, stats: (v) => viewStats(v), // viewStats lives in admin-stats.js
   bets: (v, sub) => viewBets(v, sub), fairness: (v, sub) => viewFairness(v, sub), help: (v, sub) => viewHelp(v, sub), settings: (v) => viewSettings(v) }; // history.js, fairness.js, help.js, settings.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
@@ -670,6 +670,12 @@ function wireShell() {
   setCollapsed(localStorage.getItem(SIDE_KEY) === '1');
   // Labels become tooltips when only the icons show.
   document.querySelectorAll('.side-nav a').forEach((a) => { a.title = a.textContent.trim(); });
+  // Casino submenu (Slots, Live games): opens and closes, remembered.
+  const group = $('#side-casino'), groupBtn = group.querySelector('.side-group-btn');
+  const setGroup = (open) => { group.classList.toggle('closed', !open); groupBtn.setAttribute('aria-expanded', String(open)); localStorage.setItem('side-casino', open ? '1' : '0'); };
+  setGroup(localStorage.getItem('side-casino') !== '0');
+  groupBtn.title = 'Casino';
+  groupBtn.addEventListener('click', () => setGroup(group.classList.contains('closed')));
   menuBtn.addEventListener('click', () => {
     if (innerWidth < 1280) document.body.classList.toggle('side-open');
     else setCollapsed(!document.body.classList.contains('side-collapsed'));
@@ -682,6 +688,7 @@ function wireShell() {
     const q = search.value.trim().toLowerCase();
     const hit = q.startsWith('mega') ? 'mega' : ['roulette', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'].find((g) => q && g.startsWith(q));
     if (hit) { location.hash = '#/' + hit; search.value = ''; search.blur(); }
+    else if (q.length >= 2) { location.hash = '#/slots?q=' + encodeURIComponent(q); search.value = ''; search.blur(); } // casino.js searches slots and live games
   };
   search.addEventListener('change', go);
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
