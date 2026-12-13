@@ -321,7 +321,7 @@ async function viewBonuses(v) {
         <li>Each bonus applies to that deposit number only. A deposit under ◎ ${coins(o.minDeposit)}, or made with bonuses turned off, doesn't get its bonus, and it can't be claimed later.</li>
         <li>Wagering requirement: ${o.wagerMultiplier}x the bonus amount must be bet before you can withdraw.</li>
         <li>If you deposit again before a bonus is wagered, both bonuses run together: their requirements add up and your bets clear the oldest one first.</li>
-        <li>Roulette, crash, dice, plinko, mines, limbo, towers and baccarat count 100% of each stake. Coinflip and Jackpot can't be played while a bonus is active. Blackjack counts 10%, because its house edge is much lower.</li>
+        <li>Roulette, crash, dice, plinko, mines, limbo and towers count 100% of each stake. Coinflip and Jackpot can't be played while a bonus is active. Baccarat counts 20% and blackjack 10%, because their house edge is much lower.</li>
         <li>Maximum bet while a bonus is active is ◎ ${coins(o.maxBetWhileActive)} per bet. Betting red and black in the same roulette round isn't allowed.</li>
         <li><b>Withdrawals are locked while a bonus is active.</b> When wagering is complete the bonus becomes normal Coins and everything can be withdrawn.</li>
         <li>You can forfeit an active bonus at any time. This removes the bonus amount from your balance (or your whole balance if it is lower) and unlocks withdrawals. Wagering already done is not refunded.</li>

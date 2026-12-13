@@ -246,7 +246,7 @@ test('baccarat side bets settle', () => {
   // Player 8♠ 8♠ (perfect pair, total 6), banker K♥ 5♦ (5), no third cards drawn here.
   const r = { player: [c('8'), c('8')], banker: [c('K', '♥'), c('5', '♦')], playerTotal: 6, bankerTotal: 5, winner: 'player' };
   const m = multipliers(r);
-  assert.strictEqual(m.player, 1.89); assert.strictEqual(m.banker, 0); assert.strictEqual(m.tie, 0);
+  assert.strictEqual(m.player, 2); assert.strictEqual(m.banker, 0); assert.strictEqual(m.tie, 0);
   assert.strictEqual(m.playerPair, 12); assert.strictEqual(m.bankerPair, 0);
   assert.strictEqual(m.eitherPair, 6); assert.strictEqual(m.perfectPair, 23);
   assert.strictEqual(m.playerBonus, 0); // won by 1 point
@@ -262,7 +262,7 @@ test('baccarat side bets settle', () => {
   const mt = multipliers(tie);
   assert.strictEqual(mt.player, 1); assert.strictEqual(mt.tie, 9); assert.strictEqual(mt.playerBonus, 1); assert.strictEqual(mt.bankerBonus, 1);
   const s = settle(r, { player: 100, playerPair: 50, perfectPair: 10 });
-  assert.strictEqual(s.payout, 189 + 600 + 230);
+  assert.strictEqual(s.payout, 200 + 600 + 230);
 });
 
 test('baccarat bet parsing', () => {
@@ -294,11 +294,13 @@ test('blackjack side bets: Perfect Pairs and 21+3', () => {
 test('every bet keeps a house edge of about 6% or more', () => {
   const { report } = require('../scripts/house-edge');
   const rows = report();
-  // Blackjack's main bet keeps standard payouts (1:1, blackjack 3:2) on purpose.
-  for (const r of rows.filter((x) => !(x.game === 'blackjack' && x.bet.startsWith('main bet')))) assert.ok(r.edge > 0.055 && r.edge < 0.15, `${r.game} ${r.bet}: ${(r.edge * 100).toFixed(2)}%`);
+  // Blackjack's main bet and baccarat's Player bet keep standard even-money payouts on purpose.
+  for (const r of rows.filter((x) => !(x.game === 'blackjack' && x.bet.startsWith('main bet')) && !(x.game === 'baccarat' && x.bet === 'player'))) assert.ok(r.edge > 0.055 && r.edge < 0.15, `${r.game} ${r.bet}: ${(r.edge * 100).toFixed(2)}%`);
   const edge = (game, bet) => rows.find((r) => r.game === game && r.bet === bet).edge;
   assert.ok(edge('blackjack', 'main bet, perfect strategy') > 0.004);
-  assert.ok(Math.abs(edge('baccarat', 'player') - 0.06) < 0.003);
+  assert.ok(Math.abs(edge('baccarat', 'player') - 0.0124) < 0.001);
+  // Rakeback and referral commission must never pay out more than the cheapest bet's edge.
+  assert.ok(require('../src/config').rakeback.edge.baccarat <= edge('baccarat', 'player'));
   assert.ok(Math.abs(edge('baccarat', 'banker') - 0.06) < 0.003);
   assert.ok(Math.abs(edge('crash', 'any cash-out') - 0.06) < 1e-9);
 });
