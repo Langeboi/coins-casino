@@ -174,7 +174,6 @@ function viewDice(v) {
       </div>
       <div class="dice-scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
       <div class="history" id="dhist"></div>
-      <p class="muted dice-info">Roll is 0.00–99.99. Drag the line to set your risk: the smaller your winning zone, the higher the payout. Every win pays at least ${diceOdds('under', maxChance).multiplier.toFixed(2)}x. ${(100 * (1 - state.cfg.dice.houseEdge)).toFixed(0)}% RTP on every setting.</p>
     </div>
     <div class="card bet-panel dice-panel">
       <div class="row dice-top">
@@ -408,7 +407,6 @@ function viewPlinko(v) {
       <div class="muted" id="ptotal"></div>
       <button class="btn-primary panel-go" id="pgo">Drop ball</button>
       <div class="result" id="pres"></div>
-      <p class="muted panel-hint" id="pinfo"></p>
     </div>
     </div>`;
   wireAmount('pamt');
@@ -475,9 +473,6 @@ function viewPlinko(v) {
     v.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('btn-primary', b.dataset.mode === mode));
     $('#priskl').classList.toggle('hidden', mode === 'extreme');
     $('#prowsl').classList.toggle('hidden', mode === 'extreme');
-    $('#pinfo').textContent = mode === 'extreme'
-      ? 'Extreme: 16 rows, 10,000x on either edge (1 in 65,536 each). Most drops land on 0x in the middle.'
-      : 'Harder risk moves the value to the edges: bigger multipliers further out, smaller ones in the middle.';
     layout(); draw(performance.now());
   }
   // Speed applies to the next drop; balls already falling keep their speed.
