@@ -19,7 +19,6 @@ function viewMega(v) {
         <div id="mmanual">
           ${panelAmount('mamt')}
           <div class="quick-grid"><button data-add="1">+1</button><button data-add="10">+10</button><button data-add="100">+100</button><button data-clear>Clear</button></div>
-          <p class="panel-hint">Click a multiplier to bet on it. You can back more than one in the same round.</p>
         </div>
         <div id="mautobox" class="hidden">
           <div class="auto-row">

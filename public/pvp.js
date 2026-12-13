@@ -76,7 +76,6 @@ function viewCoinflip(v) {
       <div class="card cf-create">
         <div class="cf-create-l">
           <h1>Coinflip <span class="pvp-tag">PvP</span></h1>
-          <p class="muted">Pick a side and open a game. Another player matches your bet and the coin decides: the winner takes the pot minus a ${pvpCut()}% house cut (${(2 * (1 - pvpCut() / 100)).toFixed(2)}x). Tired of waiting? Call the bot to take the other side. Flips play right in the list, so you can run several at once; press Watch to follow one up close.</p>
         </div>
         <div class="cf-create-r">
           ${panelAmount('cfamt')}
@@ -354,7 +353,6 @@ function viewJackpot(v) {
             <button class="btn-primary panel-go" id="jpgo">Add to pot</button>
             <div class="jp-me" id="jpme"></div>
             <button class="btn-ghost hidden" id="jpleave">Take my Coins back</button>
-            <p class="muted jp-rules">Every 0.01 Coin is one ticket: your chance is your share of the pot. The countdown starts when a second player joins. The winner takes the pot minus a ${pvpCut()}% house cut.</p>
           </div>
           <div class="card jp-players"><div class="cp-head"><b>Players</b><span class="muted" id="jpcount"></span></div><ul id="jplist"></ul></div>
         </div>

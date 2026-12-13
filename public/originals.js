@@ -82,7 +82,7 @@ function viewMines(v) {
     <div class="card game-stage og-stage"><h1>Mines</h1>
       <div class="mines-grid" id="mgrid">${Array.from({ length: N }, (_, i) => `<button class="mtile" data-t="${i}" aria-label="Tile ${i + 1}"></button>`).join('')}</div>
       <div class="og-pop hidden" id="mpop"></div>
-      <p class="muted og-info">Open gems, avoid mines. Every gem raises the multiplier; cash out whenever you like. ${(100 * (1 - state.cfg.mines.houseEdge)).toFixed(0)}% RTP at every step.</p>
+      <div class="og-readout" id="mprofitbox"><span id="mplabel">Next tile</span><b class="num" id="mprofit"></b></div>
     </div>
     <div class="card bet-panel og-panel">
       ${ogModeSeg('mmode')}
@@ -92,7 +92,6 @@ function viewMines(v) {
         <label>Gems<input id="mgems" readonly></label>
       </div>
       ${ogAutoFields('m')}
-      <div class="profit-box" id="mprofitbox"><span id="mplabel">Next tile</span><b class="num" id="mprofit"></b></div>
       <button class="btn-primary panel-go" id="mgo">Bet</button>
       <button class="og-random hidden" id="mrand">Pick random tile</button>
       <div class="crash-stats hidden" id="mstats"></div>
@@ -244,7 +243,6 @@ function viewLimbo(v) {
       <div class="history limbo-hist" id="lhist"></div>
       <div class="limbo-big idle" id="lbig">1.00x</div>
       <div class="limbo-target muted" id="ltgt"></div>
-      <p class="muted og-info">Pick a target multiplier. If the result lands on or above it, you win target × bet. Win chance = ${(100 * (1 - cfg.houseEdge)).toFixed(0)}% ÷ target, so every target is ${(100 * (1 - cfg.houseEdge)).toFixed(0)}% RTP.</p>
     </div>
     <div class="card bet-panel og-panel">
       ${ogModeSeg('lmode')}
@@ -342,7 +340,6 @@ function viewTowers(v) {
     <div class="card game-stage og-stage"><h1>Towers</h1>
       <div class="tower" id="tw"></div>
       <div class="og-pop hidden" id="tpop"></div>
-      <p class="muted og-info">Climb one row at a time. Each row hides skulls; pick a safe tile to move up and raise the multiplier. Cash out any time, or reach the top. ${(100 * (1 - cfg.houseEdge)).toFixed(0)}% RTP on every row.</p>
     </div>
     <div class="card bet-panel og-panel">
       ${ogModeSeg('tmode')}

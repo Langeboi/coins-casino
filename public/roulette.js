@@ -47,7 +47,6 @@ function viewRoulette(v) {
       <div class="card bet-panel">
         ${panelAmount('ramt')}
         <div class="quick-grid"><button data-add="1">+1</button><button data-add="10">+10</button><button data-add="100">+100</button><button data-clear>Clear</button></div>
-        <p class="panel-hint">Click a colour to bet. You can back more than one colour in the same round.</p>
       <details class="autobet" id="rauto">
         <summary>Autobet <span id="rautostatus" class="muted"></span></summary>
         <div class="auto-row">
