@@ -40,6 +40,7 @@ const mega = require('./games/mega');
 const crash = require('./games/crash');
 const baccarat = require('./games/baccarat');
 const blackjack = require('./games/blackjack');
+const surge = require('./games/surge');
 const dice = require('./games/dice');
 const plinko = require('./games/plinko');
 const mines = require('./games/mines');
@@ -137,13 +138,14 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
 
   app.get('/api/config', (req, res) => res.json({
     ...build.status(),
-    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers, pvp: config.pvp, coinflip: config.coinflip, jackpot: config.jackpot,
+    mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, surge: surge.rules(), crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers, pvp: config.pvp, coinflip: config.coinflip, jackpot: config.jackpot,
     coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
     chat: { maxLength: config.chat.maxLength }, referrals: { commission: config.referrals.commission, lateLinkDays: config.referrals.lateLinkDays }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(), megaWheel: mega.WHEEL, casinoConnected: casino.status().connected,
   }));
 
   app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
+  app.get('/api/games/surge/rules', (req, res) => res.json(surge.rules()));
 
   app.post('/api/signup', limit('signup', 10, HOUR), wrap((req, res) => {
     const id = auth.signup(db, req.body || {});
@@ -359,6 +361,9 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   app.get('/api/games/blackjack', wrap((req) => ({ hand: blackjack.active(db, req.user.id) })));
   app.post('/api/games/blackjack/start', wrap((req) => blackjack.start(db, req.user.id, req.body || {})));
   app.post('/api/games/blackjack/action', wrap((req) => blackjack.action(db, req.user.id, req.body || {})));
+  app.get('/api/games/surge', wrap((req) => surge.active(db, req.user.id)));
+  app.post('/api/games/surge/start', wrap((req) => surge.start(db, req.user.id, req.body || {})));
+  app.post('/api/games/surge/action', wrap((req) => surge.action(db, req.user.id, req.body || {})));
   // Settled bets only: an active blackjack hand's result holds the dealer's hidden card.
   app.get('/api/bets', wrap((req) => db.prepare("SELECT id, game, amount, payout, nonce, result, created_at FROM bets WHERE user_id = ? AND status = 'settled' ORDER BY id DESC LIMIT 30").all(req.user.id)
     .map((b) => ({ ...b, result: JSON.parse(b.result) }))));

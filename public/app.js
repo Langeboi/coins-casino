@@ -21,7 +21,7 @@ async function api(path, { method = 'GET', body, form } = {}) {
 const lastBet = { at: 0, stake: 0 };
 function gameSound(path, body, data) {
   if (/cashout/.test(path)) return sfx.play('cashout');
-  if (/blackjack\/action/.test(path)) return sfx.play('card');
+  if (/(blackjack|surge)\/action/.test(path)) return sfx.play('card');
   const stake = data?.totalBet ?? data?.stake ?? Math.round(Number(body?.amount) * 100);
   if (stake > 0) { lastBet.at = Date.now(); lastBet.stake = stake; }
   sfx.play('bet');
@@ -671,7 +671,7 @@ async function viewAdmin(v) {
 }
 
 // ------------------------------------------------------------------ Router
-const routes = { lobby: viewLobby, slots: (v, sub) => viewSlots(v, sub), live: (v, sub) => viewLive(v, sub), roulette: viewRoulette, mega: viewMega, crash: viewCrash, dice: viewDice, plinko: viewPlinko, mines: viewMines, limbo: viewLimbo, towers: viewTowers, blackjack: viewBlackjack, baccarat: viewBaccarat, coinflip: viewCoinflip, jackpot: viewJackpot, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, affiliates: viewAffiliates, rewards: viewRewards, races: viewRaces, admin: viewAdmin, stats: (v) => viewStats(v), // viewStats lives in admin-stats.js
+const routes = { lobby: viewLobby, slots: (v, sub) => viewSlots(v, sub), live: (v, sub) => viewLive(v, sub), roulette: viewRoulette, mega: viewMega, crash: viewCrash, dice: viewDice, plinko: viewPlinko, mines: viewMines, limbo: viewLimbo, towers: viewTowers, blackjack: viewBlackjack, surge: viewSurge, baccarat: viewBaccarat, coinflip: viewCoinflip, jackpot: viewJackpot, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, affiliates: viewAffiliates, rewards: viewRewards, races: viewRaces, admin: viewAdmin, stats: (v) => viewStats(v), // viewStats lives in admin-stats.js
   bets: (v, sub) => viewBets(v, sub), fairness: (v, sub) => viewFairness(v, sub), help: (v, sub) => viewHelp(v, sub), settings: (v) => viewSettings(v) }; // history.js, fairness.js, help.js, settings.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
@@ -703,7 +703,7 @@ function wireShell() {
   const search = $('#game-search');
   const go = () => {
     const q = search.value.trim().toLowerCase();
-    const hit = q.startsWith('mega') ? 'mega' : ['roulette', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'].find((g) => q && g.startsWith(q));
+    const hit = q.startsWith('mega') ? 'mega' : ['roulette', 'crash', 'blackjack', 'surge', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'].find((g) => q && g.startsWith(q));
     if (hit) { location.hash = '#/' + hit; search.value = ''; search.blur(); }
     else if (q.length >= 2 && state.cfg.casinoConnected) { location.hash = '#/slots?q=' + encodeURIComponent(q); search.value = ''; search.blur(); } // casino.js searches slots and live games
   };
@@ -727,7 +727,7 @@ async function route() {
   if (GAME_ROUTES.includes(name)) betDock.open();
 }
 
-const GAME_ROUTES = ['roulette', 'mega', 'crash', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'blackjack', 'baccarat', 'coinflip', 'jackpot'];
+const GAME_ROUTES = ['roulette', 'mega', 'crash', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'blackjack', 'surge', 'baccarat', 'coinflip', 'jackpot'];
 // Phones: when the game's main bet button is below the screen, a copy of it floats at the bottom so a bet is one tap
 // away without scrolling. The copy mirrors the real button (label, disabled, Stop/Cash out states) and clicks it.
 const betDock = {

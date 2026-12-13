@@ -128,6 +128,22 @@ module.exports = {
   // Lowering winPays raises it (1.88 = 6.0%), but the strategy chart in public/blackjack.js must then be recomputed.
   // npm run house-edge shows the edge for the current rules.
   blackjack: { blackjackPays: 2.5, winPays: 2, dealerHitsSoft17: false },
+  // Surge Blackjack: standard blackjack plus a Surge fee on every round (fee x the main stake, never on doubles or
+  // splits). Before the deal, `counts` picks how many of the six final totals (17, 18, 19, 20, 21, Blackjack) surge
+  // and `values` picks each one's multiplier. Win a hand on a surged total and that multiplier charges your NEXT
+  // round: every winning hand there pays multiplier to 1 on up to the stake the charge was won with (a blackjack
+  // pays the better of 3:2 and the multiplier). A golden card (golden.chance per round, one of your first two cards)
+  // makes its hand pay golden.pays to 1 if that hand wins. No insurance or side bets.
+  // House edge with optimal play, the carried multiplier included: 3.97% of everything wagered (stake + fee), which is
+  // 5.96% of the main stake. A charge is worth (x the stake, next round) 2x 0.43, 3x 0.89, 5x 1.84, 8x 3.27, 12x 5.19,
+  // 25x 11.48. The golden card alone hands back ~2.6% of the stake. Recompute with npm run house-edge -- --surge.
+  surge: {
+    fee: 0.5,
+    counts: { 1: 10, 2: 38, 3: 38, 4: 14 },
+    values: { 2: 25, 3: 25, 5: 22, 8: 14, 12: 9, 25: 5 },
+    golden: { chance: 1 / 250, pays: 15 },
+    dealerHitsSoft17: false,
+  },
   // Every number is the total returned per 1 Coin staked (2 = even money, 12 = 11:1).
   // Cards come from an infinite deck. House edge per bet (npm run house-edge recomputes these):
   // Player 1.2% (even money) and Banker 1.1% (0.95:1), like a real table, Tie 14.1%, pairs 7.7%, Either Pair 11.2%, Perfect Pair 7.7%,
@@ -271,7 +287,7 @@ module.exports = {
     enabled: true,
     daily: { prizes: [50_00, 30_00, 20_00, 10_00, 5_00, 5_00], minWager: 60_00 }, // 120 Coins ≈ 10 USD, ends 00:00 UTC
     weekly: { prizes: [250_00, 150_00, 100_00, 60_00, 40_00, 20_00, 20_00, 20_00, 20_00, 20_00], minWager: 600_00 }, // 700 Coins ≈ 58 USD, ends Monday 00:00 UTC
-    weight: { blackjack: 0.1 },
+    weight: { blackjack: 0.1, surge: 0.5 },
     mode: 'cash',
   },
   // Reload bonuses: claim once a day / once a week. The amount depends on your level ([from level, Coins cents]),
@@ -364,7 +380,7 @@ module.exports = {
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
     // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus);
     // baccarat's Player (~1.2%) and Banker (~1.1%) bets pay like a real table, so baccarat uses the lower edge.
-    edge: { roulette: 0.06, mega: 0.035, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.01, mines: 0.06, limbo: 0.06, towers: 0.06, blackjack: 0.005, coinflip: 0.05, jackpot: 0.05 },
+    edge: { roulette: 0.06, mega: 0.035, surge: 0.035, crash: 0.06, dice: 0.06, plinko: 0.06, baccarat: 0.01, mines: 0.06, limbo: 0.06, towers: 0.06, blackjack: 0.005, coinflip: 0.05, jackpot: 0.05 },
     minClaim: 1, // cents (0.01 Coins)
   },
 
@@ -378,8 +394,8 @@ module.exports = {
     maxBetWhileActive: 120_00, // 120 Coins (≈ 10 USD)
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Baccarat's Player and Banker bets pay like a real table (~1.1-1.2% edge),
-    // so baccarat counts 20%. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, mega: 1, crash: 1, blackjack: 0.1, baccarat: 0.2, coinflip: 1, jackpot: 1, slots: 1, live: 0.1 },
+    // so baccarat counts 20%. Surge Blackjack (~4% of stake + fee) counts 50%. Every other game has ~6% and counts 100%.
+    wagerContribution: { roulette: 1, mega: 1, crash: 1, blackjack: 0.1, surge: 0.5, baccarat: 0.2, coinflip: 1, jackpot: 1, slots: 1, live: 0.1 },
   },
 
   // Every deposit has to be bet 3x before it can be withdrawn. Withdrawing earlier is allowed, but 15% of the

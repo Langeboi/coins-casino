@@ -30,7 +30,7 @@ test('bots play every game without errors, the money adds up, and they stay out 
     assert.deepStrictEqual(r.errorSamples, {}, 'bot errors');
     assert.strictEqual(r.rateLimited, 0);
     // Games settled on the spot (shared rounds may still be running when the burst ends).
-    for (const g of ['dice', 'plinko', 'limbo', 'baccarat', 'blackjack', 'mines', 'towers', 'coinflip']) assert.ok(r.byGame[g]?.bets > 0, `${g} was played`);
+    for (const g of ['dice', 'plinko', 'limbo', 'baccarat', 'blackjack', 'surge', 'mines', 'towers', 'coinflip']) assert.ok(r.byGame[g]?.bets > 0, `${g} was played`);
 
     const c = bots.checkConsistency(db, since);
     assert.ok(c.ledgerMatchesBalances, 'every balance = its ledger');
