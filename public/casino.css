@@ -10,7 +10,7 @@
 .side-group.closed .side-subnav { display: none; }
 .side-subnav { position: relative; padding-left: 14px; }
 .side-subnav::before { content: ''; position: absolute; left: 20px; top: 4px; bottom: 4px; width: 1px; background: var(--line); }
-.side-subnav a { padding-left: 20px; }
+.side-subnav a { padding-left: 20px; white-space: nowrap; }
 .live-dot { width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: #ff4d5e; box-shadow: 0 0 0 0 #ff4d5e88; animation: live-pulse 1.8s infinite; }
 @keyframes live-pulse { 0% { box-shadow: 0 0 0 0 #ff4d5e88; } 70% { box-shadow: 0 0 0 7px #ff4d5e00; } 100% { box-shadow: 0 0 0 0 #ff4d5e00; } }
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
@@ -19,14 +19,14 @@
   body.side-collapsed .side-group-btn { display: none; }
   body.side-collapsed .side-group.closed .side-subnav { display: flex; }
   body.side-collapsed .side-subnav { padding-left: 0; border-top: 1px solid var(--line); margin: 6px 0 0; padding-top: 6px; }
-  body.side-collapsed .side-subnav::before, body.side-collapsed .live-dot { display: none; }
+  body.side-collapsed .side-subnav::before, body.side-collapsed .side-soon { display: none; }
   body.side-collapsed .side-subnav a { padding-left: 0; }
 }
 @media (min-width: 901px) and (max-width: 1279px) {
   body:not(.side-open) .side-group-btn { display: none; }
   body:not(.side-open) .side-group.closed .side-subnav { display: flex; }
   body:not(.side-open) .side-subnav { padding-left: 0; border-top: 1px solid var(--line); margin: 6px 0 0; padding-top: 6px; }
-  body:not(.side-open) .side-subnav::before, body:not(.side-open) .live-dot { display: none; }
+  body:not(.side-open) .side-subnav::before, body:not(.side-open) .side-soon { display: none; }
   body:not(.side-open) .side-subnav a { padding-left: 0; }
 }
 
@@ -72,6 +72,19 @@
 .gcard-badge.live { display: inline-flex; align-items: center; gap: 5px; background: #e0243c; color: #fff; }
 .gcard-badge.live i { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
 
+/* Coming soon: muted, labelled and not clickable. */
+.ccard.soon { cursor: default; }
+.ccard.soon:hover { transform: none; box-shadow: none; }
+.ccard.soon .gart { filter: saturate(.3) brightness(.62) contrast(.9); }
+.ccard-soon { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-8deg); padding: 6px 12px; border-radius: 6px; background: rgba(12, 13, 15, .82); border: 1px solid rgba(255, 255, 255, .22); color: #fff; font-family: var(--font-num); font-weight: 700; font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; white-space: nowrap; box-shadow: 0 6px 18px #0009; }
+.ccard.soon .ccard-meta { display: none; }
+.casino-hero-cards .ccard.soon:hover { transform: none; }
+.casino-hero-cards .ccard.soon:nth-child(1):hover { transform: rotate(-8deg) translateY(8px); }
+.casino-hero-cards .ccard.soon:nth-child(3):hover { transform: rotate(8deg) translateY(8px); }
+.casino-hero-cards .ccard-soon { font-size: 10.5px; padding: 4px 8px; }
+body.casino-live .side-soon { display: none; }
+.side-soon { margin-left: auto; font-style: normal; padding: 2px 6px; border-radius: 5px; background: var(--panel2); color: var(--faint); font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
+
 /* Game page */
 .cgame-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cgame-head h1 { margin: 0; font-family: var(--font-num); font-size: 22px; letter-spacing: -.3px; }
@@ -103,6 +116,7 @@
   .casino-bar .cat-tabs { flex-wrap: nowrap; }
   .casino-search { width: 100%; min-width: 0; }
   .ccard-meta { display: none; }
+  .ccard-soon { font-size: 10px; padding: 4px 7px; letter-spacing: .6px; }
   .cgame-head h1 { font-size: 18px; }
   .cgame-stage { aspect-ratio: auto; min-height: 0; }
   .cgame-stage.playing { aspect-ratio: 9 / 14; max-height: calc(100dvh - 150px); }

@@ -756,6 +756,7 @@ function serverOutdatedBanner() {
   const referred = captureReferral(); // affiliates.js: /?ref=CODE
   state.cfg = await api('/api/config');
   serverOutdatedBanner();
+  document.body.classList.toggle('casino-live', !!state.cfg.casinoConnected); // hides the sidebar's "Soon" tags (casino.css)
   await refreshMe();
   if (referred && !state.me && !location.hash) location.hash = '#/signup';
   startChat(); // chat.js
