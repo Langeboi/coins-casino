@@ -302,9 +302,14 @@ function viewMega(v) {
   }
 
   function drawHistory(hist, since) {
-    const html = hist.slice(0, 14).map((h) => `<span class="m-chip m-chip-${h.pick}" title="Round #${h.id}">${label(h.pick)}</span>`).join('');
-    const el = $('#mhist');
-    if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+    const seen = new Set();
+    patchHistory($('#mhist'), hist.filter((h) => !seen.has(h.id) && seen.add(h.id)), 14, (h) => {
+      const c = document.createElement('span');
+      c.className = `m-chip m-chip-${h.pick}`;
+      c.title = `Round #${h.id}`;
+      c.textContent = label(h.pick);
+      return c;
+    });
     const txt = since == null ? '50x' : since === 0 ? '50x just hit!' : `50x · ${since} round${since === 1 ? '' : 's'} ago`;
     const d = $('#mdroughttxt');
     if (d.textContent !== txt) d.textContent = txt;

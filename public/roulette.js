@@ -8,6 +8,38 @@ const R_COLORS = ['red', 'green', 'black'];
 // Autobet survives leaving and coming back to the page (not a reload).
 const autobet = { running: false, settings: null, current: 0, played: 0, profit: 0, placedRound: null };
 
+// Recent-results strips (roulette and Mega Roulette), newest first. Patched in place, keyed by round id: the
+// dots already there slide over to make room, the new one pops in at the front and the oldest drops off the
+// end. Rebuilding the whole strip made it jump every time a result was added.
+function patchHistory(el, items, max, make) {
+  items = items.slice(0, max);
+  const sig = items.map((h) => h.id).join(',');
+  if (el.dataset.sig === sig) return;
+  const first = !el.dataset.sig;
+  el.dataset.sig = sig;
+  const old = new Map([...el.children].map((c) => [c.dataset.k, c]));
+  const before = new Map([...old].map(([k, c]) => [k, c.getBoundingClientRect().left]));
+  const want = items.map((h) => {
+    const k = String(h.id);
+    let c = old.get(k);
+    if (c) old.delete(k);
+    else { c = make(h); c.dataset.k = k; c.dataset.fresh = '1'; }
+    return c;
+  });
+  old.forEach((c) => c.remove());
+  want.forEach((c, i) => { if (el.children[i] !== c) el.insertBefore(c, el.children[i] || null); });
+  if (first || prefs.reducedMotion()) { want.forEach((c) => delete c.dataset.fresh); return; }
+  for (const c of want) {
+    if (c.dataset.fresh) {
+      delete c.dataset.fresh;
+      c.animate([{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, easing: 'ease-out' });
+    } else {
+      const dx = before.get(c.dataset.k) - c.getBoundingClientRect().left;
+      if (dx) c.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  }
+}
+
 function viewRoulette(v) {
   const cap = (c) => c[0].toUpperCase() + c.slice(1);
   v.innerHTML = `
@@ -101,7 +133,10 @@ function viewRoulette(v) {
       local.resultHtml = '';
       autobetRound(r);
     }
-    if (r?.phase !== 'spinning' || local.animatedRound !== r.id || local.resultFor === r.id) drawHistory(st.history);
+    // While this round's result is showing, the server still leaves it out of the history (so the spin isn't
+    // spoiled for anyone). Keep it in, or the newest dot vanished on the next poll and came back a round later.
+    if (r?.phase !== 'spinning') drawHistory(st.history);
+    else if (local.resultFor === r.id) drawHistory([{ id: r.id, slot: r.slot, color: r.color }, ...st.history]);
     drawBets(st);
     // The jackpot changes when the round settles, which is when the spin starts. Hold the old
     // value and streak until the wheel stops so the dots don't give the result away.
@@ -156,9 +191,13 @@ function viewRoulette(v) {
   }
 
   function drawHistory(hist) {
-    const html = hist.slice(0, 12).map((h) => `<span class="dot ${h.color}" title="#${h.id}: ${h.slot}"></span>`).join('');
-    const el = $('#rhist');
-    if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+    const seen = new Set();
+    patchHistory($('#rhist'), hist.filter((h) => !seen.has(h.id) && seen.add(h.id)), 12, (h) => {
+      const d = document.createElement('span');
+      d.className = `dot ${h.color}`;
+      d.title = `#${h.id}: ${h.slot}`;
+      return d;
+    });
   }
 
   // Bet lists are patched in place, keyed by bet id, so the 1s poll never rebuilds them.
