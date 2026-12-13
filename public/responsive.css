@@ -85,7 +85,7 @@
   .footer { padding: 14px 16px 22px; }
 
   /* The main bet button follows you down the panel so it is always in thumb reach. */
-  .bet-panel .panel-go, .crash-panel .crash-btn { position: sticky; bottom: 10px; z-index: 5; box-shadow: 0 2px 0 #0f8c43, 0 8px 24px #000c; }
+  .bet-panel .panel-go, .crash-panel .crash-btn { position: sticky; bottom: 10px; z-index: 5; box-shadow: 0 2px 0 var(--cta-edge), 0 8px 24px #000c; }
   .crash-stage { height: 260px; }
   .crash-mult { font-size: 40px; }
   .crash-players li { grid-template-columns: 1fr 80px 100px; font-size: 13px; padding: 7px 8px; }
