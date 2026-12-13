@@ -79,3 +79,4 @@
 }
 .fv-gold .pc { background: linear-gradient(150deg, #fff3c9, #e2c27a 50%, #c9973a); box-shadow: 0 0 0 2px #f3d27a, 0 0 14px #e2c27a88; }
 .sg-hint { display: block; font-size: 12px; font-weight: 600; color: var(--primary); }
+.sg-bets.rebet .amount-tools input, .sg-bets.rebet .amount-tools button { opacity: .55; }

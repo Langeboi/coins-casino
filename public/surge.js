@@ -46,11 +46,13 @@ function viewSurge(v) {
   const players = $('#sgplayers'), dealerSeat = $('#sgdealer'), shoe = $('#sgshoe');
 
   // ---------------------------------------------------------- Stake, fee and rules
+  // A charge waiting for the next hand locks the bet: the only option is a rebet of the same stake.
+  const rebetLock = () => !!(ui.charge && ui.hand?.status !== 'active' && !ui.chargeInPlay);
   const stakeCents = () => Math.round(Number($('#sgamt').value) * 100) || 0;
   const feeCents = (s) => Math.max(1, Math.round(s * cfg.fee));
   const drawCost = () => {
-    const s = stakeCents(), ch = ui.charge && ui.hand?.status !== 'active' ? ui.charge : null;
-    $('#sgcost').innerHTML = (s > 0 ? `Total ${coins(s + feeCents(s))}` : '') + (ch && s < ch.cap ? ` <span class="sg-hint">⚡ ${ch.mult}x covers up to ${coins(ch.cap)}</span>` : '');
+    const s = stakeCents();
+    $('#sgcost').innerHTML = (s > 0 ? `Total ${coins(s + feeCents(s))}` : '') + (rebetLock() ? ` <span class="sg-hint">⚡ ${ui.charge.mult}x charge: rebet only</span>` : '');
   };
   wireAmount('sgamt');
   $('#sgamt').addEventListener('input', drawCost);
@@ -64,7 +66,7 @@ function viewSurge(v) {
   $('#sgpayouts').innerHTML = `
     <h2>How Surge works</h2>
     <p class="muted">Every round costs your bet plus a ${feePct}% Surge fee. Before the cards come out, ${counts[0]} to ${counts[counts.length - 1]} of the six totals below surge with a multiplier from ${values[0]}x to ${values[values.length - 1]}x.</p>
-    <p class="muted">Win a hand on a surged total and that multiplier charges your <b>next</b> round. There, every winning hand pays the multiplier to 1 on up to the stake you won the charge with. A charge is used up by the next round, win or lose.</p>
+    <p class="muted">Win a hand on a surged total and that multiplier charges your <b>next</b> round. That round is a rebet: same bet, it can't be changed (you can still double and split). Every winning hand there pays the multiplier to 1. A charge is used up by the next round, win or lose.</p>
     ${t([['Surged totals', '17, 18, 19, 20, 21, Blackjack'], ['Multipliers', values.map((x) => `${x}x`).join(' · ')], ['Surge fee', `${feePct}% of your bet`], ['Win', '1 to 1'], ['Blackjack', '3 to 2'], ['Charged win', 'Multiplier to 1'], ['Golden card win', `${cfg.golden.pays} to 1`]])}
     <h2>Golden card</h2><p class="muted">About 1 in ${Math.round(1 / cfg.golden.chance)} rounds, one of your first two cards is golden. If that hand wins, it pays ${cfg.golden.pays} to 1.</p>
     <p class="muted">Dealer ${cfg.dealerHitsSoft17 ? 'hits' : 'stands on'} soft 17 and checks for blackjack. No insurance. One split; split aces get one card each. Doubles and splits add stake without a fee.</p>
@@ -93,11 +95,14 @@ function viewSurge(v) {
   }
   function showCharge(charge, { using = false } = {}) {
     ui.charge = charge;
+    ui.chargeInPlay = using;
+    if (charge && !using) $('#sgamt').value = (charge.cap / 100).toFixed(2);
     const el = $('#sgcharge');
-    if (!charge) { el.classList.add('hidden'); drawCost(); return; }
-    el.innerHTML = `<i>⚡</i><b>${charge.mult}x</b><span>${using ? 'charge in play' : 'charge on your next hand'}${charge.cap ? ` · up to ${coins(charge.cap)}` : ''}</span>`;
+    if (!charge) { el.classList.add('hidden'); drawCost(); setControls(ui.hand); return; }
+    el.innerHTML = `<i>⚡</i><b>${charge.mult}x</b><span>${using ? 'charge in play' : `charged · rebet ${coins(charge.cap)}`}</span>`;
     el.className = 'sg-charge' + (using ? ' using' : '');
     drawCost();
+    setControls(ui.hand);
   }
   const markSlotWon = (slot) => root.querySelector(`.sg-slot[data-slot="${slot}"]`)?.classList.add('won');
 
@@ -173,8 +178,11 @@ function viewSurge(v) {
 
   function setControls(h) {
     const active = !!(h && h.status === 'active');
+    const rebet = !active && rebetLock();
     $('#sgbets').classList.toggle('locked', active || ui.busy);
-    root.querySelectorAll('#sgbets input, #sgbets button').forEach((x) => { x.disabled = active || ui.busy; });
+    $('#sgbets').classList.toggle('rebet', rebet);
+    root.querySelectorAll('#sgbets input, #sgbets button').forEach((x) => { x.disabled = active || ui.busy || (rebet && x.id !== 'sgdeal'); });
+    $('#sgdeal').textContent = rebet ? `Rebet ${coins(ui.charge.cap)}` : 'Deal';
     $('#sgactions').classList.toggle('hidden', !active);
     root.querySelectorAll('[data-a]').forEach((b) => {
       b.disabled = !(active && !ui.busy && (b.dataset.a === 'double' ? h.canDouble : b.dataset.a === 'split' ? h.canSplit : true));
