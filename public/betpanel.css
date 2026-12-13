@@ -114,7 +114,6 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 .bet-panel > .panel-go, .crash-panel > .crash-btn { order: 12; }
 .bet-panel > .og-random { order: 13; }
 .bet-panel > .crash-stats, .bet-panel > .result, .crash-panel > .crash-stats, .crash-panel > .result { order: 14; }
-.bet-panel > .m-odds { order: 15; }
 
 /* Floating bet button (phones only). */
 .bet-dock { display: none; }
@@ -170,7 +169,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
   .game-layout:has(> .mega) > .bet-panel > #mmode { order: 8; }
   .roulette > .bet-cols, .mega > .bet-cols { order: 7; margin-top: 4px; }
   .game-layout:has(> .roulette) > .bet-panel > .panel-hint { order: 8; }
-  .game-layout:has(> .roulette) > .bet-panel > .autobet, .game-layout:has(> .mega) > .bet-panel > .m-odds { order: 9; }
+  .game-layout:has(> .roulette) > .bet-panel > .autobet { order: 9; }
   .game-layout:has(> .mega) #mmanual { display: flex; flex-direction: column; gap: 8px; }
   .game-layout:has(> .mega) #mmanual.hidden { display: none; }
 }
