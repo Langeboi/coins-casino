@@ -40,20 +40,8 @@ function bacCardHtml(c) {
 }
 const bacValue = (c) => (c.rank === 'A' ? 1 : ['10', 'J', 'Q', 'K'].includes(c.rank) ? 0 : Number(c.rank));
 
-// Betting layout geometry (SVG viewBox 1000 x 280). The three main bets are concentric
-// half-ellipse bands like a real punto banco table: Tie nearest the dealer, then Banker, then Player.
-const BAC_ARCS = { cx: 500, player: [330, 270], banker: [238, 178], tie: [146, 92] };
-function bacArcPath(outer, inner) {
-  const { cx } = BAC_ARCS;
-  const [ox, oy] = outer;
-  let d = `M${cx - ox},0 A${ox},${oy} 0 0 0 ${cx + ox},0`;
-  if (inner) { const [ix, iy] = inner; d += ` L${cx + ix},0 A${ix},${iy} 0 0 1 ${cx - ix},0`; }
-  return d + ' Z';
-}
-
 function viewBaccarat(v) {
-  const A = BAC_ARCS;
-  const pay = state.cfg.baccarat.payout;
+  const ic = (d) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   v.innerHTML = `
     <div class="bac">
       <div class="bac-head">
@@ -62,49 +50,32 @@ function viewBaccarat(v) {
         <button class="btn-ghost bac-rules-btn" id="bacRulesBtn">Payouts &amp; rules</button>
       </div>
       <div class="bac-rules hidden" id="bacRules"></div>
-      <div class="bac-table">
-        <div class="bac-felt">
-          <div class="bac-shoe" id="bacShoe"><div></div><div></div><div></div></div>
-          <div class="bac-discard"><div></div><div></div></div>
-          <div class="bac-deal-zone">
-            <div class="bac-hand player" id="bacHandP">
-              <div class="bac-hand-top"><span class="bac-name">Player</span><span class="bac-score" id="bacScoreP">0</span></div>
-              <div class="bac-cards" id="bacCardsP"></div>
-            </div>
-            <div class="bac-center">
-              <div class="bac-logo">FEATURE<span>SPINS</span></div>
-              <div class="bac-banner" id="bacBanner"></div>
-            </div>
-            <div class="bac-hand banker" id="bacHandB">
-              <div class="bac-hand-top"><span class="bac-score" id="bacScoreB">0</span><span class="bac-name">Banker</span></div>
-              <div class="bac-cards" id="bacCardsB"></div>
-            </div>
-          </div>
-          <div class="bac-print">Banker pays ${bacOdds(pay.banker)} &nbsp;·&nbsp; Tie pays ${bacOdds(pay.tie)} &nbsp;·&nbsp; Player pays ${bacOdds(pay.player)}</div>
-          <div class="bac-layout">
-            <div class="bac-arcs">
-            <svg class="bac-svg" viewBox="0 0 1000 280" preserveAspectRatio="none">
-              <path class="bac-spot player" data-k="player" role="button" tabindex="0" aria-label="Bet Player" d="${bacArcPath(A.player, A.banker)}"/>
-              <path class="bac-spot banker" data-k="banker" role="button" tabindex="0" aria-label="Bet Banker" d="${bacArcPath(A.banker, A.tie)}"/>
-              <path class="bac-spot tie" data-k="tie" role="button" tabindex="0" aria-label="Bet Tie" d="${bacArcPath(A.tie)}"/>
-              ${['player', 'banker', 'tie'].map((k) => `<path class="bac-line ${k}" d="M${A.cx - A[k][0]},0 A${A[k][0]},${A[k][1]} 0 0 0 ${A.cx + A[k][0]},0"/>`).join('')}
-            </svg>
-            ${['tie', 'banker', 'player'].map(bacArcLabelHtml).join('')}
-            </div>
-            <div class="bac-sides left">${['playerBonus', 'playerPair', 'perfectPair'].map(bacSideHtml).join('')}</div>
-            <div class="bac-sides right">${['eitherPair', 'bankerPair', 'bankerBonus'].map(bacSideHtml).join('')}</div>
-          </div>
+      <section class="bac-stage">
+        <div class="bac-shoe" id="bacShoe" aria-hidden="true"><div></div><div></div></div>
+        <div class="bac-hand player" id="bacHandP">
+          <div class="bac-hand-top"><span class="bac-name">Player</span><span class="bac-score" id="bacScoreP">0</span></div>
+          <div class="bac-cards" id="bacCardsP"></div>
         </div>
-      </div>
+        <div class="bac-center">
+          <div class="bac-idle">Place your bets</div>
+          <div class="bac-banner" id="bacBanner"></div>
+        </div>
+        <div class="bac-hand banker" id="bacHandB">
+          <div class="bac-hand-top"><span class="bac-name">Banker</span><span class="bac-score" id="bacScoreB">0</span></div>
+          <div class="bac-cards" id="bacCardsB"></div>
+        </div>
+      </section>
+      <div class="bac-mains">${['player', 'tie', 'banker'].map(bacMainHtml).join('')}</div>
+      <div class="bac-sides">${['playerPair', 'playerBonus', 'perfectPair', 'eitherPair', 'bankerBonus', 'bankerPair'].map(bacSideHtml).join('')}</div>
       <div class="bac-bar">
-        <div class="bac-tray" id="bacChips">${BAC_CHIPS.map((c) => `<button class="bac-chip ${bacChipClass(c)}${c === bac.chip ? ' sel' : ''}" data-chip="${c}" title="${coins(c)} Coins">${bacChipLabel(c)}</button>`).join('')}</div>
+        <div class="bac-tray" id="bacChips">${BAC_CHIPS.map((c) => `<button class="bac-chip ${bacChipClass(c)}${c === bac.chip ? ' sel' : ''}" data-chip="${c}" title="${coins(c)} Coins" aria-label="Chip ${coins(c)}">${bacChipLabel(c)}</button>`).join('')}</div>
         <div class="bac-actions">
-          <button data-act="undo" title="Undo last chip"><span>↶</span>Undo</button>
-          <button data-act="clear" title="Clear all bets"><span>✕</span>Clear</button>
-          <button data-act="double" title="Double all bets"><span>×2</span>Double</button>
-          <button data-act="rebet" title="Repeat last bet"><span>↻</span>Rebet</button>
+          <button data-act="undo" title="Undo last chip" aria-label="Undo">${ic('M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3')}<span>Undo</span></button>
+          <button data-act="clear" title="Clear all bets" aria-label="Clear">${ic('M6 6l12 12M18 6L6 18')}<span>Clear</span></button>
+          <button data-act="double" title="Double all bets" aria-label="Double">${ic('M5 12h14M12 5v14')}<span>Double</span></button>
+          <button data-act="rebet" title="Repeat last bet" aria-label="Rebet">${ic('M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5')}<span>Rebet</span></button>
         </div>
-        <div class="bac-total"><small>Total bet</small><b><span class="c">◎</span> <span id="bacTotal">0.00</span></b></div>
+        <div class="bac-total"><small>Total bet</small><b class="num"><span class="coin-dot"></span><span id="bacTotal">0.00</span></b></div>
         <button class="bac-deal" id="bacDeal">Deal</button>
       </div>
       <div class="bac-road-card">
@@ -144,10 +115,10 @@ function viewBaccarat(v) {
 // Every element that stands for one bet spot: the SVG band and its label, or the side-bet circle.
 const bacSpotEls = (k) => [...document.querySelectorAll(`.bac [data-k="${k}"]`)];
 
-// Label, chip stack and win float for a main bet; it sits in the band and passes clicks through to the SVG.
-function bacArcLabelHtml(k) {
+// A main bet tile (Player, Tie, Banker): label, payout, chip stack and win float.
+function bacMainHtml(k) {
   const s = BAC_SPOTS[k];
-  return `<div class="bac-arc-label ${k}" data-k="${k}">
+  return `<div class="bac-spot bac-main ${k}" data-k="${k}" role="button" tabindex="0" aria-label="Bet ${s.label}, ${bacPayoutText(k)}">
     <span class="bac-spot-label">${s.label}</span><span class="bac-spot-pay">${bacPayoutText(k)}</span>
     <div class="bac-stack" id="bacStack-${k}"></div><div class="bac-float" id="bacFloat-${k}"></div></div>`;
 }
@@ -291,7 +262,7 @@ async function bacDeal() {
 
     // Result
     const banner = $('#bacBanner');
-    const label = r.winner === 'tie' ? `TIE ${r.playerTotal}–${r.bankerTotal}` : `${r.winner.toUpperCase()} WINS ${Math.max(r.playerTotal, r.bankerTotal)}–${Math.min(r.playerTotal, r.bankerTotal)}`;
+    const label = r.winner === 'tie' ? `Tie ${r.playerTotal}–${r.bankerTotal}` : `${r.winner[0].toUpperCase()}${r.winner.slice(1)} wins ${Math.max(r.playerTotal, r.bankerTotal)}–${Math.min(r.playerTotal, r.bankerTotal)}`;
     banner.innerHTML = `<span>${label}</span>` + (r.payout > 0 ? `<small>You get ${coins(r.payout)}</small>` : '');
     banner.className = `bac-banner show ${r.winner}`;
     if (r.winner !== 'tie') {
