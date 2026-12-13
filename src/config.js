@@ -357,7 +357,7 @@ module.exports = {
     // Share of each bet that counts towards wagering. Blackjack keeps standard payouts (~0.6% edge), so it only
     // counts 10%, or players could clear the bonus almost for free. Baccarat's Player and Banker bets pay like a real table (~1.1-1.2% edge),
     // so baccarat counts 20%. Every other game has ~6% and counts 100%.
-    wagerContribution: { roulette: 1, mega: 1, crash: 1, blackjack: 0.1, baccarat: 0.2, coinflip: 1, jackpot: 1 },
+    wagerContribution: { roulette: 1, mega: 1, crash: 1, blackjack: 0.1, baccarat: 0.2, coinflip: 1, jackpot: 1, slots: 1, live: 0.1 },
   },
 
   // Every deposit has to be bet 3x before it can be withdrawn. Withdrawing earlier is allowed, but 15% of the
@@ -380,6 +380,21 @@ module.exports = {
   // minCoins/maxCoins apply to fixed-amount deposit requests. Payments to a permanent address are credited at
   // whatever arrives; ones under addressMinCoins are kept for an admin instead of credited (dust).
   // Defaults: 120 / 600,000 / 12 Coins (≈ 10 / 50,000 / 1 USD).
+  // Third-party casino games (Slots and Live games pages). Pragmatic Play and other studios only sell through a
+  // licensed contract, usually via a game aggregator (Hub88, SoftSwiss, SlotsLaunch-style APIs ...). Until all four
+  // settings below are filled the pages show the catalog with a "connect a provider" notice and games can't start.
+  // The aggregator calls our seamless wallet at PUBLIC_URL/api/webhooks/casino (see src/casino.js for the protocol).
+  casino: {
+    aggregator: process.env.CASINO_AGGREGATOR || '', // a display name, e.g. "Hub88"
+    apiUrl: (process.env.CASINO_API_URL || '').replace(/\/+$/, ''),
+    operatorId: process.env.CASINO_OPERATOR_ID || '',
+    secret: process.env.CASINO_API_SECRET || '', // shared HMAC secret for launch requests and wallet callbacks
+    currency: process.env.CASINO_CURRENCY || 'USD', // wallet currency the aggregator talks in (Coins are converted)
+    // Origins the game iframe and official thumbnails load from (space separated), added to the page's CSP.
+    frameOrigins: (process.env.CASINO_FRAME_ORIGINS || '').split(/\s+/).filter(Boolean),
+    imageOrigins: (process.env.CASINO_IMAGE_ORIGINS || '').split(/\s+/).filter(Boolean),
+    sessionHours: 12,
+  },
   deposits: { minCoins: 120_00, maxCoins: 600_000_00, addressMinCoins: Number(process.env.DEPOSIT_ADDRESS_MIN || 12_00), rateCacheSeconds: 60 },
   withdrawals: {
     minCoins: 240_00, // ≈ 20 USD

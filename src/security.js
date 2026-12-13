@@ -8,13 +8,15 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  `img-src 'self' data:${config.casino.imageOrigins.map((o) => ' ' + o).join('')}`,
   "font-src 'self'",
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+  // Slots / live games run in an iframe from the game aggregator (config.casino).
+  `frame-src ${config.casino.frameOrigins.length ? config.casino.frameOrigins.join(' ') : "'none'"}`,
 ].join('; ');
 
 function headers(req, res, next) {

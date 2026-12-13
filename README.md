@@ -148,6 +148,18 @@ Setup:
 
 `PAYMENT_PROVIDER=nowpayments` switches back to the NOWPayments gateway (needed only for automatic payouts, `WITHDRAWAL_PAYOUTS=provider`).
 
+## Slots and live games (Casino menu)
+
+The sidebar's **Casino** menu has **Slots** and **Live games** pages (`public/casino.js`, `src/casino.js`). They list Pragmatic Play's slots and live tables with our own illustrated thumbnails, and show "Coming soon" until a game provider is connected.
+
+Real third-party games can't be copied or embedded on your own: Pragmatic Play (and every other studio) only licenses its games, and its official artwork, to licensed operators, through a direct contract or a **game aggregator** (for example Hub88, SoftSwiss Game Aggregator, Slotegrator, EveryMatrix). To turn the pages on:
+
+1. Hold a gambling licence the studio accepts (Curaçao, Anjouan, Malta ...). Pragmatic Play also checks which countries you serve.
+2. Sign with an aggregator and ask for Pragmatic Play (and whichever other studios you want) on your account. They send API docs, credentials and a staging environment.
+3. Fill in `.env`: `CASINO_AGGREGATOR`, `CASINO_API_URL`, `CASINO_OPERATOR_ID`, `CASINO_API_SECRET`, plus `CASINO_FRAME_ORIGINS` (where game iframes load from) and `CASINO_IMAGE_ORIGINS` (their thumbnail CDN). Give them `PUBLIC_URL/api/webhooks/casino` as the wallet callback URL.
+4. Adjust the three functions marked `ADAPTER` in `src/casino.js` (launch request, game list, wallet callback) to the aggregator's documented format. The money side is done: bets and wins go through the ledger, count toward bonus wagering (slots 100%, live 10%), VIP and deposit turnover, respect self-exclusion and the bonus max bet, and every wallet call is stored once by its transaction id so retries never pay twice.
+5. As an admin, `POST /api/admin/casino/sync` pulls the aggregator's full game list with official thumbnails; it replaces the built-in list.
+
 ## Accounts you need before going live
 
 1. **Gambling licence** that covers every country you accept players from (see below).

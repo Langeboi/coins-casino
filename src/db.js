@@ -242,6 +242,36 @@ CREATE INDEX IF NOT EXISTS bonuses_created ON bonuses(created_at);
 const GUARDS = `
 CREATE TRIGGER IF NOT EXISTS transactions_no_update BEFORE UPDATE ON transactions BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS transactions_no_delete BEFORE DELETE ON transactions BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
+-- Third-party casino games (src/casino.js). A session is handed to the aggregator at launch; every wallet call it
+-- makes is stored once by its transaction id, so a retried call never moves money twice.
+CREATE TABLE IF NOT EXISTS casino_sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  game_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS casino_tx (
+  tx_id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  game_id TEXT NOT NULL,
+  round_id TEXT,
+  action TEXT NOT NULL, -- bet | win | rollback
+  amount INTEGER NOT NULL, -- cents of a Coin, unsigned
+  ref_tx TEXT, -- rollback: the bet it cancels
+  balance_after INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS casino_tx_round ON casino_tx(user_id, round_id);
+CREATE TABLE IF NOT EXISTS casino_games (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  kind TEXT NOT NULL, -- slot | live
+  type TEXT,
+  thumbnail TEXT,
+  position INTEGER NOT NULL DEFAULT 0
+);
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS bets_no_delete BEFORE DELETE ON bets BEGIN SELECT RAISE(ABORT, 'bets cannot be deleted'); END;
