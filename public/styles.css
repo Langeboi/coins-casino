@@ -460,3 +460,6 @@ input:hover:not(:focus), select:hover:not(:focus) { border-color: var(--focus); 
 .history .dot.black, .seg .chip-black.on { background: #3a3c44; }
 body .mtile.sel, body .ttile.sel { background: #26332e; }
 body .mtile:not(:disabled):hover, body .ttile:not(:disabled):not(.safe):not(.skull):hover { background: #303137; }
+/* No native spinner arrows on number fields, site-wide (amounts are typed or set with the ½ / 2x / Max buttons). */
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
