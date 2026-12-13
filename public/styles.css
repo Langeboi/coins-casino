@@ -3,7 +3,7 @@
      info and progress (the same mint), --accent (muted gold) is the Coin colour. Game colours (red, black, green) are toned down. */
   --bg: #0f1012; --panel: #18191d; --panel2: #202126; --panel3: #2a2b31; --line: #25262c; --text: #ecedef; --muted: #9a9ca3;
   --primary: #7dd3ae; --primary-hover: #9be0c2; --accent: #e2c27a; --red: #c4515f; --black: #2c2e35; --green: #4fbf8b; --radius: 10px;
-  --cta: #7dd3ae; --cta-hover: #9be0c2; --cta-ink: #0a2118; --focus: #4d5058; --stage: #0c0d0f;
+  --cta: #4fd89e; --cta-hover: #6fe2b1; --cta-ink: #04231a; --cta-edge: #2a9a6c; --focus: #4d5058; --stage: #0c0d0f;
   --side: #131417; --faint: #75777e; --green-ink: #082016;
   --side-w: 232px; --font-num: 'Space Grotesk', Inter, system-ui, sans-serif;
 }

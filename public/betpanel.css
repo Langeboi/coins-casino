@@ -3,7 +3,7 @@
    Also: no text selection or grey tap flash when you tap game controls quickly (iOS), and on phones the main
    bet button sits right under the game, with a floating copy (app.js betDock) when it is off screen. */
 
-:root { --ctl-h: 40px; --ctl-r: 8px; --field: #0b1720; --field-line: #26404f; --chip: #223b4b; --chip-hover: #2c4a5d; --panel-tone: #182d3b; }
+:root { --ctl-h: 40px; --ctl-r: 8px; --field: #0c0d10; --field-line: #2c2e35; --chip: #26272d; --chip-hover: #313238; --panel-tone: #1b1c20; }
 @media (pointer: coarse) { :root { --ctl-h: 44px; } }
 
 /* ------------------------------------------------------------ Tap behaviour on game pages */
@@ -36,10 +36,10 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 }
 .bet-panel select, .crash-panel select {
   -webkit-appearance: none; appearance: none; padding-right: 32px; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23a2b2c5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%239a9ca3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
 }
-.bet-panel input:hover, .bet-panel select:hover, .crash-panel input:hover, .crash-panel select:hover { border-color: #33546a; }
+.bet-panel input:hover, .bet-panel select:hover, .crash-panel input:hover, .crash-panel select:hover { border-color: #3a3c44; }
 .bet-panel input:focus, .bet-panel select:focus, .crash-panel input:focus, .crash-panel select:focus { border-color: var(--cta); outline: none; }
 .bet-panel input[readonly] { color: var(--muted); }
 @media (pointer: coarse) { .bet-panel input, .bet-panel select, .crash-panel input, .crash-panel select { font-size: 16px; } }
@@ -48,7 +48,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 .pa-field { height: var(--ctl-h); padding-left: 12px; border: 1px solid var(--field-line); border-radius: var(--ctl-r); background: var(--field); overflow: hidden; }
 .pa-field:focus-within { border-color: var(--cta); }
 .bet-panel .pa-field input, .crash-panel .pa-field input, .pa-field input { height: 100%; border: 0; background: transparent; padding: 0 8px; font: 700 15px var(--font-num, Inter), Inter, system-ui, sans-serif; }
-.pa-field button { height: 100%; min-height: 0 !important; padding: 0 11px; background: transparent; border: 0; border-left: 1px solid var(--field-line); border-radius: 0; color: #c7d3e0; font-size: 13px; font-weight: 700; }
+.pa-field button { height: 100%; min-height: 0 !important; padding: 0 11px; background: transparent; border: 0; border-left: 1px solid var(--field-line); border-radius: 0; color: #c9cbd1; font-size: 13px; font-weight: 700; }
 .pa-field button:hover { background: var(--chip); color: var(--text); }
 @media (pointer: coarse) { .pa-field input { font-size: 16px !important; } }
 
@@ -68,7 +68,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 /* Chips: quick amounts, quick multipliers, balls per drop. */
 .quick-grid { gap: 6px; }
 .quick-grid button, .balls-row button, .bet-panel .chip {
-  height: 34px; min-height: 0 !important; padding: 0 4px; border-radius: 6px; background: var(--chip); color: #d5dee8; font-size: 12.5px; font-weight: 700;
+  height: 34px; min-height: 0 !important; padding: 0 4px; border-radius: 6px; background: var(--chip); color: #d6d8dd; font-size: 12.5px; font-weight: 700;
 }
 .quick-grid button:hover, .balls-row button:hover, .bet-panel .chip:hover { background: var(--chip-hover); color: #fff; filter: none; }
 .balls-row { gap: 6px; grid-template-columns: 1.3fr repeat(6, minmax(0, 1fr)); }
@@ -78,7 +78,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 /* Readouts */
 .profit-box { min-height: var(--ctl-h); padding: 0 12px; border: 1px dashed var(--field-line); border-radius: var(--ctl-r); background: transparent; font-size: 12.5px; }
 .profit-box b { font-size: 15px; }
-.panel-hint, .bet-panel .panel-hint { font-size: 12px; line-height: 1.5; color: #8597ab; }
+.panel-hint, .bet-panel .panel-hint { font-size: 12px; line-height: 1.5; color: var(--muted); }
 .bet-panel .result { font-size: 14px; font-weight: 700; text-align: center; }
 .bet-panel .result:empty { display: none; }
 .bet-panel .muted:empty { display: none; }
@@ -94,7 +94,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 .og-random { height: 36px; padding: 0; border-radius: var(--ctl-r); }
 
 /* Autobet blocks inside panels: a light outline instead of another box-in-a-box. */
-.bet-panel .dice-auto { gap: 10px; padding: 12px; border: 1px solid #ffffff10; border-radius: var(--ctl-r); background: #0b172066; }
+.bet-panel .dice-auto { gap: 10px; padding: 12px; border: 1px solid #ffffff10; border-radius: var(--ctl-r); background: #0c0d1066; }
 .bet-panel .split { gap: 6px; }
 .bet-panel .split span { color: var(--muted); }
 .bet-panel details.autobet { border-top: 1px solid #ffffff10; padding-top: 10px; }
@@ -130,9 +130,9 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
   .crash-panel .result { order: -2; }
 
   .bet-dock { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-    background: linear-gradient(#0f1c2600, #0f1c26 40%); pointer-events: none; transform: translateY(110%); transition: transform .18s ease; }
+    background: linear-gradient(#0f101200, #0f1012 40%); pointer-events: none; transform: translateY(110%); transition: transform .18s ease; }
   .bet-dock.show { transform: none; }
-  .bet-dock-btn { pointer-events: auto; width: 100%; box-shadow: 0 2px 0 #0f8c43, 0 10px 30px #000c; }
+  .bet-dock-btn { pointer-events: auto; width: 100%; box-shadow: 0 2px 0 var(--cta-edge), 0 10px 30px #000c; }
   .bet-dock-btn.crash-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; }
   body.chat-open .bet-dock, body.side-open .bet-dock { display: none; }
 }
@@ -143,7 +143,7 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
   .game-stage h1, .crash-main h1 { font-size: 18px; margin-bottom: 10px; }
   .bet-panel, .crash-panel { padding: 12px; gap: 10px; }
   /* The sticky trick from responsive.css is replaced by the button-first order and the floating copy. */
-  .bet-panel .panel-go, .crash-panel .crash-btn { position: static; box-shadow: 0 2px 0 #0f8c43; }
+  .bet-panel .panel-go, .crash-panel .crash-btn { position: static; box-shadow: 0 2px 0 var(--cta-edge); }
   .bet-panel .dice-top { flex-direction: row; }
   .bet-panel .dice-top > * { flex: 1; }
   .panel-hint, .bet-panel .panel-hint { font-size: 11.5px; }
