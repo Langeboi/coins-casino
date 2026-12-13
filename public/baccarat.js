@@ -107,7 +107,6 @@ function viewBaccarat(v) {
         <div class="bac-total"><small>Total bet</small><b><span class="c">◎</span> <span id="bacTotal">0.00</span></b></div>
         <button class="bac-deal" id="bacDeal">Deal</button>
       </div>
-      <div class="bac-hint">Pick a chip, then click a spot on the table. Right-click a spot to take a chip back.</div>
       <div class="bac-road-card">
         <div class="bac-road-title">Bead road <span class="muted">your last 60 rounds</span></div>
         <div class="bac-road" id="bacRoad"></div>
