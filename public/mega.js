@@ -32,7 +32,6 @@ function viewMega(v) {
           </div>
           <p class="muted ab-info" id="mab-info">Bets the same amount on each picked multiplier every round while this tab is open. Wins go back to the base amount.</p>
         </div>
-        <div class="m-odds" id="modds"></div>
       </div>
       <div class="card game-stage mega">
         <div class="r-head m-head">
@@ -276,11 +275,12 @@ function viewMega(v) {
     drawBets(st);
   }
 
+  // Win chance on each bet button, and what it pays back in the tooltip.
   function drawOdds(st) {
-    for (const o of st.odds) $(`#mx-${o.pick}`).textContent = `${(o.chance * 100).toFixed(o.chance < 0.01 ? 2 : 1)}%`;
-    $('#modds').innerHTML = `<div class="m-odds-head">Wheel odds</div>${st.odds.map((o) => `<div class="m-odds-row"><span class="m-sw" style="background:${MEGA_COLORS[o.pick]}"></span><b>${o.pick}x</b><span class="muted">${o.count}/${st.wheel.length}</span><span>pays ${o.returns}x</span></div>`).join('')}
-      <div class="m-odds-row"><span class="m-sw" style="background:${MEGA_COLORS[0]}"></span><b>Miss</b><span class="muted">${st.wheel.filter((s) => s === '0').length}/${st.wheel.length}</span><span>pays 0</span></div>
-      <p class="muted m-odds-note">A win pays the multiplier on top of your stake: 1 Coin on 5x returns 6 Coins.</p>`;
+    for (const o of st.odds) {
+      $(`#mx-${o.pick}`).textContent = `${(o.chance * 100).toFixed(o.chance < 0.01 ? 2 : 1)}%`;
+      v.querySelector(`.m-bet-${o.pick}`).title = `Pays ${o.returns}x your bet (${o.count} of ${st.wheel.length} segments)`;
+    }
   }
 
   function showResult(r) {
