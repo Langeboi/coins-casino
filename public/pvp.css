@@ -3,7 +3,7 @@
 .pvp { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .pvp > * { min-width: 0; }
 .pvp h1 { display: flex; align-items: center; gap: 10px; }
-.pvp-tag { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--accent); background: #f2b6321f; padding: 3px 8px; border-radius: 999px; }
+.pvp-tag { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--accent); background: #e2c27a1a; padding: 3px 8px; border-radius: 999px; }
 .pvp-bot { font-size: 10px; font-weight: 800; letter-spacing: .5px; color: #fff; background: var(--primary); padding: 1px 6px; border-radius: 4px; vertical-align: middle; }
 .pvp-av { width: 38px; height: 38px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; color: #10161f; background: var(--pc, var(--accent)); box-shadow: 0 0 0 3px #0003; }
 .pvp-av.bot { background: var(--panel3); font-size: 18px; }
@@ -86,61 +86,60 @@
 @keyframes cfland { 20% { transform: translateY(4px) scale(1.01); } 50% { transform: translateY(-2px); } }
 .cfm-res { transition: color .2s; }
 
-/* Jackpot */
+/* Jackpot: flat Graphite. A thin coloured ring on a charcoal stage, a quiet tick rim, mint timer arc. */
 .jp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
 .jp-side { display: flex; flex-direction: column; gap: 18px; }
-.jp-stage { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 34px 20px 18px;
-  background: radial-gradient(ellipse at 50% 40%, #1f2a3d 0%, var(--panel) 62%); }
-.jp-glow { position: absolute; left: 50%; top: 42%; width: 760px; height: 760px; transform: translate(-50%, -50%); pointer-events: none; opacity: .35;
-  background: conic-gradient(from 0deg, transparent 0 10%, #f2b63233 15%, transparent 20% 35%, #3d8bfd2e 40%, transparent 45% 60%, #a77bff2e 65%, transparent 70% 85%, #35c27d2e 90%, transparent 95%);
-  animation: jprot 24s linear infinite; transition: opacity .4s; }
-.st-countdown .jp-glow { opacity: .55; animation-duration: 14s; }
-.st-urgent .jp-glow { opacity: .8; animation-duration: 5s; }
-.st-spinning .jp-glow { opacity: 1; animation-duration: 2.5s; }
-.st-won .jp-glow { opacity: .7; }
-@keyframes jprot { to { transform: translate(-50%, -50%) rotate(360deg); } }
-.jp-wheel-wrap { position: relative; width: min(420px, 100%); aspect-ratio: 1; }
-.jp-wheel, .jp-lights, .jp-timer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.jp-wheel { filter: drop-shadow(0 10px 30px #0009); }
-.jp-wheel .seg { transition: opacity .5s, stroke-width .5s; }
-.jp-wheel .seg.dim { opacity: .18; }
-.jp-lights circle { fill: #f2b632; opacity: .25; }
-.st-countdown .jp-lights circle.even, .st-urgent .jp-lights circle { animation: jpblink 1s steps(1) infinite; }
-.st-countdown .jp-lights circle.odd { animation: jpblink 1s steps(1) infinite .5s; }
-.st-urgent .jp-lights circle { animation-duration: .35s; }
-.st-urgent .jp-lights circle.odd { animation-delay: .175s; }
-.st-spinning .jp-lights circle { animation: jpchase .6s linear infinite; }
-.st-spinning .jp-lights circle.odd { animation-delay: .3s; }
-.st-won .jp-lights circle { opacity: 1; fill: #ffd166; filter: drop-shadow(0 0 3px #f2b632); }
-@keyframes jpblink { 0% { opacity: 1; filter: drop-shadow(0 0 3px #f2b632); } 50% { opacity: .25; filter: none; } }
-@keyframes jpchase { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
-.jp-timer circle { fill: none; stroke-width: 3; }
-.jp-timer .track { stroke: #ffffff10; }
-.jp-timer .bar { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .12s linear, stroke .3s; opacity: 0; }
+.jp-stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 16px 20px 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.jp-top { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
+.jp-pill { font: 700 11px var(--font-num); letter-spacing: 1.2px; text-transform: uppercase; padding: 4px 10px; border-radius: 999px;
+  color: var(--muted); background: var(--panel2); border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 6px; }
+.jp-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.st-countdown .jp-pill { color: var(--primary); }
+.st-urgent .jp-pill { color: var(--red); }
+.st-urgent .jp-pill::before { animation: jpdot .6s ease-in-out infinite alternate; }
+.st-spinning .jp-pill { color: var(--accent); }
+.st-won .jp-pill { color: var(--green); }
+@keyframes jpdot { to { opacity: .25; } }
+.jp-wheel-wrap { position: relative; width: min(400px, 100%); aspect-ratio: 1; }
+.jp-wheel, .jp-ticks, .jp-timer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.jp-ticks path { stroke: #ffffff1c; stroke-width: .8; stroke-linecap: round; }
+.jp-ticks path.major { stroke: #ffffff38; stroke-width: 1; }
+.st-spinning .jp-ticks path.major { stroke: #ffffff55; }
+.jp-wheel .seg { transition: opacity .5s; }
+.jp-wheel .seg.dim { opacity: .14; }
+.jp-timer circle { fill: none; stroke-width: 2; }
+.jp-timer .track { stroke: #ffffff0d; }
+.jp-timer .bar { stroke: var(--primary); stroke-linecap: round; transition: stroke-dashoffset .12s linear, stroke .3s; opacity: 0; }
 .st-countdown .jp-timer .bar, .st-urgent .jp-timer .bar { opacity: 1; }
-.st-urgent .jp-timer .bar { stroke: var(--red); filter: drop-shadow(0 0 4px var(--red)); }
-.jp-pointer { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); z-index: 3; width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 26px solid var(--accent); filter: drop-shadow(0 0 8px #f2b632aa) drop-shadow(0 3px 4px #000a); transform-origin: 50% 0; }
-.st-spinning .jp-pointer { animation: jptick .12s ease-in-out infinite alternate; }
-@keyframes jptick { from { transform: translateX(-50%) rotate(-7deg); } to { transform: translateX(-50%) rotate(7deg); } }
-.jp-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; text-align: center; transition: opacity .3s; }
-.jp-status { font-size: 13px; color: var(--muted); max-width: 44%; text-transform: uppercase; letter-spacing: 1.2px; font-weight: 700; }
+.st-urgent .jp-timer .bar { stroke: var(--red); }
+/* Pointer: a small pale wedge over the top of the ring */
+.jp-pointer { position: absolute; top: 3.5%; left: 50%; z-index: 3; width: 16px; height: 20px; margin-left: -8px;
+  background: var(--text); clip-path: polygon(0 0, 100% 0, 50% 100%); filter: drop-shadow(0 2px 3px #0009); transform-origin: 50% 0; }
+.st-spinning .jp-pointer { animation: jptick .14s ease-in-out infinite alternate; }
+@keyframes jptick { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+.jp-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; text-align: center; transition: opacity .3s; }
+.jp-status { font-size: 11px; color: var(--muted); max-width: 46%; text-transform: uppercase; letter-spacing: 1.4px; font-weight: 600; }
 .st-urgent .jp-status { color: var(--red); }
-.jp-center b { font-size: 32px; display: flex; align-items: center; gap: 8px; text-shadow: 0 4px 20px #000a; }
+.jp-center b { font-size: 34px; font-weight: 700; display: flex; align-items: center; gap: 8px; letter-spacing: -.5px; }
+.jp-center b .coin-dot { width: 18px; height: 18px; }
 .jp-center b.bump { animation: jpbump .5s ease-out; }
-@keyframes jpbump { 30% { transform: scale(1.14); color: var(--accent); } }
-.jp-time { font-size: 24px; font-weight: 700; color: var(--accent); min-height: 30px; }
-.st-urgent .jp-time { color: var(--red); animation: jppulse .5s ease-in-out infinite alternate; }
-@keyframes jppulse { to { transform: scale(1.18); } }
+@keyframes jpbump { 30% { transform: scale(1.08); color: var(--accent); } }
+.jp-time { font-size: 18px; font-weight: 600; color: var(--primary); min-height: 24px; }
+.st-urgent .jp-time { color: var(--red); }
 .jp-reveal:not(.hidden) ~ .jp-center, .st-won .jp-center { opacity: 0; }
 .jp-reveal { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 2; }
-.jp-rv { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; animation: jprv .6s cubic-bezier(.2,1.6,.4,1); }
-.jp-rv-k { font: 800 12px var(--font-num); letter-spacing: 3px; color: var(--accent); }
-.jp-rv.me .jp-rv-k { font-size: 20px; color: var(--green); text-shadow: 0 0 16px #35c27d88; }
-.jp-rv .pvp-av { width: 54px; height: 54px; font-size: 18px; box-shadow: 0 0 0 3px var(--pc), 0 0 28px var(--pc); margin: 4px 0; }
-.jp-rv-n { font-size: 16px; }
-.jp-rv-a { font-size: 26px; color: var(--green); display: flex; align-items: center; gap: 6px; }
-@keyframes jprv { from { transform: scale(.4); opacity: 0; } }
-.jp-fair { font-size: 11.5px; text-align: center; max-width: 100%; overflow-wrap: anywhere; position: relative; }
+.jp-rv { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; animation: jprv .45s cubic-bezier(.2,1.3,.4,1); }
+.jp-rv-k { font: 700 11px var(--font-num); letter-spacing: 2.5px; color: var(--muted); }
+.jp-rv.me .jp-rv-k { font-size: 15px; color: var(--green); }
+.jp-rv .pvp-av { width: 48px; height: 48px; font-size: 16px; box-shadow: 0 0 0 2px var(--stage), 0 0 0 4px var(--pc); margin: 6px 0 4px; }
+.jp-rv-n { font-size: 15px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jp-rv-a { font-size: 24px; color: var(--green); display: flex; align-items: center; gap: 6px; }
+@keyframes jprv { from { transform: scale(.7); opacity: 0; } }
+.jp-fair { width: 100%; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; font-size: 11.5px; color: var(--faint); padding-top: 12px; border-top: 1px solid var(--line); }
+.jp-fair span { display: inline-flex; gap: 6px; min-width: 0; max-width: 100%; }
+.jp-fair b { color: var(--muted); }
+.jp-fair code { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; display: inline-block; vertical-align: bottom; }
 .jp-panel { display: flex; flex-direction: column; gap: 12px; }
 .jp-panel h1 { margin: 0; }
 .jp-me { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
@@ -148,22 +147,26 @@
 .jp-me b { color: var(--text); }
 .jp-rules { font-size: 12.5px; margin: 0; }
 .jp-players .cp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.jp-players ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
-.jp-players li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 58px; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; font-size: 14px; }
-.jp-players li { position: relative; overflow: hidden; background: var(--panel2); margin-bottom: 4px; transition: opacity .4s; }
-.jp-players li::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--ch, 0); background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 28%, transparent), color-mix(in srgb, var(--pc) 8%, transparent)); transition: width .6s; }
-.jp-players li > * { position: relative; }
-.jp-players li.won { box-shadow: inset 0 0 0 2px var(--pc); }
-.jp-players li.lost { opacity: .45; }
-.jp-players li.mine .n { font-weight: 800; }
+.jp-players ul { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; scrollbar-width: none; }
+.jp-players ul::-webkit-scrollbar { display: none; }
+.jp-players li { position: relative; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto 52px; gap: 10px; align-items: center;
+  padding: 9px 10px 11px; border-radius: 8px; font-size: 13.5px; background: var(--panel2); margin-bottom: 4px; overflow: hidden; transition: opacity .4s; }
+.jp-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: var(--ch, 0); background: var(--pc); opacity: .8; transition: width .6s; }
+.jp-players li.mine { box-shadow: inset 2px 0 0 var(--primary); }
+.jp-players li.mine .n { font-weight: 700; }
+.jp-players li.won { background: color-mix(in srgb, var(--pc) 14%, var(--panel2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc) 60%, transparent); }
+.jp-players li.lost { opacity: .4; }
 .jp-players li .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .jp-players li .a, .jp-players li .c { text-align: right; }
-.jp-players li .c { color: var(--muted); }
-.jp-players li.empty { display: block; text-align: center; background: none; }
-.jp-sw { width: 12px; height: 12px; border-radius: 3px; background: var(--pc); box-shadow: 0 0 6px var(--pc); }
-.jp-hist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-.jp-h { background: var(--panel2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.jp-h .num { color: var(--green); font-weight: 700; font-size: 15px; }
+.jp-players li .c { color: var(--muted); font-size: 12.5px; }
+.jp-players li.empty { display: block; text-align: center; background: none; padding: 16px 0; }
+.jp-sw { width: 8px; height: 8px; border-radius: 50%; background: var(--pc); }
+.jp-last h2 { margin-bottom: 10px; }
+.jp-hist { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.jp-hist::-webkit-scrollbar { display: none; }
+.jp-h { flex: none; min-width: 150px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.jp-h b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
+.jp-h .num { color: var(--green); font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 5px; }
 
 @media (max-width: 1000px) {
   .cf-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
@@ -173,7 +176,10 @@
 }
 @media (max-width: 700px) {
   .cf-create { grid-template-columns: minmax(0, 1fr); }
-  .jp-wheel-wrap { width: min(300px, 100%); }
+  .jp-wheel-wrap { width: min(290px, 100%); }
+  .jp-stage { padding: 12px 12px 12px; gap: 12px; }
+  .jp-players ul { max-height: 280px; }
+  .jp-fair code { max-width: 140px; }
   .cf-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; padding: 12px; }
   .cf-amt { grid-column: 1 / 2; }
   .cf-act { grid-column: 2 / 4; }
@@ -182,7 +188,7 @@
   .cf-coin { width: 88px; height: 88px; }
   .cfm-p .pvp-av { width: 44px; height: 44px; }
   .pvp-sheet { padding: 22px 14px 16px; }
-  .jp-center b { font-size: 24px; }
+  .jp-center b { font-size: 26px; }
   .jp-rv-a { font-size: 20px; }
   .jp-rv .pvp-av { width: 40px; height: 40px; }
 }

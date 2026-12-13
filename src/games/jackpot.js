@@ -156,7 +156,7 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
     return { ...state(userId), balance: ledger.balance(db, userId) };
   }
 
-  const COLORS = ['#f2b632', '#3d8bfd', '#35c27d', '#ef4b5a', '#a77bff', '#4fd6c4', '#ff8a3d', '#ff5d8f', '#c3ccd9', '#8bd450'];
+  const COLORS = ['#e2c27a', '#7ea6ee', '#5cc995', '#e07a88', '#a991e8', '#62c6c0', '#e39a66', '#d68fc2', '#aeb4bf', '#a3c46a', '#8592e6', '#6fb9de']; // muted Graphite tones, matches public/pvp.js
   function roundView(r, userId) {
     const entries = db.prepare(`SELECT e.*, u.first_name, u.last_name FROM jackpot_entries e JOIN users u ON u.id = e.user_id WHERE e.round_id = ? ORDER BY e.id`).all(r.id);
     const players = new Map();

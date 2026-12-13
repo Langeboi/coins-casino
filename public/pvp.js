@@ -2,7 +2,7 @@
 // panelAmount, wireAmount, needLogin, setBalance, levelBadge) at call time.
 // Both follow the server with a long-poll (/api/games/<game>/state?v=…) like crash.
 
-const PVP_COLORS = ['#f2b632', '#3d8bfd', '#35c27d', '#ef4b5a', '#a77bff', '#4fd6c4', '#ff8a3d', '#ff5d8f', '#c3ccd9', '#8bd450'];
+const PVP_COLORS = ['#e2c27a', '#7ea6ee', '#5cc995', '#e07a88', '#a991e8', '#62c6c0', '#e39a66', '#d68fc2', '#aeb4bf', '#a3c46a', '#8592e6', '#6fb9de'];
 const pvpPct = (x) => `${(x * 100).toFixed(x >= 0.1 || x === 0 ? 1 : 2)}%`;
 const pvpCut = () => Math.round((state.cfg?.pvp?.houseCut ?? 0.05) * 100);
 function pvpInitials(name, color, bot = false) {
@@ -327,24 +327,26 @@ function viewCoinflip(v) {
 // ------------------------------------------------------------------ Jackpot
 function viewJackpot(v) {
   const L = { st: null, spunRound: null, timer: null, potShown: 0, revealed: null, recv: Date.now() };
-  const lights = Array.from({ length: 40 }, (_, i) => {
-    const a = (i / 40) * 2 * Math.PI;
-    return `<circle class="${i % 2 ? 'odd' : 'even'}" cx="${(100 + 96 * Math.sin(a)).toFixed(2)}" cy="${(100 - 96 * Math.cos(a)).toFixed(2)}" r="2"/>`;
+  // Tick marks around the rim, every 6 degrees, a longer one every 30.
+  const ticks = Array.from({ length: 60 }, (_, i) => {
+    const a = (i / 60) * 2 * Math.PI, r1 = 98, r2 = i % 5 ? 95.5 : 94;
+    const p = (r) => `${(100 + r * Math.sin(a)).toFixed(2)} ${(100 - r * Math.cos(a)).toFixed(2)}`;
+    return `<path class="${i % 5 ? '' : 'major'}" d="M${p(r1)}L${p(r2)}"/>`;
   }).join('');
   v.innerHTML = `
     <div class="pvp jp">
       <div class="jp-layout">
         <div class="card jp-stage st-waiting" id="jpstage">
-          <div class="jp-glow"></div>
+          <div class="jp-top"><span class="jp-round muted" id="jpround"></span><span class="jp-pill" id="jppill"></span></div>
           <div class="jp-wheel-wrap">
-            <div class="jp-pointer"></div>
-            <svg class="jp-lights" viewBox="0 0 200 200" aria-hidden="true">${lights}</svg>
+            <svg class="jp-ticks" viewBox="0 0 200 200" aria-hidden="true">${ticks}</svg>
             <svg class="jp-wheel" id="jpwheel" viewBox="0 0 200 200" aria-hidden="true"></svg>
-            <svg class="jp-timer" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="58" class="track"/><circle cx="100" cy="100" r="58" class="bar" id="jptbar" transform="rotate(-90 100 100)"/></svg>
+            <svg class="jp-timer" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${62}" class="track"/><circle cx="100" cy="100" r="62" class="bar" id="jptbar" transform="rotate(-90 100 100)"/></svg>
+            <div class="jp-pointer"></div>
             <div class="jp-center" id="jpcenter"><span class="jp-status" id="jpstatus">Loading…</span><b class="num" id="jppot">–</b><span class="jp-time num" id="jptime"></span></div>
             <div class="jp-reveal hidden" id="jpreveal"></div>
           </div>
-          <div class="jp-fair muted" id="jpfair"></div>
+          <div class="jp-fair" id="jpfair"></div>
         </div>
         <div class="jp-side">
           <div class="card jp-panel">
@@ -357,30 +359,30 @@ function viewJackpot(v) {
           <div class="card jp-players"><div class="cp-head"><b>Players</b><span class="muted" id="jpcount"></span></div><ul id="jplist"></ul></div>
         </div>
       </div>
-      <div class="card"><h2>Last winners</h2><div class="jp-hist" id="jphist"></div></div>
+      <div class="card jp-last"><h2>Last winners</h2><div class="jp-hist" id="jphist"></div></div>
     </div>`;
   wireAmount('jpamt');
   const alive = () => document.body.contains(v) && !!v.querySelector('.jp');
   const wheel = $('#jpwheel'), stage = $('#jpstage'), reveal = $('#jpreveal');
   const offset = () => (L.st ? L.st.serverTime - L.recv : 0);
-  const R = 78, C = 2 * Math.PI * R, TR = 2 * Math.PI * 58;
+  const R = 80, W = 18, C = 2 * Math.PI * R, TR = 2 * Math.PI * 62;
   $('#jptbar').style.strokeDasharray = `${TR} ${TR}`;
 
   // Ring segments, one per entry, in ticket order clockwise from the top.
   function drawWheel(r) {
-    let svg = `<defs><radialGradient id="jpshade" cx="50%" cy="50%" r="50%"><stop offset="80%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>
-      <circle cx="100" cy="100" r="${R}" fill="none" stroke="#1e2734" stroke-width="26"/>`;
+    let svg = `<circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--panel2)" stroke-width="${W}"/>`;
     if (r && r.total > 0) {
-      const gap = r.tickets.length > 1 ? 1.2 : 0;
+      const gap = r.tickets.length > 1 ? 1.4 : 0;
       for (const t of r.tickets) {
         const len = ((t.to - t.from + 1) / r.total) * C;
         const start = (t.from / r.total) * C;
-        svg += `<circle class="seg" data-p="${t.player}" cx="100" cy="100" r="${R}" fill="none" stroke="${esc(r.players[t.player].color)}" stroke-width="26"
+        const me = r.players[t.player].mine ? ' me' : '';
+        svg += `<circle class="seg${me}" data-p="${t.player}" cx="100" cy="100" r="${R}" fill="none" stroke="${esc(r.players[t.player].color)}" stroke-width="${W}"
           stroke-dasharray="${Math.max(0.5, len - gap)} ${C}" stroke-dashoffset="${-start}" transform="rotate(-90 100 100)"/>`;
       }
     }
-    svg += `<circle cx="100" cy="100" r="${R}" fill="none" stroke="url(#jpshade)" stroke-width="26"/>
-      <circle cx="100" cy="100" r="${R + 13.5}" fill="none" stroke="#ffffff22" stroke-width="1"/><circle cx="100" cy="100" r="${R - 13.5}" fill="none" stroke="#00000055" stroke-width="1.5"/>`;
+    svg += `<circle cx="100" cy="100" r="${R - W / 2 + 2.5}" fill="none" stroke="#0000002e" stroke-width="5"/>
+      <circle cx="100" cy="100" r="${R - W / 2 - 0.5}" fill="var(--stage)" stroke="var(--line)" stroke-width="1"/>`;
     wheel.innerHTML = svg;
   }
 
@@ -439,21 +441,22 @@ function viewJackpot(v) {
       reveal.classList.add('hidden');
       drawWheel(r);
     } else if (L.spunRound !== r.id) { drawWheel(r); spin(r); }
-    $('#jpcount').textContent = `${r.players.length} in · round ${r.id}`;
+    $('#jpcount').textContent = `${r.players.length} in`;
+    $('#jpround').textContent = `Round ${r.id} · ${r.players.length} ${r.players.length === 1 ? 'player' : 'players'}`;
     const winnerShown = r.status === 'drawn' && L.revealed === r.id;
     $('#jplist').innerHTML = r.players.length ? r.players.map((p, i) => `<li class="${p.mine ? 'mine' : ''}${winnerShown && i === r.winner ? ' won' : ''}${winnerShown && i !== r.winner ? ' lost' : ''}" style="--pc:${esc(p.color)};--ch:${(p.chance * 100).toFixed(2)}%">
         <span class="jp-sw"></span><span class="n">${esc(p.name)} ${levelBadge(p.level)}</span>
-        <span class="a num">${coins(p.amount)}</span><span class="c num">${pvpPct(p.chance)}</span></li>`).join('')
+        <span class="a num">${coins(p.amount)}</span><span class="c num">${pvpPct(p.chance)}</span><i class="jp-bar"></i></li>`).join('')
       : '<li class="empty muted">Nobody in yet. Be the first.</li>';
     const me = r.players.find((p) => p.mine);
     $('#jpme').innerHTML = me ? `<span>Your stake <b class="num">${coins(me.amount)}</b></span><span>Chance <b class="num">${pvpPct(me.chance)}</b></span>` : '';
     $('#jpleave').classList.toggle('hidden', !(me && r.status === 'waiting'));
     $('#jpgo').disabled = r.status === 'drawn';
     $('#jpfair').innerHTML = r.status === 'drawn' && !spinning
-      ? `Round ${r.id} · ticket <b>${r.winningTicket}</b> of ${r.total} · server seed <code>${esc(r.serverSeed)}</code> · entries hash <code>${esc(r.entriesHash)}</code>`
-      : `Round ${r.id} · server seed hash <code>${esc(r.hash)}</code>`;
+      ? `<span>Ticket <b class="num">${r.winningTicket}</b> of ${r.total}</span><span title="Server seed">Seed <code>${esc(r.serverSeed)}</code></span><span title="Entries hash">Entries <code>${esc(r.entriesHash)}</code></span>`
+      : `<span title="Server seed hash, revealed after the draw">Seed hash <code>${esc(r.hash)}</code></span>`;
     const hist = spinning ? st.history.filter((h) => h.id !== r.id) : st.history;
-    $('#jphist').innerHTML = hist.length ? hist.map((h) => `<div class="jp-h"><b>${esc(h.name)}</b><span class="num">${coins(h.payout)}</span><span class="muted">${pvpPct(h.chance)} chance · pot ${coins(h.pot)}</span></div>`).join('') : '<span class="muted">No rounds yet.</span>';
+    $('#jphist').innerHTML = hist.length ? hist.map((h) => `<div class="jp-h"><b>${esc(h.name)}</b><span class="num"><span class="coin-dot"></span>${coins(h.payout)}</span><span class="muted">${pvpPct(h.chance)} chance</span></div>`).join('') : '<span class="muted">No rounds yet.</span>';
     tickClock();
   }
 
@@ -473,6 +476,7 @@ function viewJackpot(v) {
     else { phase = 'won'; status = 'Next round soon'; }
     stage.className = `card jp-stage st-${phase}`;
     $('#jpstatus').textContent = status;
+    $('#jppill').textContent = { waiting: 'Open', countdown: 'Betting', urgent: 'Closing', spinning: 'Drawing', won: 'Settled' }[phase];
     $('#jptime').textContent = time;
     $('#jptbar').style.strokeDashoffset = `${TR * (1 - frac)}`;
   }
