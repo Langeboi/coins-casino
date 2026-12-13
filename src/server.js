@@ -8,6 +8,8 @@ const audit = require('./audit');
 const { MockPaymentProvider, NowPaymentsProvider } = require('./providers/payments');
 const { SelfHostedProvider } = require('./providers/selfhosted');
 const bots = require('./bots');
+const { createEngine } = require('./engine');
+const redis = require('./redis');
 
 function fail(msg) { console.error(msg); process.exit(1); }
 
@@ -51,12 +53,18 @@ const led = ledger.audit(db), chain = audit.verify(db);
 if (!led.ok) console.error('INTEGRITY ALERT: balances that do not match the ledger:', led.mismatches);
 if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', chain.brokenAt);
 
-const app = createApp({ db, payments });
-if (app.locals.chainWatcher) app.locals.chainWatcher.start();
+// Shared rounds, rain, races, the blockchain watcher and bots run on one server only (src/engine.js).
+const engine = createEngine(db);
+if (db.dialect === 'pg' && !redis.enabled()) console.warn('WARNING: Postgres without REDIS_URL. Fine for one server; with several, live updates and rate limits stay per server (docs/scaling.md).');
+const app = createApp({ db, payments, engine });
+engine.onLeader(() => { if (app.locals.chainWatcher) app.locals.chainWatcher.start(); });
 let fleet = null;
 const server = app.listen(config.PORT, config.HOST, () => {
   console.log(`FeatureSpins [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`);
-  // Betting bots: play mode only, on by default there (BOTS=0 turns them off).
+  engine.start();
+});
+engine.onLeader(() => {
+  // Betting bots: play mode only, on by default there (BOTS=0 turns them off). They run beside the engine.
   if (config.MODE === 'play' && config.bots.count > 0) {
     const [lo, hi] = config.bots.pace;
     fleet = bots.createFleet({ db, baseUrl: `http://127.0.0.1:${server.address().port}`, count: config.bots.count, minBet: config.bots.minBet, maxBet: config.bots.maxBet,
@@ -67,7 +75,7 @@ const server = app.listen(config.PORT, config.HOST, () => {
     bots.retireBots(db);
   }
 });
-const shutdown = () => { (fleet ? fleet.stop() : Promise.resolve()).finally(() => process.exit(0)); setTimeout(() => process.exit(0), 5000).unref(); };
+const shutdown = () => { engine.stop(); (fleet ? fleet.stop() : Promise.resolve()).finally(() => process.exit(0)); setTimeout(() => process.exit(0), 5000).unref(); };
 process.once('SIGINT', shutdown);
 process.once('SIGTERM', shutdown);
 server.on('error', (e) => {

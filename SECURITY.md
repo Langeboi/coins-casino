@@ -121,7 +121,7 @@ sudo -u casino mkdir -p /srv/casino/data
 sudo chmod 600 /srv/casino/app/.env
 ```
 
-Start it with pm2 as the `casino` user, in fork mode with **one instance** (rate limits live in memory):
+Start it with pm2 as the `casino` user, in fork mode with **one instance** per server (to run several servers, see docs/scaling.md):
 
 ```bash
 pm2 delete all                       # stop the copy running as root

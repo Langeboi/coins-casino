@@ -42,7 +42,7 @@ function createRaces(db, chat, { now = () => Date.now() } = {}) {
     const row = db.prepare("SELECT value FROM app_meta WHERE key = 'races_since'").get();
     if (row) return Number(row.value);
     const t = now();
-    db.prepare("INSERT INTO app_meta (key, value) VALUES ('races_since', ?)").run(String(t));
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('races_since', ?) ON CONFLICT (key) DO NOTHING").run(String(t));
     return t;
   })();
   let timer = null;

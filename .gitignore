@@ -3,3 +3,4 @@ node_modules/
 *.db-*
 kyc-storage/
 .env
+dump.rdb
