@@ -11,6 +11,8 @@
 // Bots / feeds hook in with postAs() and onMessage(): see "Adding bots" in README.md.
 const config = require('./config');
 const security = require('./security');
+const bus = require('./bus');
+const redis = require('./redis');
 const vip = require('./vip');
 const { AppError } = require('./errors');
 
@@ -54,21 +56,21 @@ function clean(raw) {
 function createChat(db, { now = () => Date.now() } = {}) {
   db.exec(SCHEMA);
   const c = () => config.chat;
-  let version = 0;
-  const waiters = new Set();
+  // Long-poll feed, shared between servers (bus.js).
+  const feed = bus.feed('chat', { start: 0 });
   const listeners = new Set();
   const viewers = new Map(); // key -> last seen (ms), for the "online" count
   let sincePrune = 0;
 
-  const bump = () => { version++; for (const w of [...waiters]) w(); };
-  function waitForChange(since, maxMs) {
-    if (Number(since) !== version) return Promise.resolve();
-    return new Promise((resolve) => {
-      const done = () => { clearTimeout(t); waiters.delete(done); resolve(); };
-      const t = setTimeout(done, maxMs);
-      waiters.add(done);
-    });
-  }
+  const bump = () => feed.changed();
+  const waitForChange = (since, maxMs) => feed.wait(since, maxMs);
+  // Messages posted on other servers reach this server's onMessage() listeners too.
+  const callListeners = (msg) => {
+    for (const fn of listeners) {
+      try { fn(msg); } catch (e) { console.error('chat listener failed', e); }
+    }
+  };
+  bus.on('chat:message', callListeners);
 
   const view = (m, admin) => ({
     id: m.id, kind: m.kind, name: m.name, avatar: m.avatar, text: m.text, at: m.created_at,
@@ -86,11 +88,10 @@ function createChat(db, { now = () => Date.now() } = {}) {
       db.prepare('DELETE FROM chat_messages WHERE id <= ?').run(id - c().keep);
     }
     bump();
-    const msg = get(id);
-    for (const fn of listeners) {
-      try { fn(view(msg, false)); } catch (e) { console.error('chat listener failed', e); }
-    }
-    return view(msg, false);
+    const out = view(get(id), false);
+    callListeners(out);
+    bus.publish('chat:message', out);
+    return out;
   }
 
   function get(id) {
@@ -130,20 +131,33 @@ function createChat(db, { now = () => Date.now() } = {}) {
   // Called with every new message (after it is stored). Returns an unsubscribe function.
   function onMessage(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
+  // "Online" = seen in the last minute. With Redis the viewers of every server are counted together: each
+  // server adds its own to one sorted set, and reads the total back every few seconds.
+  const ONLINE_KEY = redis.key('chat', 'online');
+  let shared = null, sharedAt = 0;
   function seen(key) {
-    if (key) viewers.set(key, now());
+    if (!key) return;
+    viewers.set(key, now());
+    if (redis.enabled()) redis.command((c) => c.zAdd(ONLINE_KEY, { score: Date.now(), value: key }));
   }
   function online() {
     const cutoff = now() - 60_000;
     for (const [k, t] of viewers) if (t < cutoff) viewers.delete(k);
-    return viewers.size;
+    if (redis.enabled() && Date.now() - sharedAt > 3000) {
+      sharedAt = Date.now();
+      redis.command(async (c) => {
+        await c.zRemRangeByScore(ONLINE_KEY, 0, Date.now() - 60_000);
+        return c.zCard(ONLINE_KEY);
+      }).then((n) => { if (n != null) shared = n; });
+    }
+    return shared != null ? Math.max(shared, viewers.size) : viewers.size;
   }
 
   // Latest messages, oldest first. Admins also get user ids (for mute / delete).
   function state({ admin = false } = {}) {
     const rows = db.prepare(`SELECT m.*, u.is_admin AS user_admin, v.wagered AS user_wagered FROM chat_messages m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN user_vip v ON v.user_id = m.user_id
       WHERE m.deleted_by IS NULL ORDER BY m.id DESC LIMIT ?`).all(c().history).reverse();
-    return { version, online: online(), messages: rows.map((m) => view(m, admin)) };
+    return { version: feed.version, online: online(), messages: rows.map((m) => view(m, admin)) };
   }
 
   // Admin tools.
@@ -167,7 +181,7 @@ function createChat(db, { now = () => Date.now() } = {}) {
   return {
     post, postAs, onMessage, state, remove, mute, mutedUntil, waitForChange, seen,
     touch: bump, // wake long-polling browsers without a new message (e.g. the rain entry count changed)
-    get version() { return version; },
+    get version() { return feed.version; },
   };
 }
 

@@ -15,6 +15,7 @@ const turnover = require('../turnover');
 const limits = require('../limits');
 const fair = require('../fair');
 const { tx } = require('../db');
+const bus = require('../bus');
 const { AppError } = require('../errors');
 const { parseAmount } = require('./common');
 
@@ -78,22 +79,10 @@ function createCrash(db, { now = Date.now } = {}) {
   const crashAtOf = (r) => r.betting_ends_at + msToReach(pointOf(r));
   const bettingMs = () => cfg.bettingSeconds * 1000;
 
-  // Long-poll support: every change bumps the version and wakes the waiting requests.
-  let version = 1;
-  const waiters = new Set();
-  function changed() {
-    version++;
-    for (const w of waiters) w();
-    waiters.clear();
-  }
-  function waitForChange(since, maxMs) {
-    if (Number(since) !== version) return Promise.resolve();
-    return new Promise((resolve) => {
-      const done = () => { clearTimeout(t); waiters.delete(done); resolve(); };
-      const t = setTimeout(done, maxMs);
-      waiters.add(done);
-    });
-  }
+  // Long-poll support: every change bumps the version and wakes the waiting requests (on every server, see bus.js).
+  const feed = bus.feed('crash');
+  const changed = () => feed.changed();
+  const waitForChange = (since, maxMs) => feed.wait(since, maxMs);
 
   function newRound(t) {
     const seed = crypto.randomBytes(32).toString('hex');
@@ -212,7 +201,7 @@ function createCrash(db, { now = Date.now } = {}) {
     const t = now();
     const r = current();
     const out = {
-      version,
+      version: feed.version,
       serverTime: t,
       bettingSeconds: cfg.bettingSeconds,
       growthPerMs: growth(),
@@ -257,7 +246,7 @@ function createCrash(db, { now = Date.now } = {}) {
   }
   return {
     tick, placeBet, cashout, state, waitForChange,
-    get version() { return version; },
+    get version() { return feed.version; },
     start() { if (!running) { running = true; loop(); } },
     stop() { running = false; clearTimeout(timer); timer = null; },
   };

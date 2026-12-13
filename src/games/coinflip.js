@@ -50,7 +50,7 @@ const flip = (serverSeed, creatorSeed, joinerSeed, id) => (fair.take(serverSeed,
 function createCoinflip(db, { now = Date.now } = {}) {
   db.exec(SCHEMA);
   const cfg = config.coinflip;
-  const feed = changeFeed();
+  const feed = changeFeed('coinflip');
   const nameOf = (id) => {
     if (id == null) return BOT_NAME;
     const u = db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(id);

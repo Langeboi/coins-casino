@@ -4,6 +4,7 @@
 // rakeback once the game is decided, because an open coinflip can be cancelled and a lone jackpot entry
 // taken back. Counting them earlier would let a player clear deposit wagering by putting money in and out.
 const config = require('../config');
+const bus = require('../bus');
 const bonus = require('../bonus');
 const vip = require('../vip');
 const turnover = require('../turnover');
@@ -30,27 +31,7 @@ function countWager(db, userId, amount, game) {
 // Pot after the house cut, in whole cents (rounded down for the player, so the cut is never under houseCut).
 const rakeOf = (pot) => Math.ceil(pot * config.pvp.houseCut);
 
-// Long-poll support, like crash: every change bumps the version and wakes the waiting requests.
-function changeFeed() {
-  let version = 1;
-  const waiters = new Set();
-  return {
-    get version() { return version; },
-    changed() {
-      version++;
-      for (const w of waiters) w();
-      waiters.clear();
-    },
-    wait(since, maxMs) {
-      if (Number(since) !== version) return Promise.resolve();
-      return new Promise((resolve) => {
-        const done = () => { clearTimeout(t); waiters.delete(done); resolve(); };
-        const t = setTimeout(done, maxMs);
-        t.unref?.();
-        waiters.add(done);
-      });
-    },
-  };
-}
+// Long-poll support, like crash: every change bumps the version and wakes the waiting requests on every server.
+const changeFeed = (name) => bus.feed(name);
 
 module.exports = { displayName, assertCanPlay, countWager, rakeOf, changeFeed };

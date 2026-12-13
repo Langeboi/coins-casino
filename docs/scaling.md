@@ -21,10 +21,30 @@ the site needs a database they can all share: Postgres.
 - If the connection to Postgres is lost, the process exits and pm2 (or Docker) starts it again on a fresh
   connection. It never carries on with a half-finished transaction.
 
+## Redis: live updates and rate limits across servers
+
+Set `REDIS_URL` (for example `redis://127.0.0.1:6379`) on every server. Without it everything stays in memory,
+which is right for one server.
+
+- **Live updates** (`src/bus.js`): crash, coinflip, jackpot and chat answer long-polling browsers the moment
+  something changes. A change on one server is published through Redis, so a browser waiting on another server
+  wakes at once too. Each feed's version comes from one Redis counter, so versions mean the same on every server.
+  New chat lines also reach `chat.onMessage()` listeners on every server.
+- **Rate limits** (`src/security.js`): counters live in Redis, so a limit of 30 a minute is 30 across all
+  servers, not 30 per server. If Redis is unreachable, each server falls back to its own in-memory counters.
+- **Chat "online" count** is counted across all servers.
+- **Logins** need nothing extra: sessions were already stored in the database (`user_sessions`), so any server
+  accepts a player's cookie once they all share Postgres.
+
+Redis being down never breaks a request; the site carries on with per-server live updates and limits until it
+is back.
+
 Running the tests on Postgres (each test file gets its own schema in that database):
 
 ```bash
 TEST_DATABASE_URL=postgres://casino:casino@127.0.0.1:5432/casino_test npm run test:pg
+# with Redis as well:
+TEST_DATABASE_URL=postgres://casino:casino@127.0.0.1:5432/casino_test TEST_REDIS_URL=redis://127.0.0.1:6379 npm run test:pg
 ```
 
 ## Moving your server from casino.db to Postgres
