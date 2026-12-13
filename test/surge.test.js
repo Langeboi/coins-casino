@@ -87,6 +87,12 @@ test('rounds replay from the seed, charges carry to the next round, and the ledg
   for (let i = 0; i < 400 && (carried < 3 || splits < 1); i++) {
     const pending = (await c('/api/games/surge')).data.charge;
     assert.deepStrictEqual(pending, prevCarry);
+    if (prevCarry) {
+      // A charge locks the next hand to a rebet of the same stake.
+      const bad = await c('/api/games/surge/start', { method: 'POST', body: { amount: 2 } });
+      assert.strictEqual(bad.status, 400);
+      assert.match(bad.data.error, /rebet of 1\.00/);
+    }
     const s = await c('/api/games/surge/start', { method: 'POST', body: { amount: 1 } });
     assert.strictEqual(s.status, 200, JSON.stringify(s.data));
     let h = s.data;

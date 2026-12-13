@@ -131,7 +131,7 @@ module.exports = {
   // Surge Blackjack: standard blackjack plus a Surge fee on every round (fee x the main stake, never on doubles or
   // splits). Before the deal, `counts` picks how many of the six final totals (17, 18, 19, 20, 21, Blackjack) surge
   // and `values` picks each one's multiplier. Win a hand on a surged total and that multiplier charges your NEXT
-  // round: every winning hand there pays multiplier to 1 on up to the stake the charge was won with (a blackjack
+  // round, which must rebet the same stake: every winning hand there pays multiplier to 1 (a blackjack
   // pays the better of 3:2 and the multiplier). A golden card (golden.chance per round, one of your first two cards)
   // makes its hand pay golden.pays to 1 if that hand wins. No insurance or side bets.
   // House edge with optimal play, the carried multiplier included: 3.97% of everything wagered (stake + fee), which is

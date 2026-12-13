@@ -140,7 +140,8 @@ function createFleet({ db, baseUrl, prefix = 'bot', count = 150, minBet = 10, ma
     async surge(b) {
       const cur = await call(b, 'GET', '/api/games/surge');
       let h = cur.hand;
-      if (!h || h.status !== 'active') h = await call(b, 'POST', '/api/games/surge/start', { amount: amount() });
+      // A charge locks the next hand to a rebet of the same stake.
+      if (!h || h.status !== 'active') h = await call(b, 'POST', '/api/games/surge/start', { amount: cur.charge ? (cur.charge.cap / 100).toFixed(2) : amount() });
       for (let i = 0; i < 12 && h.status === 'active'; i++) {
         const hand = h.hands[h.activeHand ?? 0];
         const t = hand.total, c = hand.cards;

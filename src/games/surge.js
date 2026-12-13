@@ -6,8 +6,8 @@
 //   2. Cards come from float 16 on: player, dealer, player, dealer (hole card), then every hit / double / split /
 //      dealer draw takes the next float. Same infinite deck and rules as plain blackjack, minus insurance and side bets.
 //   3. A hand that wins on a surged total (17-21, or Blackjack for a natural) charges that multiplier into the player's
-//      NEXT Surge round (the highest one if two hands win). There every winning hand pays multiplier to 1 on up to the
-//      stake the charge was won with. A golden card makes its hand pay golden.pays to 1 when it wins.
+//      NEXT Surge round (the highest one if two hands win). That round is a rebet of the same stake (no other bet size
+//      is accepted), and every winning hand there pays multiplier to 1. A golden card makes its hand pay golden.pays to 1 when it wins.
 // The house edge with optimal play, the carried multiplier included, is in scripts/house-edge.js (surgeEdge).
 const config = require('../config');
 const ledger = require('../ledger');
@@ -191,6 +191,8 @@ function start(db, userId, body) {
     if (db.prepare("SELECT 1 FROM bets WHERE user_id = ? AND game = ? AND status = 'active'").get(userId, GAME)) throw new AppError('Finish your current hand first');
     const fee = feeFor(amount);
     const carryIn = pendingCharge(db, userId);
+    // A charged hand is a rebet: same stake as the hand that won the charge (doubles and splits stay allowed).
+    if (carryIn && amount !== carryIn.cap) throw new AppError(`Your ${carryIn.mult}x charge locks this hand to a rebet of ${(carryIn.cap / 100).toFixed(2)} Coins`);
     const roll = placeBet(db, userId, GAME, amount + fee);
     const f = roll.floats(CARD_OFFSET + 4);
     const { surge, golden } = surgeFromFloats(f);
