@@ -224,3 +224,27 @@ test('bet history points coinflip and jackpot bets at the right seeds', () => {
   const mg = fairInfo({ game: 'mega', result: { round: 9, serverSeed: 'ss' } });
   assert.deepStrictEqual([mg.clientSeed, mg.nonce], ['mega', 9]);
 });
+
+test('browser verifier: roulette bonus rounds match the server', () => {
+  const rl = require('../src/games/roulette');
+  const ctx = { TextEncoder, console, state: { cfg: { crash: config.crash, roulette: config.roulette } } };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'fairness.js'), 'utf8') + '\n;this.api = { FAIR_GAMES };', ctx);
+  const g = ctx.api.FAIR_GAMES.roulette;
+  const strip = (h) => String(h).replace(/<[^>]+>/g, ' ');
+  let seeded = 0;
+  for (let i = 0; i < 3000; i++) {
+    const ss = fair.sha256(`rb${i}`);
+    const f = fair.take(ss, 'roulette', i, g.floats({}));
+    const seedBonus = rl.bonusFromSeed(ss, i);
+    if (seedBonus) seeded++;
+    for (const src of ['', 'admin']) {
+      const out = g.render(f, { bonusSource: src });
+      const bonus = seedBonus || src === 'admin';
+      const slot = bonus ? rl.rollBonusRound(ss, i) : rl.rollRound(ss, i);
+      assert.match(strip(out.big), new RegExp(`^\\s*${slot}\\s`));
+      assert.strictEqual(/Bonus round/.test(out.sub), bonus);
+    }
+  }
+  assert.ok(seeded > 5 && seeded < 70);
+});

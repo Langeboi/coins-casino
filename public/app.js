@@ -612,6 +612,9 @@ async function viewAdmin(v) {
   }
   const intOk = integrity.ledger.ok && integrity.auditLog.ok;
   v.innerHTML = `<div id="admin-support"></div><div id="admin-payments"></div><div id="admin-rewards"></div>
+    <div class="card"><h1>Roulette bonus round</h1>
+      <p class="muted">Makes the next roulette round a bonus round. It's announced when that round opens for betting and is shown as admin-triggered on the table, in bet history and in the fairness verifier. The result still comes from the round's seed.</p>
+      <div class="row"><button class="btn-primary" id="rbtrigger">Trigger bonus on the next round</button><span class="muted" id="rbstate"></span></div></div>
     <div class="card"><h1>Players</h1>
       <div class="row"><input id="usearch" placeholder="Search by email or name" style="flex:1"><button id="ugo">Search</button></div>
       <div id="ulist" style="margin-top:12px"></div></div>
@@ -646,6 +649,19 @@ async function viewAdmin(v) {
   loadUsers();
   renderAdminPayments($('#admin-payments')).catch((e) => toast(e.message, true)); // wallet.js
   renderAdminSupport($('#admin-support')).catch((e) => toast(e.message, true)); // help.js
+  const rbDraw = async () => {
+    const st = await api('/api/games/roulette/state');
+    $('#rbstate').textContent = st.bonusPending ? 'Waiting for the next round' : `${st.spinsSinceBonus} spins since the last bonus round`;
+    $('#rbtrigger').textContent = st.bonusPending ? 'Cancel the bonus round' : 'Trigger bonus on the next round';
+    $('#rbtrigger').dataset.pending = st.bonusPending ? '1' : '';
+  };
+  $('#rbtrigger').addEventListener('click', guard(async () => {
+    const cancel = !!$('#rbtrigger').dataset.pending;
+    await api('/api/admin/roulette/bonus', { method: 'POST', body: { cancel } });
+    toast(cancel ? 'Bonus round cancelled' : 'The next roulette round will be a bonus round');
+    rbDraw();
+  }));
+  rbDraw().catch(() => {});
   renderAdminRewards($('#admin-rewards')).catch((e) => toast(e.message, true)); // rewards.js
   v.querySelectorAll('[data-kyc]').forEach((b) => b.addEventListener('click', guard(async () => {
     await api(`/api/admin/kyc/${b.dataset.kyc}`, { method: 'POST', body: { decision: b.dataset.d, note: $(`[data-note="${b.dataset.kyc}"]`).value } });

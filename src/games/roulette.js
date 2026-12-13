@@ -2,6 +2,9 @@
 // Every round gets a fresh server seed; its SHA-256 hash is public while bets are open and the seed is
 // revealed once the round is settled. Result = HMAC-SHA256(serverSeed, "roulette:<roundId>:0"), the same
 // formula as fair.js with clientSeed "roulette" and nonce = round id.
+// Bonus rounds: the second float of the same HMAC decides whether the round is a bonus round (float < bonus.chance),
+// so it can be shown when betting opens without giving the result away. A bonus round lands on the bonus wheel:
+// slot = floor(float × bonus tiles); 0 green, then the red tiles, then black, then the dark tiles.
 const crypto = require('node:crypto');
 const config = require('../config');
 const ledger = require('../ledger');
@@ -23,6 +26,41 @@ function colorOf(slot) {
 const slotFromFloat = (f) => Math.floor(f * config.roulette.slots);
 const rollRound = (serverSeed, roundId) => slotFromFloat(fair.take(serverSeed, 'roulette', roundId, 1)[0]);
 
+// Bonus wheel
+const bonusCfg = () => config.roulette.bonus;
+const bonusSlots = () => { const c = bonusCfg().counts; return c.green + c.red + c.black + c.dead; };
+function bonusColorOf(slot) {
+  const c = bonusCfg().counts;
+  if (slot < c.green) return 'green';
+  if (slot < c.green + c.red) return 'red';
+  if (slot < c.green + c.red + c.black) return 'black';
+  return 'dead';
+}
+const bonusFromSeed = (serverSeed, roundId) => !!bonusCfg() && fair.take(serverSeed, 'roulette', roundId, 2)[1] < bonusCfg().chance;
+const rollBonusRound = (serverSeed, roundId) => Math.floor(fair.take(serverSeed, 'roulette', roundId, 1)[0] * bonusSlots());
+// Order of the bonus tiles around the wheel: green in the middle, red and black alternating, dark tiles spread evenly.
+function bonusWheel() {
+  const c = bonusCfg().counts;
+  const n = c.red + c.black + c.dead;
+  const reds = Array.from({ length: c.red }, (_, i) => c.green + i);
+  const blacks = Array.from({ length: c.black }, (_, i) => c.green + c.red + i);
+  const deads = Array.from({ length: c.dead }, (_, i) => c.green + c.red + c.black + i);
+  const out = [];
+  let turn = 0;
+  for (let i = 0; i < n; i++) {
+    const dead = Math.floor(((i + 1) * c.dead) / n) > Math.floor((i * c.dead) / n);
+    if (dead && deads.length) out.push(deads.shift());
+    else {
+      let from = turn++ % 2 === 0 ? reds : blacks;
+      if (!from.length) from = reds.length ? reds : blacks.length ? blacks : deads;
+      out.push(from.shift());
+    }
+  }
+  const mid = Math.floor(out.length / 2);
+  out.splice(mid, 0, ...Array.from({ length: c.green }, (_, i) => i));
+  return out;
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS roulette_rounds (
   id INTEGER PRIMARY KEY,
@@ -33,6 +71,7 @@ CREATE TABLE IF NOT EXISTS roulette_rounds (
   slot INTEGER,
   color TEXT,
   jackpot_paid INTEGER NOT NULL DEFAULT 0,
+  bonus TEXT,                        -- NULL | 'seed' | 'admin'
   status TEXT NOT NULL DEFAULT 'betting' -- betting | settled
 );
 CREATE TABLE IF NOT EXISTS roulette_bets (
@@ -48,7 +87,8 @@ CREATE TABLE IF NOT EXISTS roulette_bets (
 CREATE TABLE IF NOT EXISTS roulette_jackpot (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   amount INTEGER NOT NULL,
-  green_streak INTEGER NOT NULL DEFAULT 0
+  green_streak INTEGER NOT NULL DEFAULT 0,
+  bonus_pending INTEGER NOT NULL DEFAULT 0  -- an admin asked for the next round to be a bonus round
 );
 `;
 
@@ -58,21 +98,50 @@ function createRoulette(db, { now = Date.now } = {}) {
   const closingMs = (cfg.closingSeconds || 0) * 1000;
   const spinMs = cfg.spinSeconds * 1000;
   db.exec(SCHEMA);
+  // Columns added with the bonus round.
+  const addCol = (table, name, type) => {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  };
+  addCol('roulette_rounds', 'bonus', 'TEXT');
+  addCol('roulette_jackpot', 'bonus_pending', 'INTEGER NOT NULL DEFAULT 0');
   db.prepare('INSERT OR IGNORE INTO roulette_jackpot (id, amount) VALUES (1, ?)').run(cfg.jackpot.seed);
 
   const current = () => db.prepare('SELECT * FROM roulette_rounds ORDER BY id DESC LIMIT 1').get();
   const jackpotRow = () => db.prepare('SELECT * FROM roulette_jackpot WHERE id = 1').get();
 
   function newRound(t) {
-    const seed = crypto.randomBytes(32).toString('hex');
-    db.prepare('INSERT INTO roulette_rounds (server_seed, server_seed_hash, starts_at, betting_ends_at) VALUES (?, ?, ?, ?)')
-      .run(seed, fair.sha256(seed), t, t + bettingMs);
+    tx(db, () => {
+      const seed = crypto.randomBytes(32).toString('hex');
+      const id = Number(db.prepare('INSERT INTO roulette_rounds (server_seed, server_seed_hash, starts_at, betting_ends_at) VALUES (?, ?, ?, ?)')
+        .run(seed, fair.sha256(seed), t, t + bettingMs).lastInsertRowid);
+      // Decided (and shown) when betting opens. The seed's own trigger wins over an admin's request, which then
+      // waits for the next non-bonus round.
+      let source = bonusFromSeed(seed, id) ? 'seed' : null;
+      if (!source && bonusCfg() && jackpotRow().bonus_pending) {
+        source = 'admin';
+        db.prepare('UPDATE roulette_jackpot SET bonus_pending = 0 WHERE id = 1').run();
+      }
+      if (source) db.prepare('UPDATE roulette_rounds SET bonus = ? WHERE id = ?').run(source, id);
+    });
+  }
+
+  // Admin: make the next round a bonus round. It's announced when that round opens for betting.
+  function triggerBonus() {
+    if (!bonusCfg()) throw new AppError('Bonus rounds are turned off');
+    db.prepare('UPDATE roulette_jackpot SET bonus_pending = 1 WHERE id = 1').run();
+    return { pending: true };
+  }
+  function cancelBonus() {
+    db.prepare('UPDATE roulette_jackpot SET bonus_pending = 0 WHERE id = 1').run();
+    return { pending: false };
   }
 
   function settle(round) {
     tx(db, () => {
-      const slot = rollRound(round.server_seed, round.id);
-      const color = colorOf(slot);
+      const isBonus = !!round.bonus;
+      const slot = isBonus ? rollBonusRound(round.server_seed, round.id) : rollRound(round.server_seed, round.id);
+      const color = isBonus ? bonusColorOf(slot) : colorOf(slot);
+      const pays = isBonus ? bonusCfg().payout : cfg.payout;
       const jp = jackpotRow();
       let pool = jp.amount + cfg.jackpot.dripPerRound;
       let streak = color === 'green' ? jp.green_streak + 1 : 0;
@@ -97,13 +166,13 @@ function createRoulette(db, { now = Date.now } = {}) {
       }
 
       for (const b of bets) {
-        const payout = b.color === color ? b.amount * cfg.payout[b.color] : 0;
+        const payout = b.color === color ? b.amount * pays[b.color] : 0;
         const jackpot = shares.get(b.id) || 0;
         db.prepare('UPDATE roulette_bets SET payout = ?, jackpot = ? WHERE id = ?').run(payout, jackpot, b.id);
         // Bet history row (stake was already taken when the bet was placed). recordBet credits the win.
         const seedId = fair.getActiveSeed(db, b.user_id).id;
         recordBet(db, b.user_id, 'roulette', b.amount, payout, { seedId, nonce: round.id },
-          { round: round.id, slot, color, bet: b.color, jackpot, serverSeed: round.server_seed });
+          { round: round.id, slot, color, bet: b.color, jackpot, serverSeed: round.server_seed, ...(isBonus ? { bonus: round.bonus } : {}) });
         if (jackpot > 0) ledger.post(db, b.user_id, 'jackpot', jackpot, `roulette:${round.id}`);
       }
 
@@ -163,16 +232,17 @@ function createRoulette(db, { now = Date.now } = {}) {
       closingSeconds: cfg.closingSeconds || 0,
       spinSeconds: cfg.spinSeconds,
       payout: cfg.payout,
+      bonus: bonusCfg() ? { chance: bonusCfg().chance, payout: bonusCfg().payout, counts: bonusCfg().counts, wheel: bonusWheel() } : null,
       round: null,
       bets: { red: [], green: [], black: [] },
-      history: db.prepare("SELECT id, slot, color FROM roulette_rounds WHERE status = 'settled' ORDER BY id DESC LIMIT 30").all(),
+      history: db.prepare("SELECT id, slot, color, bonus FROM roulette_rounds WHERE status = 'settled' ORDER BY id DESC LIMIT 30").all(),
       jackpot: (() => { const j = jackpotRow(); return { amount: j.amount, streak: j.green_streak, needed: cfg.jackpot.streak }; })(),
       lastJackpot: null,
     };
     if (r) {
       const settled = r.status === 'settled';
       out.round = {
-        id: r.id, phase: settled ? 'spinning' : t >= r.betting_ends_at ? 'closing' : 'betting', hash: r.server_seed_hash,
+        id: r.id, bonus: r.bonus || null, payout: r.bonus ? bonusCfg().payout : cfg.payout, phase: settled ? 'spinning' : t >= r.betting_ends_at ? 'closing' : 'betting', hash: r.server_seed_hash,
         bettingEndsAt: r.betting_ends_at, spinsAt: r.betting_ends_at + closingMs, nextRoundAt: r.betting_ends_at + closingMs + spinMs,
         ...(settled ? { slot: r.slot, color: r.color, serverSeed: r.server_seed, jackpotPaid: r.jackpot_paid } : {}),
       };
@@ -188,16 +258,23 @@ function createRoulette(db, { now = Date.now } = {}) {
     }
     const lj = db.prepare('SELECT id, jackpot_paid FROM roulette_rounds WHERE jackpot_paid > 0 AND status = \'settled\' ORDER BY id DESC LIMIT 1').get();
     if (lj) out.lastJackpot = { round: lj.id, amount: lj.jackpot_paid };
+    // Spins since the last bonus round (settled rounds after it). The round on the wheel right now counts once its
+    // result is showing, so the counter doesn't tick over before the wheel stops.
+    const lastBonus = db.prepare("SELECT id FROM roulette_rounds WHERE bonus IS NOT NULL AND status = 'settled' ORDER BY id DESC LIMIT 1").get();
+    const settledIds = (from) => db.prepare("SELECT COUNT(*) AS n FROM roulette_rounds WHERE status = 'settled' AND id > ?").get(from).n;
+    out.spinsSinceBonus = settledIds(lastBonus?.id ?? 0);
+    out.lastBonusRound = lastBonus?.id ?? null;
+    out.bonusPending = !!jackpotRow().bonus_pending;
     return out;
   }
 
   let timer = null;
   const safeTick = () => { try { tick(); } catch (e) { console.error('roulette tick failed:', e); } };
   return {
-    tick, placeBet, state,
+    tick, placeBet, state, triggerBonus, cancelBonus,
     start() { if (!timer) { safeTick(); timer = setInterval(safeTick, 250); timer.unref(); } },
     stop() { clearInterval(timer); timer = null; },
   };
 }
 
-module.exports = { createRoulette, colorOf, slotFromFloat, rollRound };
+module.exports = { createRoulette, colorOf, slotFromFloat, rollRound, bonusColorOf, bonusFromSeed, rollBonusRound, bonusWheel, bonusSlots };

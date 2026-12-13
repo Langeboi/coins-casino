@@ -198,11 +198,30 @@ const FAIR_GAMES = {
     },
   },
   roulette: {
-    label: 'Roulette', kind: 'round', inputs: [], floats: () => 1,
-    render(f) {
-      const slot = Math.floor(f[0] * state.cfg.roulette.slots);
-      const color = rouletteColor(slot);
-      return { big: `<span class="fv-ball ${color}">${slot}</span> ${color[0].toUpperCase() + color.slice(1)}`, sub: '0 is green, 1-7 red, 8-14 black', steps: [`slot = floor(${f[0].toFixed(10)} × ${state.cfg.roulette.slots}) = ${slot}`] };
+    label: 'Roulette', kind: 'round', floats: () => 2,
+    inputs: [['bonusSource', 'Admin-triggered bonus', 'select', [['', 'No'], ['admin', 'Yes (marked on the bet)']]]],
+    render(f, p) {
+      const bc = state.cfg.roulette.bonus;
+      const fromSeed = !!bc && f[1] < bc.chance;
+      const bonus = fromSeed || (!!bc && p.bonusSource === 'admin');
+      const steps = bc ? [`bonus round if ${f[1].toFixed(10)} < ${bc.chance}: ${fromSeed ? 'yes' : 'no'}${!fromSeed && bonus ? ' (but an admin triggered this round as a bonus round)' : ''}`] : [];
+      if (!bonus) {
+        const slot = Math.floor(f[0] * state.cfg.roulette.slots);
+        const color = rouletteColor(slot);
+        steps.push(`slot = floor(${f[0].toFixed(10)} × ${state.cfg.roulette.slots}) = ${slot}`);
+        return { big: `<span class="fv-ball ${color}">${slot}</span> ${color[0].toUpperCase() + color.slice(1)}`, sub: '0 is green, 1-7 red, 8-14 black', steps };
+      }
+      const c = bc.counts;
+      const n = c.green + c.red + c.black + c.dead;
+      const slot = Math.floor(f[0] * n);
+      const color = slot < c.green ? 'green' : slot < c.green + c.red ? 'red' : slot < c.green + c.red + c.black ? 'black' : 'dead';
+      steps.push(`bonus wheel: slot = floor(${f[0].toFixed(10)} × ${n}) = ${slot}`);
+      const r0 = c.green, b0 = c.green + c.red, d0 = c.green + c.red + c.black;
+      return {
+        big: `<span class="fv-ball ${color}${color === 'dead' ? '' : ' bonus'}">${slot}</span> ${{ green: 'Gold (green bets win)', red: 'Pink (red bets win)', black: 'Blue (black bets win)', dead: 'Dark tile (pays nobody)' }[color]}`,
+        sub: `Bonus round${fromSeed ? '' : ' (admin-triggered)'}: 0 gold/green ${bc.payout.green}x, ${r0}-${b0 - 1} pink/red ${bc.payout.red}x, ${b0}-${d0 - 1} blue/black ${bc.payout.black}x, ${d0}-${n - 1} dark`,
+        steps,
+      };
     },
   },
   crash: {
@@ -276,9 +295,10 @@ async function renderVerifier(el, params) {
       if (bet.game === 'towers') Object.assign(pre, { difficulty: r.difficulty, picks: (r.picks || []).join(',') });
       if (bet.game === 'coinflip') Object.assign(pre, { creatorSeed: r.creatorSeed, joinerSeed: r.joinerSeed });
       if (bet.game === 'jackpot') pre.pot = (r.pot / 100).toFixed(2);
+      if (bet.game === 'roulette' && r.bonus === 'admin') pre.bonusSource = 'admin';
     }
   }
-  for (const k of ['direction', 'target', 'mode', 'risk', 'rows', 'cards', 'mines', 'difficulty', 'picks', 'creatorSeed', 'joinerSeed', 'pot']) if (params.get(k)) pre[k] = params.get(k);
+  for (const k of ['direction', 'target', 'mode', 'risk', 'rows', 'cards', 'mines', 'difficulty', 'picks', 'creatorSeed', 'joinerSeed', 'pot', 'bonusSource']) if (params.get(k)) pre[k] = params.get(k);
   if (!FAIR_GAMES[pre.game]) pre.game = 'dice';
 
   el.innerHTML = `
@@ -409,7 +429,7 @@ function renderFairHow(el) {
     <table class="list"><tr><th>Game</th><th>Rule</th></tr>
       <tr><td>Dice</td><td>roll = floor(float × 10000) / 100, giving 0.00–99.99</td></tr>
       <tr><td>Plinko</td><td>one float per row: below 0.5 goes left, otherwise right</td></tr>
-      <tr><td>Roulette</td><td>slot = floor(float × ${state.cfg.roulette.slots}); 0 green, 1–7 red, 8–14 black</td></tr>
+      <tr><td>Roulette</td><td>slot = floor(float × ${state.cfg.roulette.slots}); 0 green, 1–7 red, 8–14 black${state.cfg.roulette.bonus ? `. Bonus round when the second float &lt; ${state.cfg.roulette.bonus.chance} (or an admin triggered it, shown on the round): slot = floor(float × ${Object.values(state.cfg.roulette.bonus.counts).reduce((a, b) => a + b, 0)}) on the bonus wheel` : ''}</td></tr>
       <tr><td>Crash</td><td>floor(100 × ${1 - state.cfg.crash.houseEdge} / (1 − float)) / 100, between 1.00x and ${state.cfg.crash.maxMultiplier}x</td></tr>
       <tr><td>Blackjack, Baccarat</td><td>each card = floor(float × 52) from an infinite deck, dealt in order</td></tr>
       <tr><td>Limbo</td><td>floor(${1 - state.cfg.limbo.houseEdge} / (1 − float) × 100) / 100, you win if it reaches your target</td></tr>

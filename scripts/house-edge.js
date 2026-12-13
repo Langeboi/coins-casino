@@ -163,6 +163,11 @@ function report() {
   const reds = 7 / rl.slots, green = 1 / rl.slots;
   add('roulette', 'red / black', 1 - reds * rl.payout.red);
   add('roulette', 'green', 1 - green * rl.payout.green);
+  if (rl.bonus) {
+    const c = rl.bonus.counts, n = c.green + c.red + c.black + c.dead;
+    add('roulette', `bonus round (${rl.bonus.chance * 100}% of rounds) red / black ${rl.bonus.payout.red}x`, 1 - (c.red / n) * rl.bonus.payout.red);
+    add('roulette', `bonus round green ${rl.bonus.payout.green}x`, 1 - (c.green / n) * rl.bonus.payout.green);
+  }
   if (rl.jackpot) add('roulette', `any, after ${rl.jackpot.contributionPercent}% jackpot contribution`, 1 - reds * rl.payout.red - rl.jackpot.contributionPercent / 100);
   if (config.plinko) {
     for (const r of config.plinko.rows) for (const [risk, half] of Object.entries(config.plinko.tables[r])) add('plinko', `${r} rows ${risk}`, plinkoEdge(half, r));
