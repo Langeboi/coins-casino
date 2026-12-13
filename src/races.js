@@ -52,11 +52,11 @@ function createRaces(db, chat, { now = () => Date.now() } = {}) {
     return cases ? `b.amount * (CASE b.game ${cases} ELSE 1 END)` : 'b.amount';
   }
 
-  // Ranked wagering for a period. Admin accounts are left out (they are the house).
+  // Ranked wagering for a period. Admin accounts are left out (they are the house), and so are stress-test bots.
   function standings(start, end, limit = 10) {
     return db.prepare(`SELECT b.user_id, CAST(SUM(${weightExpr()}) AS INTEGER) AS wagered, u.first_name, u.last_name
       FROM bets b JOIN users u ON u.id = b.user_id
-      WHERE b.status = 'settled' AND b.created_at >= ? AND b.created_at < ? AND u.is_admin = 0
+      WHERE b.status = 'settled' AND b.created_at >= ? AND b.created_at < ? AND u.is_admin = 0 AND u.is_bot = 0
       GROUP BY b.user_id ORDER BY wagered DESC, MIN(b.id) ASC LIMIT ?`).all(rewards.sqlTime(start), rewards.sqlTime(end), limit);
   }
 
@@ -109,12 +109,12 @@ function createRaces(db, chat, { now = () => Date.now() } = {}) {
       const cfg = config.races[period];
       const top = standings(start, end, Math.max(10, cfg.prizes.length));
       let me = null;
-      if (userId && !db.prepare('SELECT is_admin FROM users WHERE id = ?').get(userId)?.is_admin) { // admins are the house: not ranked
+      if (userId && !Object.values(db.prepare('SELECT is_admin, is_bot FROM users WHERE id = ?').get(userId) || { x: 1 }).some(Boolean)) { // admins are the house: not ranked
         const i = top.findIndex((r) => r.user_id === userId);
         const wagered = i >= 0 ? top[i].wagered : rewards.weightedWager(db, userId, start, end);
         const place = i >= 0 ? i + 1 : wagered > 0
           ? 1 + db.prepare(`SELECT COUNT(*) AS n FROM (SELECT b.user_id, SUM(${weightExpr()}) AS w FROM bets b JOIN users u ON u.id = b.user_id
-              WHERE b.status = 'settled' AND b.created_at >= ? AND b.created_at < ? AND u.is_admin = 0 GROUP BY b.user_id) WHERE w > ?`)
+              WHERE b.status = 'settled' AND b.created_at >= ? AND b.created_at < ? AND u.is_admin = 0 AND u.is_bot = 0 GROUP BY b.user_id) WHERE w > ?`)
             .get(rewards.sqlTime(start), rewards.sqlTime(end), wagered).n
           : null;
         me = { place, wagered, prize: place ? cfg.prizes[place - 1] || 0 : 0, qualifies: wagered >= cfg.minWager };

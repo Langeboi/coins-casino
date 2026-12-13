@@ -27,10 +27,13 @@ function parseRange(q = {}) {
   return { from, to, bucket };
 }
 
-// SQL fragment + params restricting col to the range.
-function where(range, col) {
+// SQL fragment + params restricting col to the range. Stress-test bots (users.is_bot) are left out, unless
+// bots is true (one player's own page). The player column comes from the table alias in col (u.id or x.user_id).
+const NOT_BOT = (alias) => `${alias === 'u' ? 'u.id' : `${alias}.user_id`} NOT IN (SELECT id FROM users WHERE is_bot = 1)`;
+function where(range, col, { bots = false } = {}) {
   const parts = [];
   const params = [];
+  if (!bots) parts.push(NOT_BOT(/\b([a-z]+)\.created_at/.exec(col)[1]));
   if (range.from) { parts.push(`${col} >= ?`); params.push(range.from); }
   if (range.to) { parts.push(`${col} < date(?, '+1 day')`); params.push(range.to); }
   return { sql: parts.length ? parts.join(' AND ') : '1=1', params };
@@ -151,9 +154,9 @@ function createStats(db) {
       },
       // Right-now figures, not limited to the range.
       live: {
-        player_balances: one('SELECT COALESCE(SUM(balance), 0) AS n FROM users').n,
-        players_total: one('SELECT COUNT(*) AS n FROM users').n,
-        open_blackjack_hands: one("SELECT COUNT(*) AS n FROM bets WHERE status = 'active'").n,
+        player_balances: one('SELECT COALESCE(SUM(balance), 0) AS n FROM users WHERE is_bot = 0').n,
+        players_total: one('SELECT COUNT(*) AS n FROM users WHERE is_bot = 0').n,
+        open_blackjack_hands: one("SELECT COUNT(*) AS n FROM bets b WHERE status = 'active' AND " + NOT_BOT('b')).n,
         withdrawals_pending_review: one("SELECT COUNT(*) AS n FROM withdrawals WHERE status = 'pending_review'").n,
         kyc_pending: one("SELECT COUNT(*) AS n FROM users WHERE kyc_status = 'pending'").n,
         active_bonuses: one("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount FROM bonuses WHERE status = 'active'"),
@@ -222,7 +225,7 @@ function createStats(db) {
         FROM bets b WHERE b.status = 'settled' AND ${wb.sql} GROUP BY b.user_id) bt ON bt.user_id = u.id
       LEFT JOIN (SELECT d.user_id, SUM(d.coins_credited) AS deposits, COUNT(*) AS deposit_count FROM deposits d WHERE d.status = 'credited' AND ${wd.sql} GROUP BY d.user_id) dp ON dp.user_id = u.id
       LEFT JOIN (SELECT w.user_id, SUM(w.coins - w.fee) AS withdrawals FROM withdrawals w WHERE w.status NOT IN ('failed', 'rejected') AND ${ww.sql} GROUP BY w.user_id) wt ON wt.user_id = u.id
-      WHERE 1=1 ${sFilter} ${activeOnly}`;
+      WHERE 1=1 ${q.bots === '1' ? '' : 'AND u.is_bot = 0'} ${sFilter} ${activeOnly}`;
     const params = [...wb.params, ...wd.params, ...ww.params, ...sParams];
     const rows = all(`SELECT u.id, u.email, u.first_name, u.last_name, u.country, u.balance, u.kyc_status, u.is_admin, u.created_at,
       COALESCE(bt.rounds, 0) AS rounds, COALESCE(bt.wagered, 0) AS wagered, COALESCE(bt.paid, 0) AS paid, COALESCE(bt.ggr, 0) AS ggr, bt.last_bet,
@@ -238,7 +241,7 @@ function createStats(db) {
     const u = one(`SELECT id, email, first_name, last_name, date_of_birth, address_line1, city, postal_code, country, phone, balance, kyc_status, kyc_note,
       is_admin, wants_welcome_bonus, created_at FROM users WHERE id = ?`, [Number(id)]);
     if (!u) throw new AppError('User not found', 404);
-    const wb = where(range, 'b.created_at');
+    const wb = where(range, 'b.created_at', { bots: true });
     const lifetime = withRtp(one(`SELECT ${BET_AGG} FROM bets b WHERE b.status = 'settled' AND b.user_id = ?`, [u.id]));
     const inRange = withRtp(one(`SELECT ${BET_AGG} FROM bets b WHERE b.status = 'settled' AND b.user_id = ? AND ${wb.sql}`, [u.id, ...wb.params]));
     const byGame = all(`SELECT b.game, ${BET_AGG} FROM bets b WHERE b.status = 'settled' AND b.user_id = ? AND ${wb.sql} GROUP BY b.game ORDER BY wagered DESC`, [u.id, ...wb.params]).map(withRtp);

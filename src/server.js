@@ -7,6 +7,7 @@ const ledger = require('./ledger');
 const audit = require('./audit');
 const { MockPaymentProvider, NowPaymentsProvider } = require('./providers/payments');
 const { SelfHostedProvider } = require('./providers/selfhosted');
+const bots = require('./bots');
 
 function fail(msg) { console.error(msg); process.exit(1); }
 
@@ -49,7 +50,23 @@ if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', c
 
 const app = createApp({ db, payments });
 if (app.locals.chainWatcher) app.locals.chainWatcher.start();
-const server = app.listen(config.PORT, config.HOST, () => console.log(`FeatureSpins [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`));
+let fleet = null;
+const server = app.listen(config.PORT, config.HOST, () => {
+  console.log(`FeatureSpins [${config.MODE} mode] on http://${config.HOST}:${config.PORT}`);
+  // Betting bots: play mode only, on by default there (BOTS=0 turns them off).
+  if (config.MODE === 'play' && config.bots.count > 0) {
+    const [lo, hi] = config.bots.pace;
+    fleet = bots.createFleet({ db, baseUrl: `http://127.0.0.1:${server.address().port}`, count: config.bots.count, minBet: config.bots.minBet, maxBet: config.bots.maxBet,
+      fund: config.bots.fund, topUpBelow: config.bots.topUpBelow, pace: [lo || 3000, hi || lo || 8000], log: (m) => console.warn(m) });
+    fleet.start();
+    console.log(`${config.bots.count} betting bots playing (${config.bots.minBet}-${config.bots.maxBet} Coins a bet). BOTS=0 turns them off.`);
+  } else if (config.MODE === 'play') {
+    bots.retireBots(db);
+  }
+});
+const shutdown = () => { (fleet ? fleet.stop() : Promise.resolve()).finally(() => process.exit(0)); setTimeout(() => process.exit(0), 5000).unref(); };
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
     fail(`Port ${config.PORT} is already in use, so this copy did NOT start. Whatever already runs on that port (often pm2) keeps serving the code it started with.\n`

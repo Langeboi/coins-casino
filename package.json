@@ -11,7 +11,8 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "house-edge": "node --disable-warning=ExperimentalWarning scripts/house-edge.js",
-    "make-admin": "node --disable-warning=ExperimentalWarning scripts/make-admin.js"
+    "make-admin": "node --disable-warning=ExperimentalWarning scripts/make-admin.js",
+    "stress": "node --disable-warning=ExperimentalWarning scripts/stress.js"
   },
   "dependencies": {
     "@noble/curves": "^1.9.7",

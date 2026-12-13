@@ -287,6 +287,7 @@ const COLUMNS = {
     failed_logins: 'INTEGER NOT NULL DEFAULT 0',
     locked_until: 'INTEGER NOT NULL DEFAULT 0',
     display_currency: 'TEXT', // fiat the deposit page shows amounts in (EUR, DKK, ...); NULL = USD
+    is_bot: 'INTEGER NOT NULL DEFAULT 0', // stress-test bot (scripts/stress.js): left out of admin stats and races
   },
   // fee: early-withdrawal fee kept from coins (the player receives coins - fee). wager_cleared: deposit wagering
   // that the fee paid off, given back if the withdrawal is cancelled or rejected.
