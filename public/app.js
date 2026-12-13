@@ -688,7 +688,7 @@ function wireShell() {
     const q = search.value.trim().toLowerCase();
     const hit = q.startsWith('mega') ? 'mega' : ['roulette', 'crash', 'blackjack', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'].find((g) => q && g.startsWith(q));
     if (hit) { location.hash = '#/' + hit; search.value = ''; search.blur(); }
-    else if (q.length >= 2) { location.hash = '#/slots?q=' + encodeURIComponent(q); search.value = ''; search.blur(); } // casino.js searches slots and live games
+    else if (q.length >= 2 && state.cfg.casinoConnected) { location.hash = '#/slots?q=' + encodeURIComponent(q); search.value = ''; search.blur(); } // casino.js searches slots and live games
   };
   search.addEventListener('change', go);
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
@@ -697,6 +697,7 @@ function wireShell() {
 async function route() {
   // #/name or #/name/sub (e.g. #/profile/limits)
   const [name = 'lobby', sub] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'lobby').split('/');
+  if ((name === 'slots' || name === 'live') && !state.cfg.casinoConnected) { location.replace('#/'); return; } // coming soon
   const fn = routes[name] || viewLobby; // viewLobby lives in lobby.js
   document.querySelectorAll('.side-nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === (name === 'lobby' ? '#/' : '#/' + name)));
   document.body.classList.remove('side-open');
@@ -756,7 +757,10 @@ function serverOutdatedBanner() {
   const referred = captureReferral(); // affiliates.js: /?ref=CODE
   state.cfg = await api('/api/config');
   serverOutdatedBanner();
-  document.body.classList.toggle('casino-live', !!state.cfg.casinoConnected); // hides the sidebar's "Soon" tags (casino.css)
+  // Slots and Live games are "coming soon" until a game provider is connected: their sidebar entries can't be
+  // opened (no link, greyed out in casino.css) and the pages send you to the lobby.
+  document.body.classList.toggle('casino-live', !!state.cfg.casinoConnected);
+  if (!state.cfg.casinoConnected) document.querySelectorAll('#side-casino-list a').forEach((a) => { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); a.tabIndex = -1; });
   await refreshMe();
   if (referred && !state.me && !location.hash) location.hash = '#/signup';
   startChat(); // chat.js
