@@ -107,6 +107,15 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
 .plinko-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .plinko-head .tabs { margin: 0; }
 
+/* Manual / Auto sits under the bet settings (closer to the thumb), with the Auto settings opening right below it.
+   Order inside every panel: settings, Manual/Auto, Auto settings, main button, round stats. */
+.bet-panel > .dice-top, .bet-panel > .dseg, .bet-panel > .seg, .crash-panel > .seg { order: 10; }
+.bet-panel > .dice-auto, .crash-panel > .crash-auto { order: 11; }
+.bet-panel > .panel-go, .crash-panel > .crash-btn { order: 12; }
+.bet-panel > .og-random { order: 13; }
+.bet-panel > .crash-stats, .bet-panel > .result, .crash-panel > .crash-stats, .crash-panel > .result { order: 14; }
+.bet-panel > .m-odds { order: 15; }
+
 /* Floating bet button (phones only). */
 .bet-dock { display: none; }
 
@@ -118,7 +127,6 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
   .bet-panel .panel-go { order: -3; }
   .bet-panel .og-random { order: -2; }
   .bet-panel .result { order: -2; }
-  .bet-panel .dice-top, .bet-panel > .dseg, .bet-panel > .seg { order: -1; }
   .crash-panel .crash-btn { order: -3; }
   .crash-panel .result { order: -2; }
 
@@ -157,8 +165,9 @@ button { transition: background .12s, filter .12s, transform .06s, color .12s, b
   .roulette > .reel-wrap, .mega > .m-wheel-wrap { order: 2; }
   .roulette > .r-timer, .mega > .r-timer { order: 3; margin-top: 0; margin-bottom: 0; }
   .roulette > .r-status, .mega > .r-status { order: 4; margin-top: 0; margin-bottom: 0; }
-  .game-layout:has(> .roulette) > .bet-panel > .pa, .game-layout:has(> .mega) > .bet-panel > #mmode, .game-layout:has(> .mega) > .bet-panel > #mmanual, .game-layout:has(> .mega) > .bet-panel > #mautobox { order: 5; }
+  .game-layout:has(> .roulette) > .bet-panel > .pa , .game-layout:has(> .mega) > .bet-panel > #mmanual, .game-layout:has(> .mega) > .bet-panel > #mautobox { order: 5; }
   .game-layout:has(> .roulette) > .bet-panel > .quick-grid { order: 6; }
+  .game-layout:has(> .mega) > .bet-panel > #mmode { order: 8; }
   .roulette > .bet-cols, .mega > .bet-cols { order: 7; margin-top: 4px; }
   .game-layout:has(> .roulette) > .bet-panel > .panel-hint { order: 8; }
   .game-layout:has(> .roulette) > .bet-panel > .autobet, .game-layout:has(> .mega) > .bet-panel > .m-odds { order: 9; }
