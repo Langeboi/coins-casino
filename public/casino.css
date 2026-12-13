@@ -83,6 +83,8 @@
 .casino-hero-cards .ccard.soon:nth-child(3):hover { transform: rotate(8deg) translateY(8px); }
 .casino-hero-cards .ccard-soon { font-size: 10.5px; padding: 4px 8px; }
 body.casino-live .side-soon { display: none; }
+body:not(.casino-live) .side-subnav a { pointer-events: none; cursor: default; color: var(--faint); opacity: .7; }
+body:not(.casino-live) .side-subnav a svg { opacity: .7; }
 .side-soon { margin-left: auto; font-style: normal; padding: 2px 6px; border-radius: 5px; background: var(--panel2); color: var(--faint); font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
 
 /* Game page */
