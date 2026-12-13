@@ -47,12 +47,12 @@ function viewCrash(v) {
   const btn = $('#cgo'), cm = $('#cm'), csub = $('#csub'), cres = $('#cres'), ctimer = $('#ctimer'), cbar = $('#cbar');
   const A = crashAuto;
   // st: latest server state. queued: a bet waiting for the next betting window.
-  const L = { st: null, offset: 0, mode: A.on ? 'auto' : 'manual', queued: null, pending: false, shownRound: null, endedAt: 0, shakeUntil: 0, tip: null, resultShown: null };
+  const L = { st: null, mode: A.on ? 'auto' : 'manual', queued: null, pending: false, shownRound: null, endedAt: 0, shakeUntil: 0, tip: null, resultShown: null };
   let G = state.cfg?.crash?.growthPerMs || 0.00007;
   const multAt = (ms) => Math.floor(100 * Math.exp(G * Math.max(0, ms))) / 100;
   const msTo = (m) => (m <= 1 ? 0 : Math.ceil(Math.log(m) / G));
   const payoutAt = (amount, m) => Math.floor((amount * Math.round(m * 100)) / 100);
-  const serverNow = () => Date.now() + L.offset;
+  const serverNow = () => serverClock.now();
   let particles = [];
   const stars = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8 }));
 
@@ -60,11 +60,11 @@ function viewCrash(v) {
   async function pollLoop() {
     let ver = 0;
     while (canvas.isConnected) {
-      const t0 = Date.now();
+      const t0 = serverClock.mark();
       let st;
       try { st = await api(`/api/games/crash/state?v=${ver}`); } catch { await sleep(1000); continue; }
-      // Clock offset from answers that came back at once (not ones that waited for a change).
-      if (Date.now() - t0 < 800) L.offset = st.serverTime - (t0 + Date.now()) / 2;
+      // heldMs: how long the server waited for a change before answering, so it isn't counted as network time.
+      serverClock.sample(st.serverTime, t0, serverClock.mark(), st.heldMs);
       ver = st.version;
       if (!canvas.isConnected) return;
       apply(st);
@@ -257,23 +257,30 @@ function viewCrash(v) {
   function renderPlayers() {
     const { bets, round: r } = L.st;
     const total = bets.reduce((s, b) => s + b.amount, 0);
-    $('#cpsum').textContent = bets.length ? `${bets.length} · ◎ ${coins(total)}` : '';
-    $('#cplist').innerHTML = bets.length ? bets.map((b) => {
+    setHtml($('#cpsum'), bets.length ? `${bets.length} · ◎ ${coins(total)}` : '');
+    setHtml($('#cplist'), bets.length ? bets.map((b) => {
       const status = b.cashedOutAt ? 'win' : b.payout === 0 ? 'lose' : '';
       const right = b.cashedOutAt ? `${b.cashedOutAt.toFixed(2)}x · ◎ ${coins(b.payout)}` : status === 'lose' ? 'Crashed' : r.phase === 'running' ? 'Flying' : '';
       return `<li class="${status}${b.mine ? ' mine' : ''}"><span class="n">${esc(b.name)}</span><span class="a">◎ ${coins(b.amount)}</span><span class="o">${right}</span></li>`;
-    }).join('') : '<li class="empty muted">No bets yet this round</li>';
+    }).join('') : '<li class="empty muted">No bets yet this round</li>');
   }
+  // With bots playing, the state changes a few times a second: only touch the DOM when the HTML changed.
+  function setHtml(el, html) { if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } }
 
   function renderHistory() {
     const list = L.st.history.map((h) => h.crashPoint);
-    $('#chist').innerHTML = list.slice(0, 18).map((m) => `<span class="crash-pill ${m >= 10 ? 'hi' : m >= 2 ? 'ok' : 'lo'}">${m.toFixed(2)}x</span>`).join('');
+    setHtml($('#chist'), list.slice(0, 18).map((m) => `<span class="crash-pill ${m >= 10 ? 'hi' : m >= 2 ? 'ok' : 'lo'}">${m.toFixed(2)}x</span>`).join(''));
   }
 
   // ---------------------------------------------------------------- drawing
   const dpr = () => devicePixelRatio || 1;
+  // Reading canvas.clientWidth every frame forced a layout right after the HUD changed: measure on resize only.
+  const box = { w: 0, h: 0 };
+  const ro = new ResizeObserver(([e]) => { box.w = e.contentRect.width; box.h = e.contentRect.height; });
+  ro.observe(canvas);
   function resize() {
-    const w = Math.round(canvas.clientWidth * dpr()), h = Math.round(canvas.clientHeight * dpr());
+    if (!box.w) { box.w = canvas.clientWidth; box.h = canvas.clientHeight; }
+    const w = Math.round(box.w * dpr()), h = Math.round(box.h * dpr());
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   }
   const niceStep = (range, lines, steps) => steps.find((s) => range / s <= lines) || steps[steps.length - 1];
@@ -310,7 +317,7 @@ function viewCrash(v) {
   }
 
   function frame(now) {
-    if (!canvas.isConnected) return; // view left: stop the loop
+    if (!canvas.isConnected) return ro.disconnect(); // view left: stop the loop
     requestAnimationFrame(frame);
     resize();
     const k = dpr(), W = canvas.width, H = canvas.height;
@@ -411,7 +418,8 @@ function viewCrash(v) {
       if (crashed) setHud('crash-mult bust', `<small>CRASHED</small>${lc.crashPoint.toFixed(2)}x`, sub, true);
       else setHud('crash-mult wait', `${(left / 1000).toFixed(1)}s`, me ? 'You\'re in. Launching soon' : 'Place your bets');
       ctimer.classList.remove('hidden');
-      cbar.style.width = `${Math.min(100, (left / (L.st.bettingSeconds * 1000)) * 100)}%`;
+      const bw = `${Math.min(100, (left / (L.st.bettingSeconds * 1000)) * 100).toFixed(2)}%`;
+      if (cbar.style.width !== bw) cbar.style.width = bw;
       cm.style.transform = '';
     } else {
       ctimer.classList.add('hidden');

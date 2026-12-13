@@ -106,18 +106,18 @@ function viewRoulette(v) {
     reel.style.transform = `translateX(${center() - TILE * (WHEEL.length + WHEEL.indexOf(slot)) + jitter}px)`;
   };
 
-  const local = { st: null, offset: 0, animatedRound: null, restSlot: 0, poll: null, raf: null, resultFor: null, resultHtml: '', bonusMode: false, adminPending: false };
+  const local = { st: null, animatedRound: null, restSlot: 0, poll: null, raf: null, resultFor: null, resultHtml: '', bonusMode: false, adminPending: false };
   const alive = () => document.body.contains(v) && v.contains(reel);
-  const serverNow = () => Date.now() + local.offset;
+  const serverNow = () => serverClock.now();
 
   function stop() { clearInterval(local.poll); cancelAnimationFrame(local.raf); }
 
   async function refresh() {
     if (!alive()) return stop();
     try {
-      const t0 = Date.now();
+      const t0 = serverClock.mark();
       const st = await api('/api/games/roulette/state');
-      local.offset = st.serverTime - (t0 + Date.now()) / 2;
+      serverClock.sample(st.serverTime, t0, serverClock.mark());
       apply(st);
     } catch { /* keep polling */ }
   }
