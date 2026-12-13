@@ -1,7 +1,7 @@
 // FeatureSpins: profile page (overview, account, verification, responsible gambling, fairness) and bonuses page.
 // Loaded before app.js; uses its helpers ($, esc, api, coins, toast, guard, state, refreshMe...) at call time.
 
-const GAME_NAMES = { roulette: 'Roulette', mega: 'Mega Roulette', crash: 'Crash', blackjack: 'Blackjack', surge: 'Surge Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice', mines: 'Mines', limbo: 'Limbo', towers: 'Towers', coinflip: 'Coinflip', jackpot: 'Jackpot', jamboree: 'Jelly Jamboree', cascade: 'Cosmic Cascade', carnival: 'Midnight Carnival' };
+const GAME_NAMES = { roulette: 'Roulette', mega: 'Mega Roulette', crash: 'CrashX', blackjack: 'Blackjack', surge: 'Surge Blackjack', baccarat: 'Baccarat', plinko: 'Plinko', dice: 'Dice', mines: 'Mines', limbo: 'Limbo', towers: 'Towers', coinflip: 'Coinflip', jackpot: 'Jackpot', jamboree: 'Jelly Jamboree', cascade: 'Cosmic Cascade', carnival: 'Midnight Carnival' };
 const gameName = (g) => GAME_NAMES[g] || (g ? g[0].toUpperCase() + g.slice(1) : '');
 const fmtDate = (s) => (s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const fmtDay = (s) => (s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
@@ -301,12 +301,16 @@ async function viewBonuses(v) {
       ${!state.me ? '<div class="row" style="margin-top:14px"><a href="#/signup"><button class="btn-primary">Sign up to claim</button></a></div>' : ''}
 
       <h3>Try it</h3>
-      <div class="row calc">
-        <label>Deposit<select id="calcn" style="width:150px">${matches.map((m, i) => `<option value="${m}" ${b.next && b.next.deposit === i + 1 ? 'selected' : ''}>${ORDINAL[i]} deposit (${m}%)</option>`).join('')}</select></label>
-        <label>Amount (Coins)<input id="calcdep" type="number" min="0" step="1" value="${exampleDeposit / 100}" style="width:130px"></label>
-        <div><div class="muted small">Bonus</div><b id="calcbonus"></b></div>
-        <div><div class="muted small">You start with</div><b id="calctotal"></b></div>
-        <div><div class="muted small">To wager</div><b id="calcwager"></b></div>
+      <div class="calc-box">
+        <div class="calc-in">
+          <label>Deposit<select id="calcn">${matches.map((m, i) => `<option value="${m}" ${b.next && b.next.deposit === i + 1 ? 'selected' : ''}>${ORDINAL[i]} deposit (${m}%)</option>`).join('')}</select></label>
+          <label>Amount (Coins)<input id="calcdep" type="number" min="0" step="1" value="${exampleDeposit / 100}"></label>
+        </div>
+        <div class="calc-out">
+          <div class="calc-stat"><span>Bonus</span><b id="calcbonus"></b></div>
+          <div class="calc-stat"><span>You start with</span><b id="calctotal"></b></div>
+          <div class="calc-stat hl"><span>To wager</span><b id="calcwager"></b></div>
+        </div>
       </div>
       <p class="muted small" id="calcnote"></p>
 

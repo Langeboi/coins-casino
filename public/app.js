@@ -703,7 +703,7 @@ function wireShell() {
   const search = $('#game-search');
   const go = () => {
     const q = search.value.trim().toLowerCase();
-    const hit = q.startsWith('mega') ? 'mega' : ['roulette', 'crash', 'blackjack', 'surge', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'].find((g) => q && g.startsWith(q));
+    const hit = q.startsWith('mega') ? 'mega' : q.startsWith('crash') ? 'crash' : ['roulette', 'crash', 'blackjack', 'surge', 'baccarat', 'dice', 'plinko', 'mines', 'limbo', 'towers', 'coinflip', 'jackpot'].find((g) => q && g.startsWith(q));
     if (hit) { location.hash = '#/' + hit; search.value = ''; search.blur(); }
     else if (q.length >= 2 && state.cfg.casinoConnected) { location.hash = '#/slots?q=' + encodeURIComponent(q); search.value = ''; search.blur(); } // casino.js searches slots and live games
   };

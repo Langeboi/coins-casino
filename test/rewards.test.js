@@ -1,4 +1,5 @@
 // Promotions: chat rain, wager races, promo codes, reloads, the daily case, achievements and their admin controls.
+process.env.CHAT = '1'; // chat (and chat rain) are off by default
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');

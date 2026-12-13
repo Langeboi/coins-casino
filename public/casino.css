@@ -52,7 +52,7 @@
 .casino-bar { justify-content: space-between; }
 .casino-bar .cat-tabs { flex-wrap: wrap; }
 .casino-search { display: flex; flex-direction: row; margin: 0; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--faint); min-width: 220px; }
-.casino-search input, .casino-search input:focus { border: 0; border-radius: 0; background: transparent; color: var(--text); outline: 0; width: 100%; font: 500 13px Inter, system-ui, sans-serif; padding: 0; height: auto; }
+.casino-search input, .casino-search input:focus { border: 0; border-radius: 0; background: transparent; color: var(--text); outline: 0; width: 100%; font: 500 13px var(--font); padding: 0; height: auto; }
 .casino-search:focus-within { border-color: var(--focus); }
 #casino-games { display: flex; flex-direction: column; gap: 26px; }
 .rail-head .count { font-size: 13px; font-weight: 500; margin-left: 4px; }

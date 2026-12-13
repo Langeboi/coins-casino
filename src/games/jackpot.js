@@ -1,10 +1,12 @@
 // PvP jackpot. Players put Coins into one shared pot; every 0.01 Coin is a ticket, so your chance of winning
-// is your share of the pot. The round waits until two different players are in, then counts down
-// config.jackpot.roundSeconds while more can join. At zero one ticket is drawn and its owner wins the pot
-// minus the house cut (config.pvp.houseCut, 5%). The wheel then spins in the browser, the winner is shown,
-// and the next round opens.
+// is your share of the pot. The round waits until config.jackpot.minPlayers (5) different players are in,
+// then counts down config.jackpot.roundSeconds (60) while more can join. If that many haven't joined
+// fallbackSeconds (5 min) after the first entry, the pot draws by itself as long as 2+ players are in (a lone
+// player keeps waiting; a second player then starts a short lateSeconds countdown). At the draw one ticket is
+// drawn and its owner wins the pot minus the house cut (config.pvp.houseCut, 5%). The wheel then spins in the
+// browser, the winner is shown, and the next round opens.
 //
-// While a round is still waiting for a second player, the lone player can take their Coins back.
+// While nobody else has joined, the lone player can take their Coins back.
 //
 // Provably fair: each round has its own server seed, hashed publicly from the moment the round opens. At the
 // draw, the entries themselves become the client seed, so the site can't know the result while people join:
@@ -26,7 +28,7 @@ CREATE TABLE IF NOT EXISTS jackpot_rounds (
   id INTEGER PRIMARY KEY,
   server_seed TEXT NOT NULL,
   server_seed_hash TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'waiting', -- waiting (fewer than 2 players) | countdown | drawn
+  status TEXT NOT NULL DEFAULT 'waiting', -- waiting (fewer than minPlayers) | countdown | drawn
   ends_at INTEGER,                        -- epoch ms, set when the countdown starts
   drawn_at INTEGER,
   entries_hash TEXT,
@@ -70,6 +72,12 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
   const entriesOf = (roundId) => db.prepare('SELECT * FROM jackpot_entries WHERE round_id = ? ORDER BY id').all(roundId);
   const playersIn = (roundId) => db.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM jackpot_entries WHERE round_id = ?').get(roundId).n;
   const afterDrawMs = () => (cfg.spinSeconds + cfg.showSeconds) * 1000;
+  // When a waiting round draws by itself: fallbackSeconds after its first entry (null while it's empty).
+  const deadlineOf = (roundId) => {
+    const first = db.prepare('SELECT MIN(created_at) AS t FROM jackpot_entries WHERE round_id = ?').get(roundId).t;
+    return first == null ? null : first + cfg.fallbackSeconds * 1000;
+  };
+  const fallbackDue = (r) => r.status === 'waiting' && playersIn(r.id) >= 2 && now() >= deadlineOf(r.id);
 
   function newRound() {
     const seed = crypto.randomBytes(32).toString('hex');
@@ -86,7 +94,7 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
       const rake = rakeOf(d.total);
       const payout = d.total - rake;
       const t = now();
-      db.prepare("UPDATE jackpot_rounds SET status = 'drawn', drawn_at = ?, entries_hash = ?, total = ?, winning_ticket = ?, winner_id = ?, payout = ?, rake = ? WHERE id = ? AND status = 'countdown'")
+      db.prepare("UPDATE jackpot_rounds SET status = 'drawn', drawn_at = ?, entries_hash = ?, total = ?, winning_ticket = ?, winner_id = ?, payout = ?, rake = ? WHERE id = ? AND status != 'drawn'")
         .run(t, d.hash, d.total, d.ticket, winnerId, payout, rake, r.id);
       // One bet row per player with everything they put in this round.
       const stakes = new Map();
@@ -115,6 +123,7 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
     const r = current();
     if (!r) return newRound();
     if (r.status === 'countdown' && now() >= r.ends_at) return settle(r);
+    if (fallbackDue(r)) return settle(r);
     if (r.status === 'drawn' && now() >= r.drawn_at + afterDrawMs()) return newRound();
   }
 
@@ -122,7 +131,7 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
     const amount = parseAmount(body.amount);
     tx(db, () => {
       const r = current();
-      if (!r || r.status === 'drawn' || (r.status === 'countdown' && now() >= r.ends_at)) throw new AppError('This round is closed, wait for the next one');
+      if (!r || r.status === 'drawn' || (r.status === 'countdown' && now() >= r.ends_at) || fallbackDue(r)) throw new AppError('This round is closed, wait for the next one');
       assertCanPlay(db, userId);
       const mine = db.prepare('SELECT COUNT(*) AS n FROM jackpot_entries WHERE round_id = ? AND user_id = ?').get(r.id, userId).n;
       if (mine >= cfg.maxEntriesPerPlayer) throw new AppError(`You can add to the pot ${cfg.maxEntriesPerPlayer} times per round`);
@@ -132,8 +141,12 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
         .run(r.id, userId, amount, fair.getActiveSeed(db, userId).client_seed, now()).lastInsertRowid);
       ledger.post(db, userId, 'bet', -amount, `jackpot:${r.id}:${id}`);
       db.prepare('UPDATE jackpot_rounds SET total = total + ? WHERE id = ?').run(amount, r.id);
-      if (r.status === 'waiting' && playersIn(r.id) >= 2) {
-        db.prepare("UPDATE jackpot_rounds SET status = 'countdown', ends_at = ? WHERE id = ?").run(now() + cfg.roundSeconds * 1000, r.id);
+      if (r.status === 'waiting') {
+        const players = playersIn(r.id);
+        const late = players >= 2 && now() >= deadlineOf(r.id); // the 5 minutes ran out while one player waited
+        if (players >= cfg.minPlayers || late) {
+          db.prepare("UPDATE jackpot_rounds SET status = 'countdown', ends_at = ? WHERE id = ?").run(now() + (late ? cfg.lateSeconds : cfg.roundSeconds) * 1000, r.id);
+        }
       }
     });
     feed.changed();
@@ -144,7 +157,7 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
   function leave(userId) {
     tx(db, () => {
       const r = current();
-      if (!r || r.status !== 'waiting') throw new AppError('The round has started: entries can only be taken back while nobody else has joined');
+      if (!r || r.status !== 'waiting' || playersIn(r.id) > 1) throw new AppError('Other players have joined: entries can only be taken back while nobody else is in');
       const mine = db.prepare('SELECT * FROM jackpot_entries WHERE round_id = ? AND user_id = ?').all(r.id, userId);
       if (!mine.length) throw new AppError('You have nothing in this round');
       const sum = mine.reduce((s, e) => s + e.amount, 0);
@@ -176,6 +189,7 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
     const total = from;
     const out = {
       id: r.id, status: r.status, hash: r.server_seed_hash, endsAt: r.ends_at, total,
+      deadline: r.status === 'waiting' ? deadlineOf(r.id) : null,
       players: list.map(({ _id, ...p }) => ({ ...p, chance: total ? p.amount / total : 0 })),
       tickets,
     };
@@ -194,7 +208,7 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
       .map((h) => ({ id: h.id, pot: h.total, payout: h.payout, name: displayName(h.first_name, h.last_name), chance: h.stake / h.total }));
     return {
       version: feed.version, serverTime: now(), houseCut: config.pvp.houseCut,
-      roundSeconds: cfg.roundSeconds, spinSeconds: cfg.spinSeconds, showSeconds: cfg.showSeconds,
+      roundSeconds: cfg.roundSeconds, lateSeconds: cfg.lateSeconds, minPlayers: cfg.minPlayers, fallbackSeconds: cfg.fallbackSeconds, spinSeconds: cfg.spinSeconds, showSeconds: cfg.showSeconds,
       maxEntriesPerPlayer: cfg.maxEntriesPerPlayer,
       round: r ? roundView(r, userId) : null,
       history,
@@ -206,7 +220,8 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
     if (!r) return now();
     if (r.status === 'countdown') return r.ends_at;
     if (r.status === 'drawn') return r.drawn_at + afterDrawMs();
-    return now() + 1000;
+    const d = deadlineOf(r.id);
+    return d != null && d > now() ? Math.min(d, now() + 1000) : now() + 1000;
   }
 
   let timer = null;

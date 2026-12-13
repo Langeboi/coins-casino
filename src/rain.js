@@ -59,6 +59,9 @@ const fmt = rewards.fmt;
 function createRain(db, chat, { now = () => Date.now() } = {}) {
   db.exec(SCHEMA);
   const c = () => config.rain;
+  // Rain lives in the chat, so it's off while the chat is ("Forecast shows sunny days").
+  const sunny = () => !config.chat.enabled;
+  const assertRainy = () => { if (sunny()) throw new AppError('The forecast shows sunny days: rain is off for now', 403); };
   let timer = null;
 
   const openRain = () => db.prepare("SELECT * FROM rains WHERE status = 'open' ORDER BY id LIMIT 1").get();
@@ -118,7 +121,7 @@ function createRain(db, chat, { now = () => Date.now() } = {}) {
   function tick(t = now()) {
     const r = openRain();
     if (r && t >= r.closes_at) return settle(r);
-    if (!r && c().enabled && c().potCoins > 0 && t >= nextHouseAt()) {
+    if (!r && !sunny() && c().enabled && c().potCoins > 0 && t >= nextHouseAt()) {
       const nr = open('house', { pot: c().potCoins, t });
       announce(`It's raining! ${fmt(nr.house_pot)} Coins will be split between everyone who joins in the next ${c().joinSeconds} seconds.`);
     }
@@ -126,6 +129,7 @@ function createRain(db, chat, { now = () => Date.now() } = {}) {
   }
 
   function join(user, ip) {
+    assertRainy();
     const r = openRain();
     if (!r || now() >= r.closes_at) throw new AppError('No rain right now. Watch the chat!', 404);
     if (chat.mutedUntil(user.id)) throw new AppError("You can't join while muted in chat", 403);
@@ -150,6 +154,7 @@ function createRain(db, chat, { now = () => Date.now() } = {}) {
 
   // A player starts a rain or adds to the open one from their own (withdrawable) balance.
   function contribute(user, body = {}) {
+    assertRainy();
     const p = c().player;
     if (!p.enabled) throw new AppError('Player rains are turned off', 403);
     const amount = Math.round(Number(body.amount) * 100);
@@ -185,6 +190,7 @@ function createRain(db, chat, { now = () => Date.now() } = {}) {
 
   // Admin: start a house rain now (with its own pot, or the configured one).
   function adminStart(adminId, coins) {
+    assertRainy();
     if (openRain()) throw new AppError('A rain is already running', 409);
     const pot = coins === undefined || coins === null || coins === '' ? c().potCoins : Math.round(Number(coins) * 100);
     if (!Number.isSafeInteger(pot) || pot <= 0 || pot > 120_000_00) throw new AppError('Pot: 0.01-120,000 Coins');
@@ -197,7 +203,7 @@ function createRain(db, chat, { now = () => Date.now() } = {}) {
   function state(userId = null) {
     const r = openRain();
     const cfg = c();
-    const base = { enabled: cfg.enabled, nextAt: cfg.enabled && cfg.potCoins > 0 ? nextHouseAt() : null, player: { enabled: cfg.player.enabled, minCoins: cfg.player.minCoins } };
+    const base = { enabled: cfg.enabled && !sunny(), sunny: sunny(), nextAt: cfg.enabled && !sunny() && cfg.potCoins > 0 ? nextHouseAt() : null, player: { enabled: cfg.player.enabled && !sunny(), minCoins: cfg.player.minCoins } };
     if (!r) return { ...base, open: null };
     const entries = db.prepare('SELECT COUNT(*) AS n FROM rain_entries WHERE rain_id = ?').get(r.id).n;
     return {
