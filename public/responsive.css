@@ -25,14 +25,11 @@
 /* ------------------------------------------------------------ Short laptop screens (1366x768 and similar) */
 @media (min-width: 901px) and (max-height: 860px) {
   main { padding-top: 16px; }
-  .bac-head { margin-bottom: 8px; }
-  .bac-felt { padding: 14px 22px 26px; }
-  .bac-deal-zone { min-height: 132px; }
-  .bac-center { min-height: 90px; }
-  .bac .bc { width: 56px; height: 80px; }
-  .bac .bc-pip { font-size: 26px; }
-  .bac-cards { min-height: 84px; }
-  .bac-table { margin-bottom: 10px; }
+  .bac-stage { min-height: 160px; padding: 18px 28px; }
+  .bac .bc { width: 68px; height: 96px; }
+  .bac .bc-pip { font-size: 30px; }
+  .bac-cards { min-height: 96px; }
+  .bac-main { height: 88px; }
   .crash-stage { height: 360px; }
 }
 
@@ -162,10 +159,4 @@
   .promo-row .card, .promo { padding: 16px; }
 }
 
-/* Baccarat bet bar in mid-sized windows: chips on their own row, then undo/clear | total | Deal (Deal never wraps away from the total). */
-@media (min-width: 1001px) and (max-width: 1279px) { .bac-bar { flex-wrap: nowrap; gap: 10px; } .bac-tray { gap: 6px; } }
-@media (min-width: 701px) and (max-width: 1000px) {
-  .bac-bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
-  .bac-tray { grid-column: 1 / -1; justify-self: start; }
-  .bac-total { margin-left: 0; justify-self: end; }
-}
+
