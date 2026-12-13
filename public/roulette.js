@@ -4,8 +4,8 @@ const SLOT_COLORS = Array.from({ length: 15 }, (_, i) => (i === 0 ? 'green' : i 
 const WHEEL = [1, 8, 2, 9, 3, 10, 4, 0, 11, 5, 12, 6, 13, 7, 14];
 const SPIN_MS = 6000;
 const R_COLORS = ['red', 'green', 'black'];
-// Bonus round: the same three bets, shown in the bonus colors. 'dead' is a dark tile that pays nobody.
-const BONUS_NAMES = { red: 'Pink', black: 'Blue', green: 'Gold', dead: 'Dark' };
+// Bonus round: the same wheel and bets in bonus colors (red -> blue, black -> white, green -> gold), higher payouts.
+const BONUS_NAMES = { red: 'Blue', black: 'White', green: 'Gold' };
 const rColorName = (c, bonus) => (bonus ? BONUS_NAMES[c] : c[0].toUpperCase() + c.slice(1));
 
 // Autobet survives leaving and coming back to the page (not a reload).
@@ -66,7 +66,7 @@ function viewRoulette(v) {
       <div class="card game-stage roulette">
       <div class="r-head">
         <div class="r-title"><h1>Roulette</h1><span class="rb-badge" id="rbbadge" hidden>Bonus round</span></div>
-        <div class="rb-counter" id="rbcount" title="Bonus rounds come about once every ${Math.round(1 / (state.cfg.roulette.bonus?.chance || 0.01))} spins"><span class="rb-spark">✦</span> <span id="rbcounttxt">–</span></div>
+        <div class="rb-counter" id="rbcount" title="Bonus rounds come about once every ${Math.round(1 / (state.cfg.roulette.bonus?.chance || 1 / 150))} spins"><span class="rb-spark">✦</span> <span id="rbcounttxt">–</span></div>
         <button class="rb-admin" id="rbadmin" type="button" hidden>Trigger bonus</button>
         <div class="jackpot" title="Green three rounds in a row pays the jackpot to everyone on green that round, split by stake">
           <span class="jp-label">Green jackpot</span>
@@ -97,48 +97,16 @@ function viewRoulette(v) {
   const reel = $('#reel');
   const stage = v.querySelector('.game-stage');
   const TILE = 76;
-  // Two wheels: the normal one and the bonus wheel (layout from the server). restIdx is a position on the current one.
-  const bonusColor = (slot) => {
-    const c = state.cfg.roulette.bonus.counts;
-    return slot < c.green ? 'green' : slot < c.green + c.red ? 'red' : slot < c.green + c.red + c.black ? 'black' : 'dead';
-  };
-  const wheelFor = (bonus) => (bonus && local.st?.bonus ? local.st.bonus.wheel : WHEEL);
-  function buildReel(bonus, wave = false) {
-    const wheel = wheelFor(bonus);
-    const pay = local.st?.bonus?.payout || {};
-    const tiles = [];
-    for (let rep = 0; rep < 8; rep++) {
-      for (const s of wheel) {
-        if (!bonus) { tiles.push(`<div class="tile ${SLOT_COLORS[s]}"><span>${s}</span></div>`); continue; }
-        const c = bonusColor(s);
-        tiles.push(`<div class="tile bt ${c}"><span>${c === 'dead' ? '' : `${pay[c]}x`}</span></div>`);
-      }
-    }
-    reel.innerHTML = tiles.join('');
-    reel.dataset.mode = bonus ? 'bonus' : 'normal';
-    local.wheel = wheel;
-    local.restIdx = Math.floor(wheel.length / 2);
-    restAt(local.restIdx);
-    if (wave && !prefs.reducedMotion()) {
-      // Tiles flip into their new colors in a wave that starts under the pointer.
-      const mid = reel.parentElement.clientWidth / 2;
-      const base = parseFloat(/translateX\((-?[\d.]+)px\)/.exec(reel.style.transform)?.[1] || 0);
-      [...reel.children].forEach((t, i) => {
-        const x = base + i * TILE + TILE / 2;
-        if (x < -TILE || x > mid * 2 + TILE) return;
-        t.style.animationDelay = `${Math.abs(x - mid) * 1.4}ms`;
-        t.classList.add('flip-in');
-      });
-    }
-  }
+  const tiles = [];
+  for (let rep = 0; rep < 8; rep++) for (const s of WHEEL) tiles.push(`<div class="tile ${SLOT_COLORS[s]}"><span>${s}</span></div>`);
+  reel.innerHTML = tiles.join('');
   const center = () => reel.parentElement.clientWidth / 2 - TILE / 2 + 3;
-  const restAt = (idx, jitter = 0) => {
+  const restAt = (slot, jitter = 0) => {
     reel.style.transition = 'none';
-    reel.style.transform = `translateX(${center() - TILE * (local.wheel.length + Math.max(0, idx)) + jitter}px)`;
+    reel.style.transform = `translateX(${center() - TILE * (WHEEL.length + WHEEL.indexOf(slot)) + jitter}px)`;
   };
 
-  const local = { st: null, offset: 0, animatedRound: null, restIdx: 0, poll: null, raf: null, resultFor: null, resultHtml: '', wheel: WHEEL, bonusMode: false, announced: null };
-  buildReel(false);
+  const local = { st: null, offset: 0, animatedRound: null, restSlot: 0, poll: null, raf: null, resultFor: null, resultHtml: '', bonusMode: false, adminPending: false };
   const alive = () => document.body.contains(v) && v.contains(reel);
   const serverNow = () => Date.now() + local.offset;
 
@@ -160,28 +128,21 @@ function viewRoulette(v) {
     local.st = st;
     const r = st.round;
     if (!prev) {
-      // First paint: park the wheel on the last result (or the one being shown right now), on the right wheel.
-      const bonus = !!r?.bonus;
-      setBonusMode(bonus, false, r);
-      const last = r?.phase === 'spinning' ? r : st.history[0];
-      local.restIdx = last && !!last.bonus === bonus ? local.wheel.indexOf(last.slot) : Math.floor(local.wheel.length / 2);
-      restAt(local.restIdx);
-      if (r?.phase === 'spinning') { local.animatedRound = r.id; local.announced = r.id; }
-      if (bonus) local.announced = r.id;
-    } else if (r && r.phase !== 'spinning' && !!r.bonus !== local.bonusMode) {
-      // A new round switched wheels: announce a bonus round, or go back to the normal wheel after one.
-      const fresh = r.phase === 'betting' && r.bettingEndsAt - serverNow() > 2500;
-      setBonusMode(!!r.bonus, fresh, r);
-    } else if (r?.bonus && r.phase === 'betting' && local.announced !== r.id && r.bettingEndsAt - serverNow() > 2500 && !prefs.reducedMotion()) {
-      // Bonus round right after another one: announce it again.
-      takeover(r);
-      setTimeout(() => { if (alive()) buildReel(true, true); }, 650);
+      // First paint: park the wheel on the last result (or the one being shown right now).
+      local.restSlot = r?.phase === 'spinning' ? r.slot : st.history[0]?.slot ?? 0;
+      restAt(local.restSlot);
+      if (r?.phase === 'spinning') local.animatedRound = r.id;
+      setBonusMode(!!r?.bonus, false, r);
+    } else if (!!r?.bonus !== local.bonusMode) {
+      // Betting just closed on a bonus round (it's secret until then), or a normal round opened after one.
+      setBonusMode(!!r?.bonus, true, r);
     }
     drawCounter(st);
     if (r?.phase === 'spinning' && local.animatedRound !== r.id) spin(r);
     if (r?.phase === 'betting' && prev?.round?.id !== r.id) {
       local.resultHtml = '';
       autobetRound(r);
+      if (prev) drawAdmin();
     }
     // While this round's result is showing, the server still leaves it out of the history (so the spin isn't
     // spoiled for anyone). Keep it in, or the newest dot vanished on the next poll and came back a round later.
@@ -203,57 +164,38 @@ function viewRoulette(v) {
     }
   }
 
-  // Switches the table between the normal and the bonus wheel. With announce, plays the full-screen takeover.
-  function setBonusMode(on, announce, r) {
-    if (local.bonusMode === on && reel.dataset.mode) return;
+  // Switches the table into (or out of) the bonus colors. With wave, the new colors wash over the table from left
+  // to right: every element changes color as a soft band of light passes over it.
+  function setBonusMode(on, wave, r) {
+    if (local.bonusMode === on) return;
     local.bonusMode = on;
+    const animate = wave && !prefs.reducedMotion();
+    const WAVE_MS = 1100;
+    if (animate) {
+      const box = stage.getBoundingClientRect();
+      stage.querySelectorAll('.tile, .r-bet, .r-timer, .rb-badge, .rb-counter, .history .dot, .col-bets li').forEach((el) => {
+        const x = el.getBoundingClientRect().left - box.left;
+        el.style.setProperty('--wd', `${Math.max(0, Math.min(1, x / box.width)) * WAVE_MS * 0.8}ms`);
+      });
+      const w = document.createElement('div');
+      w.className = 'rb-wave';
+      w.style.setProperty('--wms', `${WAVE_MS}ms`);
+      stage.appendChild(w);
+      setTimeout(() => w.remove(), WAVE_MS + 200);
+      stage.classList.add('rb-waving');
+      setTimeout(() => stage.classList.remove('rb-waving'), WAVE_MS + 400);
+    }
     stage.classList.toggle('bonus', on);
-    $('#rbbadge').hidden = !on;
-    $('#rbbadge').textContent = on && r?.bonus === 'admin' ? 'Bonus round · admin' : 'Bonus round';
-    $('#rbbadge').title = on && r?.bonus === 'admin' ? 'An admin made this round a bonus round. The result still comes from the round seed.' : 'This round\'s seed made it a bonus round (about 1 round in 100).';
+    const badge = $('#rbbadge');
+    badge.hidden = !on;
+    badge.textContent = on && r?.bonus === 'admin' ? 'Bonus round · admin' : 'Bonus round';
+    badge.title = on && r?.bonus === 'admin' ? 'An admin made this round a bonus round. The result still comes from the round seed.'
+      : `This round's seed made it a bonus round (about 1 round in ${Math.round(1 / state.cfg.roulette.bonus.chance)}).`;
     const pay = on ? r?.payout || local.st.bonus.payout : state.cfg.roulette.payout;
     v.querySelectorAll('[data-c]').forEach((b) => {
       b.querySelector('.r-name').textContent = rColorName(b.dataset.c, on);
       b.querySelector('.r-x').textContent = `${pay[b.dataset.c]}x`;
     });
-    v.querySelectorAll('[data-abc]').forEach((b) => (b.textContent = rColorName(b.dataset.abc, on)));
-    if (on && announce && !prefs.reducedMotion()) {
-      takeover(r);
-      setTimeout(() => { if (alive()) buildReel(true, true); }, 650);
-      return;
-    }
-    buildReel(on, !on && reel.dataset.mode === 'bonus');
-  }
-
-  // The bonus announcement: flash, spinning light rays, the title slamming in, the new payouts, sparks.
-  function takeover(r) {
-    if (local.announced === r.id) return;
-    local.announced = r.id;
-    const pay = r.payout || local.st.bonus.payout;
-    const el = document.createElement('div');
-    el.className = 'rb-takeover';
-    const sparks = Array.from({ length: 36 }, (_, i) => {
-      const a = (i / 36) * Math.PI * 2 + Math.random() * 0.3;
-      const d = 160 + Math.random() * 260;
-      const hue = ['#ff3ea5', '#3ec5ff', '#ffd23e', '#b26bff'][i % 4];
-      return `<i style="--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px;--c:${hue};--d:${(Math.random() * 0.25).toFixed(2)}s"></i>`;
-    }).join('');
-    const title = 'BONUS ROUND'.split('').map((ch, i) => `<span style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
-    el.innerHTML = `<div class="rb-flash"></div><div class="rb-rays"></div><div class="rb-sparks">${sparks}</div>
-      <div class="rb-card">
-        <div class="rb-kicker">${r.bonus === 'admin' ? 'Admin-triggered' : 'It\'s happening'}</div>
-        <div class="rb-title">${title}</div>
-        <div class="rb-pays">
-          <span class="rb-chip red">Pink <b>${pay.red}x</b></span>
-          <span class="rb-chip green">Gold <b>${pay.green}x</b></span>
-          <span class="rb-chip black">Blue <b>${pay.black}x</b></span>
-        </div>
-        <div class="rb-sub">Double payouts this round · dark tiles pay nobody</div>
-      </div>`;
-    stage.appendChild(el);
-    stage.classList.remove('rb-shake'); stage.offsetWidth; stage.classList.add('rb-shake');
-    setTimeout(() => el.classList.add('out'), 3000);
-    setTimeout(() => el.remove(), 3600);
   }
 
   function drawCounter(st) {
@@ -268,29 +210,36 @@ function viewRoulette(v) {
     else html = `<b>${st.spinsSinceBonus}</b> spin${st.spinsSinceBonus === 1 ? '' : 's'} since bonus`;
     if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
     el.dataset.n = st.spinsSinceBonus;
-    const admin = $('#rbadmin');
-    if (state.me?.isAdmin && st.bonus) {
-      admin.hidden = false;
-      admin.textContent = st.bonusPending ? 'Next round: bonus ✓' : 'Trigger bonus';
-      admin.classList.toggle('on', !!st.bonusPending);
-      admin.title = st.bonusPending ? 'Click to cancel' : 'Make the next round a bonus round (shown as admin-triggered)';
-    }
   }
 
+  // Admins: the pending flag comes from the admin API, so players never see it ahead of time.
+  async function drawAdmin() {
+    if (!state.me?.isAdmin || !state.cfg.roulette.bonus) return;
+    const btn = $('#rbadmin');
+    try {
+      local.adminPending = (await api('/api/admin/roulette/bonus')).pending;
+    } catch { return; } // admin API needs a 2FA session
+    if (!alive()) return;
+    btn.hidden = false;
+    btn.textContent = local.adminPending ? 'Next round: bonus ✓' : 'Trigger bonus';
+    btn.classList.toggle('on', local.adminPending);
+    btn.title = local.adminPending ? 'Click to cancel' : 'Make the next round a bonus round (players see it once betting closes; marked admin-triggered)';
+  }
   $('#rbadmin').addEventListener('click', guard(async () => {
-    const pending = !!local.st?.bonusPending;
-    await api('/api/admin/roulette/bonus', { method: 'POST', body: { cancel: pending } });
-    toast(pending ? 'Bonus round cancelled' : 'The next round will be a bonus round');
-    refresh();
+    const cancel = local.adminPending;
+    await api('/api/admin/roulette/bonus', { method: 'POST', body: { cancel } });
+    toast(cancel ? 'Bonus round cancelled' : 'The next round will be a bonus round');
+    drawAdmin();
   }));
+  drawAdmin();
 
   async function spin(r) {
     local.animatedRound = r.id;
-    if (!!r.bonus !== local.bonusMode) setBonusMode(!!r.bonus, false, r);
+    if (!!r.bonus !== local.bonusMode) setBonusMode(!!r.bonus, true, r);
     const remaining = (r.spinsAt ?? r.bettingEndsAt) + SPIN_MS - serverNow();
     const jitter = (Math.random() - 0.5) * (TILE - 16);
-    const target = `translateX(${center() - TILE * (local.wheel.length * 6 + local.wheel.indexOf(r.slot)) + jitter}px)`;
-    restAt(local.restIdx);
+    const target = `translateX(${center() - TILE * (WHEEL.length * 6 + WHEEL.indexOf(r.slot)) + jitter}px)`;
+    restAt(local.restSlot);
     reel.offsetWidth; // reflow
     if (remaining > 800) {
       reel.style.transition = `transform ${remaining}ms cubic-bezier(.12,.75,.2,1)`;
@@ -298,10 +247,10 @@ function viewRoulette(v) {
       await sleep(remaining + 100);
     } else reel.style.transform = target;
     if (!alive()) return;
-    local.restIdx = local.wheel.indexOf(r.slot);
-    restAt(local.restIdx, jitter);
+    local.restSlot = r.slot;
+    restAt(r.slot, jitter);
     if (r.bonus) {
-      const hit = reel.children[local.wheel.length + local.restIdx];
+      const hit = reel.children[WHEEL.length + WHEEL.indexOf(r.slot)];
       if (hit) { hit.classList.remove('hit'); hit.offsetWidth; hit.classList.add('hit'); }
     }
     showResult(r);
@@ -318,7 +267,7 @@ function viewRoulette(v) {
     const won = mine.reduce((s, b) => s + (b.payout || 0) + (b.jackpot || 0), 0);
     const jp = mine.reduce((s, b) => s + (b.jackpot || 0), 0);
     let html = r.bonus
-      ? (r.color === 'dead' ? '<b class="dead-txt">Dark tile</b> · nobody wins' : `<b class="b${r.color}-txt">${rColorName(r.color, true)} ${r.payout[r.color]}x</b>`)
+      ? `<b class="b${r.color}-txt">${rColorName(r.color, true)} ${r.slot}</b> · <span class="rb-paid">bonus pays ${r.payout[r.color]}x</span>`
       : `<b class="${r.color}-txt">${cap(r.color)} ${r.slot}</b>`;
     if (r.jackpotPaid) html += ` · <span class="jp-hit">Jackpot ◎ ${coins(r.jackpotPaid)} paid out</span>`;
     if (staked) html += won ? ` · <span class="win">You won ${coins(won)}${jp ? ` (jackpot ${coins(jp)})` : ''}</span>` : ` · <span class="lose">You lost ${coins(staked)}</span>`;

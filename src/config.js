@@ -95,18 +95,15 @@ module.exports = {
       contributionPercent: 0.5, // share of every roulette bet added to the pool (paid by the house)
       dripPerRound: 60, // 0.60 Coins (≈ 0.05 USD) added every round so the pool keeps counting up; 0 to turn off
     },
-    // Bonus round: about 1 round in 100 the wheel turns into the bonus wheel. Whether a round is a bonus round comes
-    // from its seed (second float < chance), so it's known when betting opens and is announced before bets close.
-    // The bonus wheel has 30 tiles: 1 green, 7 red, 7 black and 15 dark tiles that pay nobody. Colors pay 4x and
-    // green 28x, so every bet returns 93.3% just like a normal round (6.7% edge): the wins are twice as big, there
-    // are just fewer of them. Because it's announced up front, a bonus round that returned more than 100% would let
-    // players bet only bonus rounds and win long term; this layout doesn't. Admins can force the next round to be a
-    // bonus round (marked "admin-triggered" everywhere); the result still comes from the seed.
-    // Any layout works: e.g. counts { green: 1, red: 7, black: 7, dead: 0 } with payout 3x / 21x is a real boost (140% RTP).
+    // Bonus round: about 1 round in 150 is a bonus round where colors pay 4x and green 36x (same wheel, same result
+    // formula). Whether a round is a bonus round comes from its seed (second float < chance) and stays secret until
+    // betting closes, so nobody can bet only into bonus rounds. A bonus round returns 186.7% on red/black and 240%
+    // on green; at 1 in 150 that adds 0.62% (red/black) and 0.98% (green) to the long-run return:
+    //   red/black edge 6.67% -> 6.04%, green edge 6.67% -> 5.69% (before the 0.5% jackpot contribution).
+    // Admins can force the next round to be a bonus round (marked "admin-triggered"); the result still comes from the seed.
     bonus: {
-      chance: 0.01,
-      counts: { green: 1, red: 7, black: 7, dead: 15 },
-      payout: { red: 4, black: 4, green: 28 },
+      chance: 1 / 150,
+      payout: { red: 4, black: 4, green: 36 },
     },
   },
   // Mega Roulette: one shared wheel, bet on a multiplier. A win pays the multiplier on top of the stake

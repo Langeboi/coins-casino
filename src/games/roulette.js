@@ -2,9 +2,9 @@
 // Every round gets a fresh server seed; its SHA-256 hash is public while bets are open and the seed is
 // revealed once the round is settled. Result = HMAC-SHA256(serverSeed, "roulette:<roundId>:0"), the same
 // formula as fair.js with clientSeed "roulette" and nonce = round id.
-// Bonus rounds: the second float of the same HMAC decides whether the round is a bonus round (float < bonus.chance),
-// so it can be shown when betting opens without giving the result away. A bonus round lands on the bonus wheel:
-// slot = floor(float × bonus tiles); 0 green, then the red tiles, then black, then the dark tiles.
+// Bonus rounds: the second float of the same HMAC decides whether the round is a bonus round (float < bonus.chance).
+// It's kept secret while bets are open and shown when betting closes. The wheel and the result formula stay the
+// same; only the payouts go up (bonus.payout).
 const crypto = require('node:crypto');
 const config = require('../config');
 const ledger = require('../ledger');
@@ -26,40 +26,9 @@ function colorOf(slot) {
 const slotFromFloat = (f) => Math.floor(f * config.roulette.slots);
 const rollRound = (serverSeed, roundId) => slotFromFloat(fair.take(serverSeed, 'roulette', roundId, 1)[0]);
 
-// Bonus wheel
+// Bonus round
 const bonusCfg = () => config.roulette.bonus;
-const bonusSlots = () => { const c = bonusCfg().counts; return c.green + c.red + c.black + c.dead; };
-function bonusColorOf(slot) {
-  const c = bonusCfg().counts;
-  if (slot < c.green) return 'green';
-  if (slot < c.green + c.red) return 'red';
-  if (slot < c.green + c.red + c.black) return 'black';
-  return 'dead';
-}
 const bonusFromSeed = (serverSeed, roundId) => !!bonusCfg() && fair.take(serverSeed, 'roulette', roundId, 2)[1] < bonusCfg().chance;
-const rollBonusRound = (serverSeed, roundId) => Math.floor(fair.take(serverSeed, 'roulette', roundId, 1)[0] * bonusSlots());
-// Order of the bonus tiles around the wheel: green in the middle, red and black alternating, dark tiles spread evenly.
-function bonusWheel() {
-  const c = bonusCfg().counts;
-  const n = c.red + c.black + c.dead;
-  const reds = Array.from({ length: c.red }, (_, i) => c.green + i);
-  const blacks = Array.from({ length: c.black }, (_, i) => c.green + c.red + i);
-  const deads = Array.from({ length: c.dead }, (_, i) => c.green + c.red + c.black + i);
-  const out = [];
-  let turn = 0;
-  for (let i = 0; i < n; i++) {
-    const dead = Math.floor(((i + 1) * c.dead) / n) > Math.floor((i * c.dead) / n);
-    if (dead && deads.length) out.push(deads.shift());
-    else {
-      let from = turn++ % 2 === 0 ? reds : blacks;
-      if (!from.length) from = reds.length ? reds : blacks.length ? blacks : deads;
-      out.push(from.shift());
-    }
-  }
-  const mid = Math.floor(out.length / 2);
-  out.splice(mid, 0, ...Array.from({ length: c.green }, (_, i) => i));
-  return out;
-}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS roulette_rounds (
@@ -114,7 +83,7 @@ function createRoulette(db, { now = Date.now } = {}) {
       const seed = crypto.randomBytes(32).toString('hex');
       const id = Number(db.prepare('INSERT INTO roulette_rounds (server_seed, server_seed_hash, starts_at, betting_ends_at) VALUES (?, ?, ?, ?)')
         .run(seed, fair.sha256(seed), t, t + bettingMs).lastInsertRowid);
-      // Decided (and shown) when betting opens. The seed's own trigger wins over an admin's request, which then
+      // Decided when the round opens, shown to players only once betting closes. The seed's own trigger wins over an admin's request, which then
       // waits for the next non-bonus round.
       let source = bonusFromSeed(seed, id) ? 'seed' : null;
       if (!source && bonusCfg() && jackpotRow().bonus_pending) {
@@ -125,7 +94,7 @@ function createRoulette(db, { now = Date.now } = {}) {
     });
   }
 
-  // Admin: make the next round a bonus round. It's announced when that round opens for betting.
+  // Admin: make the next round a bonus round. Like any bonus round, players see it once that round's betting closes.
   function triggerBonus() {
     if (!bonusCfg()) throw new AppError('Bonus rounds are turned off');
     db.prepare('UPDATE roulette_jackpot SET bonus_pending = 1 WHERE id = 1').run();
@@ -135,12 +104,13 @@ function createRoulette(db, { now = Date.now } = {}) {
     db.prepare('UPDATE roulette_jackpot SET bonus_pending = 0 WHERE id = 1').run();
     return { pending: false };
   }
+  const adminState = () => ({ pending: !!jackpotRow().bonus_pending });
 
   function settle(round) {
     tx(db, () => {
       const isBonus = !!round.bonus;
-      const slot = isBonus ? rollBonusRound(round.server_seed, round.id) : rollRound(round.server_seed, round.id);
-      const color = isBonus ? bonusColorOf(slot) : colorOf(slot);
+      const slot = rollRound(round.server_seed, round.id);
+      const color = colorOf(slot);
       const pays = isBonus ? bonusCfg().payout : cfg.payout;
       const jp = jackpotRow();
       let pool = jp.amount + cfg.jackpot.dripPerRound;
@@ -232,7 +202,7 @@ function createRoulette(db, { now = Date.now } = {}) {
       closingSeconds: cfg.closingSeconds || 0,
       spinSeconds: cfg.spinSeconds,
       payout: cfg.payout,
-      bonus: bonusCfg() ? { chance: bonusCfg().chance, payout: bonusCfg().payout, counts: bonusCfg().counts, wheel: bonusWheel() } : null,
+      bonus: bonusCfg() ? { chance: bonusCfg().chance, payout: bonusCfg().payout } : null,
       round: null,
       bets: { red: [], green: [], black: [] },
       history: db.prepare("SELECT id, slot, color, bonus FROM roulette_rounds WHERE status = 'settled' ORDER BY id DESC LIMIT 30").all(),
@@ -241,8 +211,11 @@ function createRoulette(db, { now = Date.now } = {}) {
     };
     if (r) {
       const settled = r.status === 'settled';
+      const phase = settled ? 'spinning' : t >= r.betting_ends_at ? 'closing' : 'betting';
+      // A bonus round stays a secret until betting has closed.
+      const bonusShown = phase !== 'betting' && r.bonus ? r.bonus : null;
       out.round = {
-        id: r.id, bonus: r.bonus || null, payout: r.bonus ? bonusCfg().payout : cfg.payout, phase: settled ? 'spinning' : t >= r.betting_ends_at ? 'closing' : 'betting', hash: r.server_seed_hash,
+        id: r.id, bonus: bonusShown, payout: bonusShown ? bonusCfg().payout : cfg.payout, phase, hash: r.server_seed_hash,
         bettingEndsAt: r.betting_ends_at, spinsAt: r.betting_ends_at + closingMs, nextRoundAt: r.betting_ends_at + closingMs + spinMs,
         ...(settled ? { slot: r.slot, color: r.color, serverSeed: r.server_seed, jackpotPaid: r.jackpot_paid } : {}),
       };
@@ -264,17 +237,16 @@ function createRoulette(db, { now = Date.now } = {}) {
     const settledIds = (from) => db.prepare("SELECT COUNT(*) AS n FROM roulette_rounds WHERE status = 'settled' AND id > ?").get(from).n;
     out.spinsSinceBonus = settledIds(lastBonus?.id ?? 0);
     out.lastBonusRound = lastBonus?.id ?? null;
-    out.bonusPending = !!jackpotRow().bonus_pending;
     return out;
   }
 
   let timer = null;
   const safeTick = () => { try { tick(); } catch (e) { console.error('roulette tick failed:', e); } };
   return {
-    tick, placeBet, state, triggerBonus, cancelBonus,
+    tick, placeBet, state, triggerBonus, cancelBonus, adminState,
     start() { if (!timer) { safeTick(); timer = setInterval(safeTick, 250); timer.unref(); } },
     stop() { clearInterval(timer); timer = null; },
   };
 }
 
-module.exports = { createRoulette, colorOf, slotFromFloat, rollRound, bonusColorOf, bonusFromSeed, rollBonusRound, bonusWheel, bonusSlots };
+module.exports = { createRoulette, colorOf, slotFromFloat, rollRound, bonusFromSeed };
