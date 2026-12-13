@@ -39,6 +39,58 @@ which is right for one server.
 Redis being down never breaks a request; the site carries on with per-server live updates and limits until it
 is back.
 
+## The game engine: one leader, standbys that take over
+
+The shared games (Roulette, Mega Roulette, Crash, Jackpot), chat rain, wager races, the blockchain watcher and
+the play-mode bots must run in one process, or two servers would each settle the same round. `src/engine.js`
+picks that process:
+
+- Every server tries to take one Postgres advisory lock. The one that gets it is the **leader** and runs those
+  loops. The others are **standbys**: they serve players (bets, cash-outs, chat, wallet) and don't drive rounds.
+- The lock belongs to the leader's database connection. If the leader crashes, is stopped or loses the database,
+  Postgres releases it and a standby takes over within `ENGINE_POLL_MS` (2 s by default; the test sees about 0.2 s
+  with 300 ms). The round in progress is in the database, so the new leader carries on with it.
+- Each round step runs in one transaction, so even if two servers stepped a round at the same moment, it would
+  only be settled once.
+- `ENGINE=off` makes a server web-only: it never leads. Useful for a server you want to keep light.
+- `GET /api/health` answers `{"ok":true,"engine":"leader"|"standby","db":"pg"}`, for load balancer health checks.
+- Server clocks must agree (rounds close at a timestamp): keep NTP on (`timedatectl` shows "System clock
+  synchronized: yes" on Ubuntu).
+
+With SQLite there is just one server, and it is always the leader, as before.
+
+## Load balancer and several servers
+
+`deploy/nginx.conf` is an nginx example for several app servers. No sticky sessions are needed: logins are in
+Postgres and live updates go through Redis, so any server can answer any request. Long-polls hold a request for
+up to 25 s, so `proxy_read_timeout` is 60 s.
+
+Every app server needs:
+
+- the same code version and the same `.env` (same `KYC_ENCRYPTION_KEY`, `DATABASE_URL`, `REDIS_URL`, payment keys);
+- `TRUST_PROXY=1` and `HOST` set to an address nginx can reach (firewall port 3000 so only nginx can);
+- **the same KYC files**: `KYC_STORAGE_DIR` must be shared storage (an NFS mount, or all app servers on one
+  machine pointing at one folder). Uploaded documents are files, not database rows.
+
+### Try it locally with Docker
+
+```bash
+docker compose up --build        # Postgres, Redis, 3 app servers, nginx: http://localhost:8080
+docker compose up --build --scale app=5
+curl localhost:8080/api/health   # run it a few times: one server says leader
+docker kill coins-casino-app-1   # if that one is the leader, watch another take over
+docker compose down -v           # stop and delete the test data
+```
+
+It runs in play mode with 20 bots and test passwords, so it is for trying things, not for production.
+
+### Tests
+
+`test/multinode.test.js` starts two real servers on one database and one Redis and checks that a login on one
+works on the other, a crash bet on one wakes a long-poll on the other, rate limits count across both, exactly
+one runs the engine, and killing it hands over to the other with the ledger intact. It runs with `npm run test:pg`
+when `TEST_REDIS_URL` is set, and is skipped by plain `npm test`.
+
 Running the tests on Postgres (each test file gets its own schema in that database):
 
 ```bash
@@ -119,3 +171,46 @@ sudo -u postgres pg_dump -Fc casino > /srv/casino/backups/casino-$(date +%F).dum
 ```
 
 Keep `casino.db` and the snapshot until you are happy, then move them off the server (they hold player data).
+
+## Adding Redis and a second server
+
+Do this after the Postgres move above has run for a while without problems.
+
+**1. Redis** on the database machine (or its own):
+
+```bash
+sudo apt install -y redis-server
+sudo systemctl enable --now redis-server
+redis-cli ping            # PONG
+```
+
+Redis listens on 127.0.0.1 only by default. If the app servers are other machines, set `bind` to the LAN address
+and a `requirepass` in `/etc/redis/redis.conf`, restart it, and use `redis://:PASSWORD@10.0.0.10:6379`.
+
+**2. Postgres reachable from the other servers** (skip if every app server is on the same machine). In
+`/etc/postgresql/16/main/postgresql.conf` set `listen_addresses = 'localhost,10.0.0.10'` (your LAN IP), and add to
+`/etc/postgresql/16/main/pg_hba.conf`:
+
+```
+host  casino  casino  10.0.0.0/24  scram-sha-256
+```
+
+then `sudo systemctl restart postgresql`, and in each server's `.env` use that IP in `DATABASE_URL`.
+
+**3. On every app server**, add to `.env`:
+
+```
+REDIS_URL=redis://127.0.0.1:6379
+TRUST_PROXY=1
+```
+
+and restart: `sudo -u casino pm2 restart casino --update-env`. The log says either
+`Game engine: this server is the leader` or `... standby`.
+
+**4. A second app server:** set it up like the first (SECURITY.md, sections 2.1 to 2.3), copy the same `.env`, make
+`KYC_STORAGE_DIR` a shared folder, and start it with pm2. Keep using fork mode with one process per server: to use
+more CPU cores on one machine, start a second pm2 process on another port (`PORT=3001`) rather than cluster mode.
+
+**5. nginx in front:** use `deploy/nginx.conf`, with one `server` line per app server, then
+`sudo nginx -t && sudo systemctl reload nginx`. If you use Caddy instead, list the same addresses in
+`reverse_proxy 10.0.0.11:3000 10.0.0.12:3000 { lb_policy least_conn }`.

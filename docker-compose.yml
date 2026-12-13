@@ -1,0 +1,51 @@
+# Local multi-server test: Postgres, Redis, three app servers and nginx in front.
+#   docker compose up --build            then open http://localhost:8080
+#   docker compose up --build --scale app=5    (as many app servers as you like)
+#   docker compose stop app-1  ... or kill whichever /api/health calls "leader" to watch a standby take over
+# Play mode with fake deposits and 20 betting bots. Not a production setup (passwords are in this file).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: casino
+      POSTGRES_PASSWORD: casino
+      POSTGRES_DB: casino
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U casino"]
+      interval: 2s
+      retries: 30
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+  app:
+    build: .
+    scale: 3
+    environment:
+      MODE: play
+      HOST: 0.0.0.0
+      PORT: "3000"
+      TRUST_PROXY: "1"
+      PUBLIC_URL: http://localhost:8080
+      DATABASE_URL: postgres://casino:casino@postgres:5432/casino
+      REDIS_URL: redis://redis:6379
+      BOTS: "20"
+      # Every server must read the same KYC files: one shared volume here, shared storage (NFS etc.) in production.
+      KYC_STORAGE_DIR: /data/kyc
+    volumes: [kyc:/data/kyc]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+  nginx:
+    image: nginx:1.27
+    ports: ["8080:80"]
+    volumes: ["./deploy/nginx-docker.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on: [app]
+volumes:
+  pgdata:
+  kyc:

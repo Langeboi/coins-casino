@@ -153,7 +153,10 @@ function createRoulette(db, { now = Date.now } = {}) {
   }
 
   // Advances the round state machine. Safe to call as often as you like.
-  function tick() {
+  // One transaction, so the state it reads can't change under it, even if two servers tick at once (e.g. a
+  // standby that just took over while a request on the old leader was still finishing).
+  function tick() { return tx(db, tickOnce); }
+  function tickOnce() {
     const t = now();
     let r = current();
     if (!r) return newRound(t);

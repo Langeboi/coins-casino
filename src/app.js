@@ -49,21 +49,35 @@ const towers = require('./games/towers');
 const coinflip = require('./games/coinflip');
 const jackpot = require('./games/jackpot');
 
-function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
+// opts.engine (server.js): the shared-game loops only start on the engine leader (src/engine.js). Without one
+// (tests, scripts) they start right away, as on a single server.
+// On Postgres the set-up (tables, first rows) runs in one transaction, so servers starting at the same moment
+// take turns instead of racing each other.
+function createApp(args) {
+  return args.db.dialect === 'pg' ? tx(args.db, () => buildApp(args)) : buildApp(args);
+}
+
+function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   const app = express();
+  const engine = opts.engine || null;
+  const loops = [];
+  const loop = (table) => { loops.push(table); return table; };
+  // Request handlers that nudge a round forward (crash, jackpot) only do so on the leader; elsewhere the
+  // leader's loop moves it within a few hundred ms.
+  const nudge = (table) => { if (!engine || engine.isLeader()) table.tick(); };
   const wallet = createWallet(db, payments);
   app.locals.wallet = wallet;
   // Self-hosted deposits: the blockchain watcher (started by server.js, or by tests with runOnce()).
   if (payments instanceof SelfHostedProvider) app.locals.chainWatcher = createChainWatcher({ db, wallet, provider: payments });
   const kyc = createKyc(db);
   const rouletteTable = roulette.createRoulette(db);
-  rouletteTable.start();
+  loop(rouletteTable);
   app.locals.roulette = rouletteTable;
   const megaTable = mega.createMega(db);
-  megaTable.start();
+  loop(megaTable);
   app.locals.mega = megaTable;
   const crashTable = crash.createCrash(db);
-  crashTable.start();
+  loop(crashTable);
   app.locals.crash = crashTable;
   // Live chat. Bots and announcements hook in through app.locals.chat.postAs() / onMessage() (README: Adding bots).
   const chat = createChat(db);
@@ -73,16 +87,16 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   const coinflipTable = coinflip.createCoinflip(db);
   app.locals.coinflip = coinflipTable;
   const jackpotTable = jackpot.createJackpot(db, { chat });
-  jackpotTable.start();
+  loop(jackpotTable);
   app.locals.jackpot = jackpotTable;
   const support = createSupport(db);
   // Promotions: chat rain, wager races, promo codes, reloads, the daily case and achievements (all pay through rewards.js).
   rewards.init(db);
   const rain = createRain(db, chat);
-  rain.start();
+  loop(rain);
   app.locals.rain = rain;
   const races = createRaces(db, chat);
-  races.start();
+  loop(races);
   app.locals.races = races;
   const promos = createPromos(db);
   const perks = createPerks(db);
@@ -136,6 +150,8 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     next();
   };
 
+  // For load balancers and the multi-server test: is this server up, and does it run the shared rounds?
+  app.get('/api/health', (req, res) => res.json({ ok: true, engine: engine ? engine.role() : 'leader', db: db.dialect || 'sqlite', pid: process.pid }));
   app.get('/api/config', (req, res) => res.json({
     ...build.status(),
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, surge: surge.rules(), crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers, pvp: config.pvp, coinflip: config.coinflip, jackpot: config.jackpot,
@@ -183,7 +199,7 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     const heldFrom = Date.now();
     crashTable.waitForChange(req.query.v, 15_000).then(() => {
       if (!open) return;
-      crashTable.tick();
+      nudge(crashTable);
       // How long the request waited here for a change, so the browser can tell it from network time (public/clock.js).
       res.json({ ...crashTable.state(userId), heldMs: Date.now() - heldFrom });
     }).catch(next);
@@ -200,7 +216,7 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     }).catch(next);
   };
   app.get('/api/games/coinflip/state', longPoll(coinflipTable));
-  app.get('/api/games/jackpot/state', longPoll(jackpotTable, () => jackpotTable.tick()));
+  app.get('/api/games/jackpot/state', longPoll(jackpotTable, () => nudge(jackpotTable)));
   // Public: chat. Long-poll like crash: pass ?v=<version> and it answers on the next message or after 25 s.
   app.get('/api/chat', (req, res, next) => {
     const s = auth.fromToken(db, req.cookies.sid), viewer = s?.user;
@@ -339,13 +355,13 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   app.use('/api/games', limit('games', 600, MIN, byUser)); // ~10 bets a second
   app.post('/api/games/roulette/bet', wrap((req) => rouletteTable.placeBet(req.user.id, req.body || {})));
   app.post('/api/games/mega/bet', wrap((req) => megaTable.placeBet(req.user.id, req.body || {})));
-  app.post('/api/games/crash/bet', wrap((req) => { crashTable.tick(); return crashTable.placeBet(req.user.id, req.body || {}); }));
-  app.post('/api/games/crash/cashout', wrap((req) => { crashTable.tick(); return crashTable.cashout(req.user.id); }));
+  app.post('/api/games/crash/bet', wrap((req) => { nudge(crashTable); return crashTable.placeBet(req.user.id, req.body || {}); }));
+  app.post('/api/games/crash/cashout', wrap((req) => { nudge(crashTable); return crashTable.cashout(req.user.id); }));
   app.post('/api/games/coinflip', wrap((req) => coinflipTable.create(req.user.id, req.body || {})));
   app.post('/api/games/coinflip/:id/join', wrap((req) => coinflipTable.join(req.user.id, req.params.id)));
   app.post('/api/games/coinflip/:id/bot', wrap((req) => coinflipTable.callBot(req.user.id, req.params.id)));
   app.post('/api/games/coinflip/:id/cancel', wrap((req) => coinflipTable.cancel(req.user.id, req.params.id)));
-  app.post('/api/games/jackpot/enter', wrap((req) => { jackpotTable.tick(); return jackpotTable.enter(req.user.id, req.body || {}); }));
+  app.post('/api/games/jackpot/enter', wrap((req) => { nudge(jackpotTable); return jackpotTable.enter(req.user.id, req.body || {}); }));
   app.post('/api/games/jackpot/leave', wrap((req) => jackpotTable.leave(req.user.id)));
   app.post('/api/games/dice', wrap((req) => dice.play(db, req.user.id, req.body || {})));
   app.post('/api/games/plinko', wrap((req) => plinko.play(db, req.user.id, req.body || {})));
@@ -622,6 +638,12 @@ function createApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     const status = err instanceof AppError ? err.status : 500;
     res.status(status).json({ error: err instanceof AppError ? err.message : 'Something went wrong', ...(err instanceof AppError ? err.extra : null) });
   });
+  // Shared-game loops: now, or once this server becomes the engine leader.
+  const startLoops = () => { for (const t of loops) t.start(); };
+  if (engine) {
+    engine.onLeader(startLoops);
+    engine.onStop(() => { for (const t of loops) t.stop(); });
+  } else startLoops();
   return app;
 }
 

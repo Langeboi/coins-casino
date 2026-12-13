@@ -119,7 +119,10 @@ function createJackpot(db, { now = Date.now, chat = null } = {}) {
   }
 
   // Advances the round. Safe to call as often as you like.
-  function tick() {
+  // One transaction, so the state it reads can't change under it, even if two servers tick at once (e.g. a
+  // standby that just took over while a request on the old leader was still finishing).
+  function tick() { return tx(db, tickOnce); }
+  function tickOnce() {
     const r = current();
     if (!r) return newRound();
     if (r.status === 'countdown' && now() >= r.ends_at) return settle(r);
