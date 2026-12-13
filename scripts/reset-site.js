@@ -46,6 +46,10 @@ function serverRunning() {
 }
 
 (async () => {
+  if (process.env.DATABASE_URL) {
+    console.error('This reset works on the SQLite file only. On Postgres: back up with pg_dump first (docs/scaling.md), then ask for a Postgres version of this script.');
+    process.exit(1);
+  }
   if (!fs.existsSync(dbPath)) { console.error(`No database at ${dbPath}. Run this from the app folder (or set DB_PATH).`); process.exit(1); }
   if (apply && await serverRunning()) {
     console.error(`Something is answering on port ${config.PORT}. Stop the server first (pm2 stop <name>), then run this again.`);
