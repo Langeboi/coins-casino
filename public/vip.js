@@ -166,7 +166,7 @@ async function renderVipCard(el) {
     ${s ? `<div class="vip-me">${levelBadge(s.level, 'big')}<div style="flex:1;min-width:0"><div class="bm-title">Level ${s.level.toLocaleString()} <span style="color:${esc(s.tier.color)}">${esc(s.tier.name)}</span>
       <span class="vip-perk-chips">${s.perks.rakebackBoost ? `<span class="vip-chip">+${fmtShare(s.perks.rakebackBoost)} rakeback</span>` : ''}<span class="vip-chip">${fmtShare(s.perks.levelUp)} level-up</span></span></div>${levelProgressHtml(s)}</div></div>` : ''}
     <h3>Tiers and perks</h3>
-    <div class="table-scroll"><table class="list vip-tiers"><tr><th>Tier</th><th>Levels</th><th>Total wagered</th><th>Rakeback boost</th><th>Level-up reward</th><th>Tier-up bonus</th></tr>${tiers}</table></div>
+    <div class="table-scroll"><table class="list vip-tiers"><tr><th>Tier</th><th>Levels</th><th>Wagered</th><th>Rakeback</th><th>Level-up</th><th>Tier-up</th></tr>${tiers}</table></div>
     <p class="muted small"><b>Level-up reward:</b> every time you reach a new level you get this share of the house edge on the bets you made since your last level-up. <b>Tier-up bonus:</b> reaching a new tier also pays ${fmtShare(v.tierUp)} of the edge on everything you bet in the tier before. <b>Rakeback boost:</b> added on top of your weekly rakeback share. Rewards are claimed from the balance at the top.</p>
     <div class="vip-cols">
       <div><h3>Rakeback</h3>
