@@ -393,7 +393,7 @@ async function renderAdminPayments(el, view = 'pending') {
       ${recent.slice(0, 50).map((d) => `<tr><td class="mono small">${d.id}</td><td>${esc(fmtWhen(d.created_at))}</td><td>${esc(d.first_name)} ${esc(d.last_name)}<div class="small muted">${esc(d.email)}</div></td>
         <td>${d.coins_credited || d.coins_requested ? `<b>◎ ${coins(d.coins_credited || d.coins_requested)}</b>` : '–'}<div class="small muted">${esc(fmtCrypto(d.crypto_paid || d.crypto_amount || ''))} ${esc(d.currency)}</div></td>
         <td>${walletPill(d.status)}${d.confirmations != null && d.status === 'confirming' ? `<div class="small muted">${d.confirmations} conf.</div>` : ''}</td><td>${txLink(d.currency, d.tx_hash)}</td>
-        <td><a href="#" class="small" data-timeline="deposit:${d.id}">Timeline</a></td></tr>
+        <td><a href="#" class="link small" data-timeline="deposit:${d.id}">Timeline</a></td></tr>
         <tr data-tlrow="deposit:${d.id}" hidden><td colspan="7"><div data-tlbox="deposit:${d.id}"></div></td></tr>`).join('')}</table></div>` : '<p class="muted">No deposits yet.</p>'}
   </div>
   ${ch ? depositWalletsCard(ch) : ''}`;
@@ -445,10 +445,10 @@ async function renderAdminPayments(el, view = 'pending') {
 const SOURCE_LABEL = { chain: 'Blockchain', webhook: 'Provider', player: 'Player', admin: 'Admin', system: 'System' };
 function paymentTimeline(p) {
   const steps = p.timeline.length ? p.timeline.map((e) => `<tr><td class="small">${esc(fmtWhen(e.created_at))}</td>
-    <td>${e.from_status ? `${walletPill(e.from_status)} → ` : ''}${walletPill(e.to_status)}</td>
+    <td>${e.from_status && e.from_status !== e.to_status ? `${walletPill(e.from_status)} → ` : ''}${walletPill(e.to_status)}</td>
     <td class="small">${e.confirmations != null ? `${e.confirmations} conf.` : ''}</td>
     <td class="small mono">${e.crypto ? esc(fmtCrypto(e.crypto)) : ''}${e.coins ? ` ◎ ${coins(e.coins)}` : ''}</td>
-    <td class="small">${esc(SOURCE_LABEL[e.source] || e.source)}${e.actor_email ? ` · ${esc(e.actor_email)}` : ''}</td><td class="small">${esc(e.note || '')}</td></tr>`).join('')
+    <td class="small">${esc(SOURCE_LABEL[e.source] || e.source)}${e.actor_email ? ` · ${esc(e.actor_email)}` : ''}</td><td class="small">${esc(String(e.note || '').replace(/\b([0-9a-fA-Fx]{10})[0-9a-fA-F]{16,}([0-9a-fA-F]{8})\b/g, '$1…$2'))}</td></tr>`).join('')
     : '<tr><td colspan="6" class="muted small">No timeline (this payment is older than the timeline).</td></tr>';
   const led = p.ledger.length ? p.ledger.map((t) => `<span class="flag ${t.amount >= 0 ? 'flag-ok' : 'flag-warn'}">${esc(t.type)} ${t.amount >= 0 ? '+' : ''}${coins(t.amount)}</span>`).join(' ') : '<span class="muted small">none</span>';
   return `<div class="tscroll" style="margin:8px 0"><table class="list"><tr><th>When (UTC)</th><th>Step</th><th>Conf.</th><th>Amount</th><th>Source</th><th>Note</th></tr>${steps}</table></div>
@@ -496,7 +496,7 @@ function adminWithdrawalCard(w, rates, manual, view) {
       <div class="wd-amt">${coinIcon(w.currency, 36)}<div><div class="wd-coins">◎ ${coins(net)}</div>
         ${w.fee ? `<div class="small"><span class="flag flag-warn">◎ ${coins(w.coins)} − ◎ ${coins(w.fee)} early-withdrawal fee</span></div>` : ''}
         <div class="muted small">${r && view === 'pending' ? `≈ <b class="mono">${esc(fmtCrypto(net / 100 / perUsd() / r))} ${esc(sym)}</b> now` : ''}${w.crypto_amount ? ` · sent ${esc(fmtCrypto(w.crypto_amount))} ${esc(sym)}` : ''}</div></div></div>
-      <div class="wd-meta"><span class="muted small">#${w.id} · ${esc(fmtWhen(w.created_at))} UTC</span> ${walletPill(w.status)} <a href="#" class="small" data-timeline="withdrawal:${w.id}">Timeline</a></div>
+      <div class="wd-meta"><span class="muted small">#${w.id} · ${esc(fmtWhen(w.created_at))} UTC</span> ${walletPill(w.status)} <a href="#" class="link small" data-timeline="withdrawal:${w.id}">Timeline</a></div>
     </div>
     <div data-tlbox="withdrawal:${w.id}" hidden></div>
     <div class="wd-body">
