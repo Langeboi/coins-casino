@@ -34,9 +34,9 @@ test('level curve: starts at 0, each level costs more, 2000+ reachable, no cap',
 test('rakeback never pays more than the house edge', () => {
   for (const [, share] of config.rakeback.weekly) assert.ok(share > 0 && share < 100);
   for (const [game, edge] of Object.entries(config.rakeback.edge)) assert.ok(edge <= 0.062, game);
-  assert.strictEqual(vip.rateFor(0).share, 5);
-  assert.strictEqual(vip.rateFor(6_000_00 - 1).share, 5);
-  assert.strictEqual(vip.rateFor(6_000_00).share, 7.5);
+  assert.strictEqual(vip.rateFor(0).share, 3);
+  assert.strictEqual(vip.rateFor(6_000_00 - 1).share, 3);
+  assert.strictEqual(vip.rateFor(6_000_00).share, 4);
   assert.strictEqual(vip.rateFor(1e12).next, null);
   // Monday 00:00 UTC
   const ws = new Date(vip.weekStart(Date.UTC(2026, 11, 12, 15)));
@@ -49,29 +49,29 @@ test('wagering accrues level + rakeback, claim pays it to the ledger', async () 
     VALUES ('a@x.dk', 'x', 'A', 'B', '1990-01-01', 's', 'c', '1', 'DK')`).run().lastInsertRowid);
   tx(db, () => ledger.post(db, id, 'admin_adjustment', 12_000_00, 'test'));
   const t = Date.UTC(2026, 11, 8);
-  // 4,800 Coins on a 6% game at 5% of edge = 14.40 Coins. Many tiny bets still add up (kept in thousandths of a cent).
+  // 4,800 Coins on a 6% game at 3% of edge = 8.64 Coins. Many tiny bets still add up (kept in thousandths of a cent).
   tx(db, () => { for (let i = 0; i < 4000; i++) vip.onWager(db, id, 120, 'dice', t); });
   let s = vip.status(db, id, t);
   assert.strictEqual(s.wagered, 4_800_00);
   assert.strictEqual(s.level, vip.levelFor(4_800_00));
-  assert.strictEqual(s.rakeback.available, 1440);
+  assert.strictEqual(s.rakeback.available, 864);
   assert.strictEqual(s.rakeback.weekWagered, 4_800_00);
   // Crossing 6,000 Coins this week raises the share for the next bets.
   tx(db, () => vip.onWager(db, id, 1_200_00, 'dice', t));
-  assert.strictEqual(vip.status(db, id, t).rakeback.share, 7.5);
-  tx(db, () => vip.onWager(db, id, 1_200_00, 'blackjack', t)); // 0.5% edge x 7.5% = 0.45 Coins
+  assert.strictEqual(vip.status(db, id, t).rakeback.share, 4);
+  tx(db, () => vip.onWager(db, id, 1_200_00, 'blackjack', t)); // 0.5% edge x 4% = 0.24 Coins
   s = vip.status(db, id, t);
-  assert.strictEqual(s.rakeback.available, 1440 + 360 + 45);
+  assert.strictEqual(s.rakeback.available, 864 + 216 + 24);
   // A new week starts again at the bottom rate, keeps the unclaimed rakeback.
   const next = vip.status(db, id, t + 7 * 86_400_000);
   assert.strictEqual(next.rakeback.weekWagered, 0);
-  assert.strictEqual(next.rakeback.share, 5);
-  assert.strictEqual(next.rakeback.available, 1845);
+  assert.strictEqual(next.rakeback.share, 3);
+  assert.strictEqual(next.rakeback.available, 1104);
 
   const before = ledger.balance(db, id);
   const r = tx(db, () => vip.claim(db, id));
-  assert.strictEqual(r.claimed, 1845);
-  assert.strictEqual(ledger.balance(db, id), before + 1845);
+  assert.strictEqual(r.claimed, 1104);
+  assert.strictEqual(ledger.balance(db, id), before + 1104);
   assert.throws(() => tx(db, () => vip.claim(db, id)), /No rakeback/);
   assert.ok(ledger.audit(db).ok);
 });
@@ -100,9 +100,9 @@ test('API: /api/vip, claim, level on /api/me and in chat', async () => {
     const s = (await c('/api/vip')).data;
     assert.strictEqual(s.wagered, 1_200_00);
     assert.strictEqual(s.level, 3);
-    assert.strictEqual(s.rakeback.available, 360); // 1,200 x 6% x 5%
+    assert.strictEqual(s.rakeback.available, 216); // 1,200 x 6% x 3%
     const cl = await c('/api/vip/rakeback/claim', { method: 'POST' });
-    assert.strictEqual(cl.data.claimed, 360);
+    assert.strictEqual(cl.data.claimed, 216);
     assert.strictEqual((await c('/api/me')).data.level.level, 3);
     await c('/api/chat', { method: 'POST', body: { text: 'hello' } });
     const msg = (await c('/api/chat')).data.messages.find((m) => m.text === 'hello');

@@ -75,6 +75,8 @@ function createRoulette(db, { now = Date.now } = {}) {
   addCol('roulette_jackpot', 'bonus_pending', 'INTEGER NOT NULL DEFAULT 0');
   db.prepare('INSERT OR IGNORE INTO roulette_jackpot (id, amount) VALUES (1, ?)').run(cfg.jackpot.seed);
 
+  // The pool never grows past jackpot.maxPool (a pool already above it, e.g. from before the cap, is left as it is).
+  const capPool = (next, cur) => (cfg.jackpot.maxPool > 0 ? Math.max(cur, Math.min(next, cfg.jackpot.maxPool)) : next);
   const current = () => db.prepare('SELECT * FROM roulette_rounds ORDER BY id DESC LIMIT 1').get();
   const jackpotRow = () => db.prepare('SELECT * FROM roulette_jackpot WHERE id = 1').get();
 
@@ -113,7 +115,7 @@ function createRoulette(db, { now = Date.now } = {}) {
       const color = colorOf(slot);
       const pays = isBonus ? bonusCfg().payout : cfg.payout;
       const jp = jackpotRow();
-      let pool = jp.amount + cfg.jackpot.dripPerRound;
+      let pool = capPool(jp.amount + cfg.jackpot.dripPerRound, jp.amount);
       let streak = color === 'green' ? jp.green_streak + 1 : 0;
       const bets = db.prepare('SELECT * FROM roulette_bets WHERE round_id = ?').all(round.id);
 
@@ -187,7 +189,11 @@ function createRoulette(db, { now = Date.now } = {}) {
       db.prepare(`INSERT INTO roulette_bets (round_id, user_id, color, amount) VALUES (?, ?, ?, ?)
         ON CONFLICT (round_id, user_id, color) DO UPDATE SET amount = amount + excluded.amount`).run(r.id, userId, color, amount);
       const contribution = Math.floor((amount * cfg.jackpot.contributionPercent) / 100);
-      if (contribution > 0) db.prepare('UPDATE roulette_jackpot SET amount = amount + ? WHERE id = 1').run(contribution);
+      if (contribution > 0) {
+        const cur = jackpotRow().amount;
+        const next = capPool(cur + contribution, cur);
+        if (next !== cur) db.prepare('UPDATE roulette_jackpot SET amount = ? WHERE id = 1').run(next);
+      }
       return state(userId);
     });
   }

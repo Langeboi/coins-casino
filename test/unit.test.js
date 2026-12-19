@@ -210,6 +210,31 @@ test('shared roulette: rounds, payouts, jackpot on green streak', () => {
   assert.strictEqual(R.state().round.phase, 'betting');
 });
 
+test('roulette jackpot stops growing at maxPool', () => {
+  const os = require('node:os'), path = require('node:path'), fs = require('node:fs');
+  const config = require('../src/config');
+  const { openDb } = require('../src/db');
+  const { createRoulette } = require('../src/games/roulette');
+  const db = openDb(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'roulcap-')), 'r.db'));
+  const u = Number(db.prepare(`INSERT INTO users (email, password_hash, first_name, last_name, date_of_birth, address_line1, city, postal_code, country)
+    VALUES ('cap@x', 'x', 'Bo', 'Lund', '1990-01-01', 'a', 'b', 'c', 'DK')`).run().lastInsertRowid);
+  const { tx } = require('../src/db');
+  const ledger = require('../src/ledger');
+  tx(db, () => ledger.post(db, u, 'admin_adjustment', 10_000_000_00, 'test'));
+  let t = 1_000_000;
+  const R = createRoulette(db, { now: () => t });
+  const cfg = config.roulette;
+  R.tick();
+  const cap = cfg.jackpot.maxPool;
+  assert.ok(cap > cfg.jackpot.seed);
+  db.prepare('UPDATE roulette_jackpot SET amount = ? WHERE id = 1').run(cap - 10);
+  R.placeBet(u, { color: 'red', amount: 100_000 }); // 0.5% of 100,000 Coins = 500 Coins, but only 0.10 fits
+  assert.strictEqual(R.state().jackpot.amount, cap);
+  t += (cfg.bettingSeconds + cfg.closingSeconds) * 1000; R.tick(); // drip is capped too (unless the jackpot was won)
+  const after = db.prepare('SELECT amount FROM roulette_jackpot WHERE id = 1').get().amount;
+  assert.ok(after === cap || after === cfg.jackpot.seed, String(after));
+});
+
 test('dice returns 94% on every target', () => {
   for (const [dir, t] of [['under', 50], ['over', 49.99], ['under', 2], ['over', 97], ['under', 93], ['over', 6.99], ['under', 0.01]]) {
     const { multiplier, target } = dice.odds(dir, t);

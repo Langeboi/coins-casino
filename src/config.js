@@ -93,7 +93,12 @@ module.exports = {
       streak: 3, // green this many rounds in a row pays the jackpot to that round's green bets
       seed: 1_200_00, // pool restarts here after a payout (1,200 Coins ≈ 100 USD)
       contributionPercent: 0.5, // share of every roulette bet added to the pool (paid by the house)
-      dripPerRound: 60, // 0.60 Coins (≈ 0.05 USD) added every round so the pool keeps counting up; 0 to turn off
+      // 0.20 Coins added every round so the pool keeps counting up; 0 to turn off. Was 0.60 before launch, which on a
+      // quiet site added ~2,500 Coins (≈ 210 USD) a day of house money to a pool nobody was betting into.
+      dripPerRound: 20,
+      // The pool stops growing here (contributions and drip both stop) until it is won. 6,000 Coins ≈ 500 USD.
+      // 0 = no cap.
+      maxPool: 6_000_00,
     },
     // Bonus round: about 1 round in 150 is a bonus round where colors pay 4x and green 36x (same wheel, same result
     // formula). Whether a round is a bonus round comes from its seed (second float < chance) and stays secret until
@@ -304,7 +309,7 @@ module.exports = {
     enabled: true,
     daily: [[5, 1_00], [10, 2_00], [25, 5_00], [50, 10_00], [100, 20_00], [150, 40_00], [400, 100_00], [1000, 200_00]],
     weekly: [[5, 6_00], [10, 12_00], [25, 30_00], [50, 60_00], [100, 120_00], [150, 240_00], [400, 600_00], [1000, 1_200_00]],
-    capEdgeShare: 0.1,
+    capEdgeShare: 0.05, // was 0.1 before launch
     mode: 'cash',
   },
   // Daily free case: one free open per day (UTC) for players who have deposited and reached minLevel.
@@ -345,23 +350,25 @@ module.exports = {
     // at a profit, blackjack included.
     //   rakebackBoost - percentage points added to the weekly rakeback share (Gold on the 5% step gets 7%)
     //   levelUp       - % of the edge on bets made since the last level-up, paid out at each new level
+    // Launch values (Dec 2026): about half of the pre-launch numbers (boost 0-5, level-up 0.5-2%, tier-up 1%).
     perks: [
-      { rakebackBoost: 0, levelUp: 0.5 }, // Unranked
-      { rakebackBoost: 0, levelUp: 0.5 }, // Bronze
-      { rakebackBoost: 1, levelUp: 0.75 }, // Silver
-      { rakebackBoost: 2, levelUp: 1 }, // Gold
-      { rakebackBoost: 3, levelUp: 1.25 }, // Platinum
-      { rakebackBoost: 4, levelUp: 1.5 }, // Diamond
-      { rakebackBoost: 5, levelUp: 2 }, // Obsidian
-      { rakebackBoost: 5, levelUp: 2 }, // Legend
+      { rakebackBoost: 0, levelUp: 0.25 }, // Unranked
+      { rakebackBoost: 0, levelUp: 0.25 }, // Bronze
+      { rakebackBoost: 0.5, levelUp: 0.4 }, // Silver
+      { rakebackBoost: 1, levelUp: 0.5 }, // Gold
+      { rakebackBoost: 1.5, levelUp: 0.6 }, // Platinum
+      { rakebackBoost: 2, levelUp: 0.75 }, // Diamond
+      { rakebackBoost: 2.5, levelUp: 1 }, // Obsidian
+      { rakebackBoost: 3, levelUp: 1 }, // Legend
     ],
     // Reaching a new tier also pays this % of the edge on every bet made in the tier before it, on top of the level-up reward.
-    tierUp: 1,
+    tierUp: 0.5,
     minClaim: 1, // cents
   },
   // Worst case for the house (a Legend on the top weekly rakeback step who was referred by an affiliate):
-  // rakeback 20 + 5, level-up 2, tier-up 1, affiliate commission 10 = 38% of the edge. Typical players get
-  // 6-16% back, and the house keeps well over half of its edge on every bet. test/referrals.test.js checks this.
+  // rakeback 10 + 3, level-up 1, tier-up 0.5, affiliate commission 10 = 24.5% of the edge (was 38% before launch).
+  // Typical players get 3-8% back, and the house keeps three quarters of its edge or more on every bet.
+  // test/referrals.test.js checks this.
 
   // Referrals / affiliates. Every player gets a link (/?ref=CODE). Players who sign up with it are theirs for life, and
   // the referrer earns commission = the referred player's stake x the game's house edge x commission %, claimable
@@ -380,10 +387,11 @@ module.exports = {
   // Rakeback: a share of the house edge on every bet is paid back, claimable any time from the balance menu.
   // The share grows with how much the player has wagered this week (weeks start Monday 00:00 UTC).
   // Rakeback = stake x the game's house edge x the share, so it is always a slice of the expected profit:
-  // at 6% edge, 5% -> 0.30% of the stake, 20% -> 1.20%. The house keeps 80-95% of its edge.
+  // at 6% edge, 3% -> 0.18% of the stake, 10% -> 0.60%. The house keeps 90-97% of its edge.
   rakeback: {
     // [weekly wager in cents needed, share of the house edge in %]. 0 / 500 / 2.5k / 10k / 50k / 250k USD.
-    weekly: [[0, 5], [6_000_00, 7.5], [30_000_00, 10], [120_000_00, 12.5], [600_000_00, 15], [3_000_000_00, 20]],
+    // Launch values (Dec 2026); before launch it was 5 / 7.5 / 10 / 12.5 / 15 / 20.
+    weekly: [[0, 3], [6_000_00, 4], [30_000_00, 5], [120_000_00, 6.5], [600_000_00, 8], [3_000_000_00, 10]],
     // House edge used per game. Kept at or below the real edge, so rakeback can never beat the house:
     // blackjack is ~0.6% with perfect strategy, so it earns almost nothing (same reason it counts 10% for the bonus);
     // baccarat's Player (~1.2%) and Banker (~1.1%) bets pay like a real table, so baccarat uses the lower edge.
