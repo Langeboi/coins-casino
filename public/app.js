@@ -548,7 +548,7 @@ function viewLogin(v) {
       <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
       <label id="codewrap" class="hidden">2FA code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
       <button class="btn-primary">Log in</button>
-      <span class="muted">No account? <a href="#/signup" style="color:var(--accent)">Sign up</a></span></div></form></div>`;
+      <span class="muted"><a href="#/forgot" style="color:var(--accent)">Forgot your password?</a> · No account? <a href="#/signup" style="color:var(--accent)">Sign up</a></span></div></form></div>`;
   $('#f').addEventListener('submit', guard(async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
@@ -576,7 +576,7 @@ function viewSignup(v) {
       <label>Country (2-letter code)<input name="country" required maxlength="2" placeholder="DK" autocomplete="country"></label>
       <label>Referral code (optional)<input name="referralCode" value="${esc(savedReferral())}" maxlength="16" spellcheck="false" autocomplete="off"></label>
       <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="welcomeBonus" checked> Claim deposit bonuses: ${(b.depositMatches || [b.matchPercent]).join('% / ')}% on your first ${(b.depositMatches || [1]).length} deposits, up to ${coins(b.maxBonus)} Coins each (${b.wagerMultiplier}x wagering)</label>
-      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acceptTerms" required> I am 18 or older and accept the terms</label>
+      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acceptTerms" required> <span>I am ${state.cfg.minAge || 18} or older and accept the <a href="#/terms" target="_blank" style="color:var(--accent)">terms</a> and <a href="#/privacy" target="_blank" style="color:var(--accent)">privacy policy</a></span></label>
       <button class="btn-primary">Create account</button></div></form></div>`;
   $('#f').addEventListener('submit', guard(async (e) => {
     e.preventDefault();
@@ -674,7 +674,8 @@ async function viewAdmin(v) {
 
 // ------------------------------------------------------------------ Router
 const routes = { lobby: viewLobby, slots: (v, sub) => viewSlots(v, sub), live: (v, sub) => viewLive(v, sub), roulette: viewRoulette, mega: viewMega, crash: viewCrash, dice: viewDice, plinko: viewPlinko, mines: viewMines, limbo: viewLimbo, towers: viewTowers, blackjack: viewBlackjack, surge: viewSurge, baccarat: viewBaccarat, coinflip: viewCoinflip, jackpot: viewJackpot, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, affiliates: viewAffiliates, rewards: viewRewards, races: viewRaces, admin: viewAdmin, stats: (v) => viewStats(v), // viewStats lives in admin-stats.js
-  bets: (v, sub) => viewBets(v, sub), fairness: (v, sub) => viewFairness(v, sub), help: (v, sub) => viewHelp(v, sub), settings: (v) => viewSettings(v) }; // history.js, fairness.js, help.js, settings.js
+  bets: (v, sub) => viewBets(v, sub), fairness: (v, sub) => viewFairness(v, sub), help: (v, sub) => viewHelp(v, sub), settings: (v) => viewSettings(v), // history.js, fairness.js, help.js, settings.js
+  forgot: (v) => viewForgot(v), reset: (v) => viewReset(v), terms: (v) => viewTerms(v), privacy: (v) => viewPrivacy(v) }; // legal.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
   // Desktop (1280px+): the menu button collapses the sidebar to an icon rail (remembered).

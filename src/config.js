@@ -72,6 +72,23 @@ module.exports = {
     pace: String(process.env.BOTS_PACE_MS || '3000-8000').split('-').map(Number),
   },
   MIN_AGE: 18,
+  // Countries (ISO 3166 alpha-2) that can't sign up, deposit or play. Your licence lists the ones you must refuse
+  // (Curaçao licences, for example, usually exclude the US, UK, France, the Netherlands, Spain, Australia and the
+  // Curaçao / Aruba / Bonaire islands, plus sanctioned countries). BLOCKED_COUNTRIES replaces the default list.
+  // GEO_COUNTRY_HEADER names a request header your proxy / CDN fills with the visitor's country (Cloudflare:
+  // cf-ipcountry). When set, visitors from a blocked country can't sign up, log in, deposit or bet either.
+  blockedCountries: (process.env.BLOCKED_COUNTRIES ?? 'US,GB,FR,NL,ES,AU,CW,AW,BQ,SX,IR,KP,CU,SY,RU,BY').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean),
+  geoCountryHeader: (process.env.GEO_COUNTRY_HEADER || '').toLowerCase(),
+  // Operator details shown on the Terms and Privacy pages and in the footer. Fill these in before going live.
+  operator: {
+    name: process.env.OPERATOR_NAME || '',
+    address: process.env.OPERATOR_ADDRESS || '',
+    licence: process.env.LICENSE_NUMBER || '',
+    licensor: process.env.LICENSOR || '', // e.g. "Curaçao Gaming Authority"
+    supportEmail: process.env.SUPPORT_EMAIL || '',
+  },
+  // Outgoing email (password resets): src/mailer.js.
+  mail: { smtpUrl: process.env.SMTP_URL || '', from: process.env.MAIL_FROM || 'FeatureSpins <no-reply@localhost>' },
   COINS_PER_USD: 12,
   MIN_BET: 1_00, // 1 Coin (≈ 0.08 USD)
   // No maximum bet: any stake up to your balance. MAX_AMOUNT is only an overflow guard (keeps
