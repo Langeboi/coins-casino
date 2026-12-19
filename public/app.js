@@ -610,7 +610,8 @@ async function viewAdmin(v) {
     if (e.data?.mfaRequired) { v.innerHTML = `<div class="card"><h1>Admin</h1><p>${esc(e.message)}.</p><button class="btn-primary" id="relog">Log in again</button></div>`; $('#relog').addEventListener('click', guard(async () => { await api('/api/logout', { method: 'POST' }); state.me = null; renderAccount(); location.hash = '#/login'; })); return; }
     throw e;
   }
-  const intOk = integrity.ledger.ok && integrity.auditLog.ok;
+  const pay = integrity.payments || { ok: true, problems: [] };
+  const intOk = integrity.ledger.ok && integrity.auditLog.ok && pay.ok;
   v.innerHTML = `<div id="admin-support"></div><div id="admin-payments"></div><div id="admin-rewards"></div>
     <div class="card"><h1>Roulette bonus round</h1>
       <p class="muted">Makes the next roulette round a bonus round. Like every bonus round, players only see it once that round's betting closes. It's shown as admin-triggered on the table, in bet history and in the fairness verifier, and the result still comes from the round's seed.</p>
@@ -628,7 +629,8 @@ async function viewAdmin(v) {
         <button data-kyc="${u.id}" data-d="retry">Ask for more</button>
         <button class="btn-red" data-kyc="${u.id}" data-d="rejected">Reject</button></div></div>`).join('')}</div>
     <div class="card"><h1>Integrity: ${intOk ? '<span class="win">OK</span>' : '<span class="lose">PROBLEM FOUND</span>'}</h1>
-      <p class="muted">Checks that every balance matches its ledger and that the audit log hasn't been edited.</p>
+      <p class="muted">Checks that every balance matches its ledger, that every deposit and withdrawal matches its ledger rows (credited once, refunded at most once), and that the audit log hasn't been edited.</p>
+      ${pay.ok ? '' : `<p class="lose">Payments that don't match the ledger:</p><ul class="small">${pay.problems.map((p) => `<li>${esc(p.kind)} ${p.id ? `#${p.id}` : p.ref ? esc(p.ref) : ''}: ${esc(p.issue)}${p.error ? ` (${esc(p.error)})` : ''}</li>`).join('')}</ul>`}
       ${integrity.ledger.ok ? '' : `<p class="lose">Balances that don't match the ledger: ${integrity.ledger.mismatches.map((m) => `${esc(m.email)} (${coins(m.balance)} vs ${coins(m.ledger)})`).join(', ')}</p>`}
       ${integrity.auditLog.ok ? '' : `<p class="lose">Audit log broken at entry ${integrity.auditLog.brokenAt}</p>`}</div>
     <div class="card"><h1>Audit log</h1><table class="list"><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>Target</th><th>IP</th></tr>

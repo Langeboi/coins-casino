@@ -84,7 +84,7 @@ test('connected: launch, bet, win, retries, rollback and forged calls', async ()
   const c = client();
   const s = await c('/api/signup', { method: 'POST', body: person('slots@x.dk') });
   const uid = s.data.user?.id ?? db.prepare('SELECT id FROM users WHERE email = ?').get('slots@x.dk').id;
-  tx(db, () => ledger.post(db, uid, 'deposit', 120_00, 'test')); // 120 Coins = 10 USD
+  tx(db, () => ledger.post(db, uid, 'admin_adjustment', 120_00, 'test')); // 120 Coins = 10 USD
 
   assert.strictEqual((await c('/api/casino/launch', { method: 'POST', body: { gameId: 'nope' } })).status, 404);
   const l = await c('/api/casino/launch', { method: 'POST', body: { gameId: 'pp-gates-of-olympus', kind: 'slot' } });

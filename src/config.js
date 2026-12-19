@@ -440,7 +440,9 @@ module.exports = {
     imageOrigins: (process.env.CASINO_IMAGE_ORIGINS || '').split(/\s+/).filter(Boolean),
     sessionHours: 12,
   },
-  deposits: { minCoins: 120_00, maxCoins: 600_000_00, addressMinCoins: Number(process.env.DEPOSIT_ADDRESS_MIN || 12_00), rateCacheSeconds: 60 },
+  // dropAfterHours: a payment seen on chain that hasn't confirmed or been seen again in this long is marked dropped
+  // (fee-replaced, double-spent or reorged out). It goes back to confirming if it shows up again.
+  deposits: { minCoins: 120_00, maxCoins: 600_000_00, addressMinCoins: Number(process.env.DEPOSIT_ADDRESS_MIN || 12_00), rateCacheSeconds: 60, dropAfterHours: Number(process.env.DEPOSIT_DROP_AFTER_HOURS || 72) },
   withdrawals: {
     minCoins: 240_00, // ≈ 20 USD
     requireKyc: true,

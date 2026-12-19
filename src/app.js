@@ -8,6 +8,7 @@ const auth = require('./auth');
 const audit = require('./audit');
 const security = require('./security');
 const ledger = require('./ledger');
+const { reconcile } = require('./reconcile');
 const fair = require('./fair');
 const bonus = require('./bonus');
 const turnover = require('./turnover');
@@ -539,6 +540,8 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   // Self-hosted: each chain's data source, last scan and first address (check it matches your own wallet).
   app.get('/api/admin/chains', wrap(() => ({ provider: app.locals.chainWatcher ? 'selfhosted' : config.MODE === 'play' ? 'mock' : 'nowpayments', chains: app.locals.chainWatcher ? app.locals.chainWatcher.status() : [] })));
   app.get('/api/admin/deposits', wrap((req) => wallet.adminDeposits(req.query.view === 'recent' ? 'recent' : 'held')));
+  // One deposit / withdrawal with its whole timeline and ledger rows.
+  app.get('/api/admin/payments/:kind/:id', wrap((req) => wallet.adminPayment(req.params.kind === 'withdrawal' ? 'withdrawal' : 'deposit', req.params.id)));
   app.post('/api/admin/deposits/:id/resolve', wrap((req) => {
     const id = Number(req.params.id);
     const out = wallet.resolveHeldDeposit(id, req.body?.decision, req.user.id, req.body?.note);
@@ -621,7 +624,7 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   }));
   app.get('/api/admin/audit', wrap(() => audit.recent(db, 200)));
   // Tamper check: every balance equals its ledger, and the audit chain is unbroken.
-  app.get('/api/admin/integrity', wrap(() => ({ ledger: ledger.audit(db), auditLog: audit.verify(db) })));
+  app.get('/api/admin/integrity', wrap(() => ({ ledger: ledger.audit(db), auditLog: audit.verify(db), payments: reconcile(db) })));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   // eslint-disable-next-line no-unused-vars

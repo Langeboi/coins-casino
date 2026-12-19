@@ -56,7 +56,7 @@ async function newUser(c, extra = {}) {
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   return { ...r.data, email, password: 'a-long-password' };
 }
-const fund = (userId, coins) => tx(db, () => ledger.post(db, userId, 'deposit', coins, 'test'));
+const fund = (userId, coins) => tx(db, () => ledger.post(db, userId, 'admin_adjustment', coins, 'test'));
 
 test('session tokens are stored hashed, never in plain text', async () => {
   const c = client();

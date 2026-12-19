@@ -5,6 +5,7 @@ const { openDb } = require('./db');
 const { createApp } = require('./app');
 const ledger = require('./ledger');
 const audit = require('./audit');
+const { reconcile } = require('./reconcile');
 const { MockPaymentProvider, NowPaymentsProvider } = require('./providers/payments');
 const { SelfHostedProvider } = require('./providers/selfhosted');
 const bots = require('./bots');
@@ -52,6 +53,8 @@ console.log(db.dialect === 'pg' ? `Database: Postgres (schema ${db.schema})` : `
 const led = ledger.audit(db), chain = audit.verify(db);
 if (!led.ok) console.error('INTEGRITY ALERT: balances that do not match the ledger:', led.mismatches);
 if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', chain.brokenAt);
+const rec = reconcile(db);
+if (!rec.ok) console.error('INTEGRITY ALERT: deposits / withdrawals that do not match the ledger:', rec.problems);
 
 // Shared rounds, rain, races, the blockchain watcher and bots run on one server only (src/engine.js).
 const engine = createEngine(db);
