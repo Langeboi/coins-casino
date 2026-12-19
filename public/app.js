@@ -548,7 +548,7 @@ function viewLogin(v) {
       <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
       <label id="codewrap" class="hidden">2FA code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
       <button class="btn-primary">Log in</button>
-      <span class="muted">No account? <a href="#/signup" style="color:var(--accent)">Sign up</a></span></div></form></div>`;
+      <span class="muted"><a href="#/forgot" style="color:var(--accent)">Forgot your password?</a> · No account? <a href="#/signup" style="color:var(--accent)">Sign up</a></span></div></form></div>`;
   $('#f').addEventListener('submit', guard(async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
@@ -576,7 +576,7 @@ function viewSignup(v) {
       <label>Country (2-letter code)<input name="country" required maxlength="2" placeholder="DK" autocomplete="country"></label>
       <label>Referral code (optional)<input name="referralCode" value="${esc(savedReferral())}" maxlength="16" spellcheck="false" autocomplete="off"></label>
       <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="welcomeBonus" checked> Claim deposit bonuses: ${(b.depositMatches || [b.matchPercent]).join('% / ')}% on your first ${(b.depositMatches || [1]).length} deposits, up to ${coins(b.maxBonus)} Coins each (${b.wagerMultiplier}x wagering)</label>
-      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acceptTerms" required> I am 18 or older and accept the terms</label>
+      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acceptTerms" required> <span>I am ${state.cfg.minAge || 18} or older and accept the <a href="#/terms" target="_blank" style="color:var(--accent)">terms</a> and <a href="#/privacy" target="_blank" style="color:var(--accent)">privacy policy</a></span></label>
       <button class="btn-primary">Create account</button></div></form></div>`;
   $('#f').addEventListener('submit', guard(async (e) => {
     e.preventDefault();
@@ -610,7 +610,8 @@ async function viewAdmin(v) {
     if (e.data?.mfaRequired) { v.innerHTML = `<div class="card"><h1>Admin</h1><p>${esc(e.message)}.</p><button class="btn-primary" id="relog">Log in again</button></div>`; $('#relog').addEventListener('click', guard(async () => { await api('/api/logout', { method: 'POST' }); state.me = null; renderAccount(); location.hash = '#/login'; })); return; }
     throw e;
   }
-  const intOk = integrity.ledger.ok && integrity.auditLog.ok;
+  const pay = integrity.payments || { ok: true, problems: [] };
+  const intOk = integrity.ledger.ok && integrity.auditLog.ok && pay.ok;
   v.innerHTML = `<div id="admin-support"></div><div id="admin-payments"></div><div id="admin-rewards"></div>
     <div class="card"><h1>Roulette bonus round</h1>
       <p class="muted">Makes the next roulette round a bonus round. Like every bonus round, players only see it once that round's betting closes. It's shown as admin-triggered on the table, in bet history and in the fairness verifier, and the result still comes from the round's seed.</p>
@@ -628,7 +629,8 @@ async function viewAdmin(v) {
         <button data-kyc="${u.id}" data-d="retry">Ask for more</button>
         <button class="btn-red" data-kyc="${u.id}" data-d="rejected">Reject</button></div></div>`).join('')}</div>
     <div class="card"><h1>Integrity: ${intOk ? '<span class="win">OK</span>' : '<span class="lose">PROBLEM FOUND</span>'}</h1>
-      <p class="muted">Checks that every balance matches its ledger and that the audit log hasn't been edited.</p>
+      <p class="muted">Checks that every balance matches its ledger, that every deposit and withdrawal matches its ledger rows (credited once, refunded at most once), and that the audit log hasn't been edited.</p>
+      ${pay.ok ? '' : `<p class="lose">Payments that don't match the ledger:</p><ul class="small">${pay.problems.map((p) => `<li>${esc(p.kind)} ${p.id ? `#${p.id}` : p.ref ? esc(p.ref) : ''}: ${esc(p.issue)}${p.error ? ` (${esc(p.error)})` : ''}</li>`).join('')}</ul>`}
       ${integrity.ledger.ok ? '' : `<p class="lose">Balances that don't match the ledger: ${integrity.ledger.mismatches.map((m) => `${esc(m.email)} (${coins(m.balance)} vs ${coins(m.ledger)})`).join(', ')}</p>`}
       ${integrity.auditLog.ok ? '' : `<p class="lose">Audit log broken at entry ${integrity.auditLog.brokenAt}</p>`}</div>
     <div class="card"><h1>Audit log</h1><table class="list"><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>Target</th><th>IP</th></tr>
@@ -672,7 +674,8 @@ async function viewAdmin(v) {
 
 // ------------------------------------------------------------------ Router
 const routes = { lobby: viewLobby, slots: (v, sub) => viewSlots(v, sub), live: (v, sub) => viewLive(v, sub), roulette: viewRoulette, mega: viewMega, crash: viewCrash, dice: viewDice, plinko: viewPlinko, mines: viewMines, limbo: viewLimbo, towers: viewTowers, blackjack: viewBlackjack, surge: viewSurge, baccarat: viewBaccarat, coinflip: viewCoinflip, jackpot: viewJackpot, login: viewLogin, signup: viewSignup, wallet: viewWallet, profile: viewProfile, bonuses: viewBonuses, affiliates: viewAffiliates, rewards: viewRewards, races: viewRaces, admin: viewAdmin, stats: (v) => viewStats(v), // viewStats lives in admin-stats.js
-  bets: (v, sub) => viewBets(v, sub), fairness: (v, sub) => viewFairness(v, sub), help: (v, sub) => viewHelp(v, sub), settings: (v) => viewSettings(v) }; // history.js, fairness.js, help.js, settings.js
+  bets: (v, sub) => viewBets(v, sub), fairness: (v, sub) => viewFairness(v, sub), help: (v, sub) => viewHelp(v, sub), settings: (v) => viewSettings(v), // history.js, fairness.js, help.js, settings.js
+  forgot: (v) => viewForgot(v), reset: (v) => viewReset(v), terms: (v) => viewTerms(v), privacy: (v) => viewPrivacy(v) }; // legal.js
 // Sidebar drawer on small screens and the game search box in the top bar.
 function wireShell() {
   // Desktop (1280px+): the menu button collapses the sidebar to an icon rail (remembered).

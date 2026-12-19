@@ -50,7 +50,7 @@ const txLink = (code, hash) => (hash ? (curOf(code).explorerTx && /^[A-Za-z0-9]+
 const addrLink = (code, a) => (curOf(code).explorerAddress
   ? `<a class="mono link" target="_blank" rel="noopener noreferrer" href="${esc(curOf(code).explorerAddress + a)}">${esc(a)}</a>` : `<span class="mono">${esc(a)}</span>`);
 const STATUS_LABEL = {
-  confirming: 'Confirming', credited: 'Credited', held: 'On hold', returned: 'Returned', waiting: 'Waiting for payment', expired: 'Expired', failed: 'Failed', partially_paid: 'Partly paid',
+  confirming: 'Confirming', credited: 'Credited', held: 'On hold', returned: 'Returned', waiting: 'Waiting for payment', expired: 'Expired', failed: 'Failed', partially_paid: 'Partly paid', dropped: 'Dropped',
   pending_review: 'Waiting for review', processing: 'Sending', review: 'Being checked', sent: 'Paid', rejected: 'Rejected', cancelled: 'Cancelled',
 };
 const walletPill = (s) => `<span class="pill pill-${esc(s)}">${esc(STATUS_LABEL[s] || s)}</span>`;
@@ -201,7 +201,7 @@ function depositRows(deps) {
       const c = d.status === 'credited' ? d.coins_credited : d.coins_requested;
       return `<tr><td>${esc(fmtWhen(d.created_at))}</td><td><span class="coin-cell">${coinIcon(d.currency, 20)} ${esc(d.currency)}</span></td>
         <td class="mono">${amt ? esc(fmtCrypto(amt)) : '–'}</td><td>${c ? `<b class="${d.status === 'credited' ? 'pos' : ''}">${d.status === 'credited' ? '+' : '≈ '}${coins(c)}</b>` : '<span class="muted">–</span>'}</td>
-        <td>${walletPill(d.status)}${conf}${d.status === 'held' ? '<div class="small muted">Waiting for our team</div>' : ''}</td><td>${txLink(d.currency, d.tx_hash)}</td></tr>`;
+        <td>${walletPill(d.status)}${conf}${d.status === 'held' ? '<div class="small muted">Waiting for our team</div>' : d.status === 'dropped' ? '<div class="small muted">Never confirmed by the network</div>' : ''}</td><td>${txLink(d.currency, d.tx_hash)}</td></tr>`;
     }).join('')}</table></div>`;
 }
 
@@ -368,7 +368,7 @@ function depositNotice(kind, title, main, sub, ms) {
 
 // ------------------------------------------------------------------ Admin: withdrawals and held deposits
 async function renderAdminPayments(el, view = 'pending') {
-  const [q, held, ch] = await Promise.all([api(`/api/admin/withdrawals?view=${view}`), api('/api/admin/deposits'), api('/api/admin/chains').catch(() => null)]);
+  const [q, held, ch, recent] = await Promise.all([api(`/api/admin/withdrawals?view=${view}`), api('/api/admin/deposits'), api('/api/admin/chains').catch(() => null), api('/api/admin/deposits?view=recent').catch(() => [])]);
   const manual = q.payouts === 'manual';
   const list = q.withdrawals;
   const pendingTotal = view === 'pending' ? list.filter((w) => w.status === 'pending_review').reduce((s, w) => s + w.coins, 0) : 0;
@@ -387,7 +387,25 @@ async function renderAdminPayments(el, view = 'pending') {
         <td><b>◎ ${coins(d.coins_requested)}</b><div class="small muted">${esc(fmtCrypto(d.crypto_paid))} ${esc(d.currency)}</div></td><td class="small">${esc(d.note || '')}</td><td>${txLink(d.currency, d.tx_hash)}</td>
         <td><div class="row" style="flex-wrap:nowrap"><button class="btn-green" data-hcredit="${d.id}">Credit</button><input placeholder="Refund tx / note" data-hnote="${d.id}" style="width:150px"><button data-hret="${d.id}">Returned</button></div></td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing held.</p>'}
   </div>
+  <div class="card"><h1>Recent deposits</h1>
+    <p class="muted small" style="margin:-8px 0 14px">Every payment seen, newest first. Open the timeline to see each step (seen on chain, each confirmation, held, credited, dropped), where it came from, and the ledger row it produced.</p>
+    ${recent.length ? `<div class="tscroll"><table class="list"><tr><th>#</th><th>Date (UTC)</th><th>Player</th><th>Amount</th><th>Status</th><th>Transaction</th><th></th></tr>
+      ${recent.slice(0, 50).map((d) => `<tr><td class="mono small">${d.id}</td><td>${esc(fmtWhen(d.created_at))}</td><td>${esc(d.first_name)} ${esc(d.last_name)}<div class="small muted">${esc(d.email)}</div></td>
+        <td>${d.coins_credited || d.coins_requested ? `<b>◎ ${coins(d.coins_credited || d.coins_requested)}</b>` : '–'}<div class="small muted">${esc(fmtCrypto(d.crypto_paid || d.crypto_amount || ''))} ${esc(d.currency)}</div></td>
+        <td>${walletPill(d.status)}${d.confirmations != null && d.status === 'confirming' ? `<div class="small muted">${d.confirmations} conf.</div>` : ''}</td><td>${txLink(d.currency, d.tx_hash)}</td>
+        <td><a href="#" class="link small" data-timeline="deposit:${d.id}">Timeline</a></td></tr>
+        <tr data-tlrow="deposit:${d.id}" hidden><td colspan="7"><div data-tlbox="deposit:${d.id}"></div></td></tr>`).join('')}</table></div>` : '<p class="muted">No deposits yet.</p>'}
+  </div>
   ${ch ? depositWalletsCard(ch) : ''}`;
+  el.querySelectorAll('[data-timeline]').forEach((a) => a.addEventListener('click', guard(async (e) => {
+    e.preventDefault();
+    const key = a.dataset.timeline, [kind, id] = key.split(':');
+    const box = el.querySelector(`[data-tlbox="${key}"]`), row = el.querySelector(`[data-tlrow="${key}"]`);
+    const open = !(row || box).hidden;
+    if (row) row.hidden = open;
+    box.hidden = open;
+    if (!open) box.innerHTML = paymentTimeline(await api(`/api/admin/payments/${kind}/${id}`));
+  })));
 
   const again = () => renderAdminPayments(el, view).then(refreshMe).catch((e) => toast(e.message, true));
   el.querySelectorAll('[data-wview]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); renderAdminPayments(el, a.dataset.wview).catch((er) => toast(er.message, true)); }));
@@ -421,6 +439,20 @@ async function renderAdminPayments(el, view = 'pending') {
     await api(`/api/admin/deposits/${b.dataset.hret}/resolve`, { method: 'POST', body: { decision: 'returned', note: el.querySelector(`[data-hnote="${b.dataset.hret}"]`).value } });
     toast('Marked as returned'); again();
   })));
+}
+
+// Every step of one deposit or withdrawal, and the ledger rows it produced.
+const SOURCE_LABEL = { chain: 'Blockchain', webhook: 'Provider', player: 'Player', admin: 'Admin', system: 'System' };
+function paymentTimeline(p) {
+  const steps = p.timeline.length ? p.timeline.map((e) => `<tr><td class="small">${esc(fmtWhen(e.created_at))}</td>
+    <td>${e.from_status && e.from_status !== e.to_status ? `${walletPill(e.from_status)} → ` : ''}${walletPill(e.to_status)}</td>
+    <td class="small">${e.confirmations != null ? `${e.confirmations} conf.` : ''}</td>
+    <td class="small mono">${e.crypto ? esc(fmtCrypto(e.crypto)) : ''}${e.coins ? ` ◎ ${coins(e.coins)}` : ''}</td>
+    <td class="small">${esc(SOURCE_LABEL[e.source] || e.source)}${e.actor_email ? ` · ${esc(e.actor_email)}` : ''}</td><td class="small">${esc(String(e.note || '').replace(/\b([0-9a-fA-Fx]{10})[0-9a-fA-F]{16,}([0-9a-fA-F]{8})\b/g, '$1…$2'))}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="muted small">No timeline (this payment is older than the timeline).</td></tr>';
+  const led = p.ledger.length ? p.ledger.map((t) => `<span class="flag ${t.amount >= 0 ? 'flag-ok' : 'flag-warn'}">${esc(t.type)} ${t.amount >= 0 ? '+' : ''}${coins(t.amount)}</span>`).join(' ') : '<span class="muted small">none</span>';
+  return `<div class="tscroll" style="margin:8px 0"><table class="list"><tr><th>When (UTC)</th><th>Step</th><th>Conf.</th><th>Amount</th><th>Source</th><th>Note</th></tr>${steps}</table></div>
+    <div class="small" style="margin-bottom:8px">Ledger: ${led}</div>`;
 }
 
 // Self-hosted: where deposits are read from, and the first address of each chain to check against your wallet.
@@ -464,8 +496,9 @@ function adminWithdrawalCard(w, rates, manual, view) {
       <div class="wd-amt">${coinIcon(w.currency, 36)}<div><div class="wd-coins">◎ ${coins(net)}</div>
         ${w.fee ? `<div class="small"><span class="flag flag-warn">◎ ${coins(w.coins)} − ◎ ${coins(w.fee)} early-withdrawal fee</span></div>` : ''}
         <div class="muted small">${r && view === 'pending' ? `≈ <b class="mono">${esc(fmtCrypto(net / 100 / perUsd() / r))} ${esc(sym)}</b> now` : ''}${w.crypto_amount ? ` · sent ${esc(fmtCrypto(w.crypto_amount))} ${esc(sym)}` : ''}</div></div></div>
-      <div class="wd-meta"><span class="muted small">#${w.id} · ${esc(fmtWhen(w.created_at))} UTC</span> ${walletPill(w.status)}</div>
+      <div class="wd-meta"><span class="muted small">#${w.id} · ${esc(fmtWhen(w.created_at))} UTC</span> ${walletPill(w.status)} <a href="#" class="link small" data-timeline="withdrawal:${w.id}">Timeline</a></div>
     </div>
+    <div data-tlbox="withdrawal:${w.id}" hidden></div>
     <div class="wd-body">
       <div class="wd-user">
         <b>${esc(w.first_name)} ${esc(w.last_name)}</b> <span class="muted small">${esc(w.email)} · player #${w.user_id} · joined ${days}d ago</span>

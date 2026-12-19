@@ -232,14 +232,14 @@ test('reloads: amount by level, capped by recent house edge, once per day and we
   const p = await player('Rex', { level: 10, recentWager: 1000 });
   const st = (await p.c('/api/rewards')).data;
   assert.strictEqual(st.reload.daily.base, 2_00);
-  assert.strictEqual(st.reload.daily.cap, Math.floor(1000_00 * 0.06 * 0.1)); // 6 Coins
+  assert.strictEqual(st.reload.daily.cap, Math.floor(1000_00 * 0.06 * 0.05)); // 3 Coins
   assert.strictEqual(st.reload.daily.amount, 2_00);
   const r = await p.c('/api/rewards/reload/daily', { method: 'POST' });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   assert.strictEqual(bal(p.id), 2_00);
   assert.strictEqual((await p.c('/api/rewards/reload/daily', { method: 'POST' })).status, 409);
   const wk = await p.c('/api/rewards/reload/weekly', { method: 'POST' });
-  assert.strictEqual(wk.data.amount, 6_00, 'weekly 12 Coins capped at 10% of 6% of 1,000');
+  assert.strictEqual(wk.data.amount, 3_00, 'weekly 12 Coins capped at 5% of 6% of 1,000');
 
   const low = await player('Low', { level: 2 });
   const l = await low.c('/api/rewards/reload/daily', { method: 'POST' });

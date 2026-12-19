@@ -29,7 +29,7 @@ test('a database from the 1 Coin = 1 USD days is rescaled once, keeping the ledg
   let db = openDb(file);
   const id = Number(db.prepare(`INSERT INTO users (email, password_hash, first_name, last_name, date_of_birth, address_line1, city, postal_code, country)
     VALUES ('old@x.dk', 'x', 'A', 'B', '1990-01-01', 's', 'c', '1', 'DK')`).run().lastInsertRowid);
-  tx(db, () => ledger.post(db, id, 'deposit', 50_00, 'test'));
+  tx(db, () => ledger.post(db, id, 'admin_adjustment', 50_00, 'test'));
   db.prepare("INSERT INTO bonuses (user_id, kind, amount, wager_required, wagered) VALUES (?, 'deposit', 10_00, 450_00, 5_00)").run(id);
   db.prepare("INSERT INTO bonuses (user_id, kind, amount, wager_required, wagered, status) VALUES (?, 'deposit', 10_00, 450_00, 450_00, 'completed')").run(id);
   db.prepare('INSERT INTO user_vip (user_id, wagered, rakeback_milli) VALUES (?, 90_00, 5000)').run(id);

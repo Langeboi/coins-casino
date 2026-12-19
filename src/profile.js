@@ -70,8 +70,8 @@ function changePassword(db, auth, userId, currentToken, body) {
   const u = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(userId);
   if (!auth.verifyPassword(String(body.currentPassword || ''), u.password_hash)) throw new AppError('Current password is wrong', 400);
   const next = String(body.newPassword || '');
-  if (next.length < 8) throw new AppError('New password must be at least 8 characters');
-  if (next.length > 200) throw new AppError('New password is too long');
+  const email = db.prepare('SELECT email FROM users WHERE id = ?').get(userId).email;
+  auth.checkPassword(next, email);
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(auth.hashPassword(next), userId);
   // Sign out every other device.
   auth.destroyOtherSessions(db, userId, currentToken);

@@ -16,6 +16,7 @@ This file has three parts: what the app does to stop cheating and theft, how to 
 - Every balance change goes through `ledger.post()`, which runs inside a transaction and updates the balance with one conditional statement (`balance + x >= 0`), so it can never go negative, even with 100 bets at once.
 - The `transactions` table (the ledger), the `audit_log` and settled `bets` are append-only: the database itself refuses UPDATE or DELETE on them.
 - At every start, and on the Admin page, the app checks that every balance equals the sum of its ledger. If someone edits a balance in the database directly, it shows up as an **integrity alert**.
+- The database allows only one ledger row per deposit credit, withdrawal debit, fee, refund and tip side (partial unique indexes), and refuses to change a credited deposit or a finished withdrawal (triggers). Every deposit and withdrawal is also reconciled against the ledger at start and on the Admin page. Details: [docs/deposits.md](docs/deposits.md).
 
 **Withdrawals.**
 
@@ -24,6 +25,7 @@ This file has three parts: what the app does to stop cheating and theft, how to 
 - If a payout fails in a way where the money might have left (timeout, provider error after it accepted the request), the withdrawal goes to **review** instead of being refunded. The admin checks NOWPayments and clicks "It was sent" or "It was not sent: refund". Only a clear "not sent" from the provider refunds automatically.
 - Automatic payouts are capped: 500 Coins per withdrawal, 1,000 Coins per user per 24 hours, 5,000 Coins for the whole site per hour (env `WITHDRAWAL_AUTO_*`). Above a cap, the withdrawal waits for an admin. A stolen account or a bug can't drain the hot wallet.
 - An admin can't approve their own withdrawal.
+- Refunds (player cancel, admin reject, failed payout) re-check the withdrawal's status inside the refund transaction, so a cancel can't refund a withdrawal an admin has just started paying out.
 
 **Self-hosted deposits (default).** The server holds only extended *public* keys and refuses private ones, so a hacked server can't spend deposited funds. Withdrawals are sent by hand from your own wallet. Payments are keyed by transaction and output, so re-reading the chain never credits twice. Ethereum payments are re-checked against a transaction receipt before crediting (reorg protection), and nothing is credited at a price older than 10 minutes. What you trust: the chain data source (use your own node/indexer for real money) and the integrity of `.env` (someone who can edit it could swap in their own xpub, so check the first address on the Admin page against your wallet after every deploy).
 
@@ -33,6 +35,7 @@ This file has three parts: what the app does to stop cheating and theft, how to 
 
 - Passwords: scrypt, minimum 10 characters. Login takes the same time whether or not the email exists.
 - Brute force: 10 wrong passwords locks the account for 15 minutes; login is also rate limited per IP and per email.
+- Password reset: a one-time link by email, valid 30 minutes, stored only as a SHA-256 hash, same answer whether or not the email exists, max 3 emails per account per hour; using it signs out every device.
 - Sessions: random 256-bit tokens in an httpOnly, SameSite=Strict cookie (Secure over HTTPS). The database stores only a SHA-256 of the token, so a leaked database or backup can't be used to log in. "Log out other devices" is on the profile page.
 - 2FA (authenticator app, TOTP): optional for players, **required for admins**. Secrets are encrypted at rest with `KYC_ENCRYPTION_KEY`, and a code can't be used twice.
 

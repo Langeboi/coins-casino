@@ -37,7 +37,7 @@
 .wallet-table td { vertical-align: middle; }
 .coin-cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .conf { margin-top: 4px; } .conf .progress { width: 120px; }
-.pill-held, .pill-review { color: var(--accent); } .pill-returned, .pill-cancelled { color: var(--muted); }
+.pill-held, .pill-review { color: var(--accent); } .pill-returned, .pill-cancelled, .pill-dropped { color: var(--muted); }
 .req-list { display: grid; gap: 6px; font-size: 14px; } .req-list .ok { color: var(--green); } .req-list .todo { color: var(--accent); }
 .how ol { padding-left: 18px; margin: 0 0 10px; display: grid; gap: 6px; }
 .nav-count { display: inline-block; min-width: 18px; padding: 1px 6px; margin-left: 4px; border-radius: 99px; background: var(--red); color: #fff; font-size: 12px; }

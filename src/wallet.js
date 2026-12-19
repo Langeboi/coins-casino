@@ -7,6 +7,7 @@ const limits = require('./limits');
 const { tx } = require('./db');
 const { AppError } = require('./errors');
 const { byCode } = require('./providers/payments');
+const events = require('./payment-events');
 const qrcode = require('qrcode-generator');
 
 // SVG QR code for an address (rendered server side so the page needs no QR library).
@@ -25,6 +26,9 @@ const ADDRESS_SHAPES = {
   LTC: /^((ltc|tltc)1[02-9ac-hj-np-z]{11,71}|[LM3][1-9A-HJ-NP-Za-km-z]{25,34})$/i, SOL: new RegExp(`^[${B58}]{32,44}$`), DOGE: new RegExp(`^[DA9][${B58}]{25,40}$`),
 };
 const validAddress = (code, a) => (ADDRESS_SHAPES[code] || /^[A-Za-z0-9:._-]{20,128}$/).test(a);
+
+// A deposit in one of these states has been settled for good: replays and late events change nothing.
+const FINAL_DEPOSIT = ['credited', 'held', 'returned'];
 
 function createWallet(db, payments) {
   // The coins the active provider offers (self-hosted only offers the chains you configured).
@@ -46,13 +50,20 @@ function createWallet(db, payments) {
     const { minCoins, maxCoins } = config.deposits;
     if (!Number.isFinite(coins) || coins < minCoins || coins > maxCoins) throw new AppError(`Deposit between ${minCoins / 100} and ${maxCoins / 100} Coins`);
     limits.checkDeposit(db, userId, coins);
-    const id = Number(db.prepare('INSERT INTO deposits (user_id, currency, coins_requested) VALUES (?, ?, ?)').run(userId, code, coins).lastInsertRowid);
+    const id = tx(db, () => {
+      const did = Number(db.prepare('INSERT INTO deposits (user_id, currency, coins_requested) VALUES (?, ?, ?)').run(userId, code, coins).lastInsertRowid);
+      events.record(db, { kind: 'deposit', refId: did, userId, to: 'waiting', source: 'player', coins });
+      return did;
+    });
     try {
       const p = await payments.createDeposit({ orderId: id, coins, usd: money.coinsToUsd(coins), code, callbackUrl: `${config.PUBLIC_URL}/api/webhooks/payments/deposit` });
       db.prepare('UPDATE deposits SET provider_id = ?, address = ?, crypto_amount = ? WHERE id = ?').run(p.providerId, p.address, p.cryptoAmount, id);
       return { id, currency: code, coins, address: p.address, cryptoAmount: p.cryptoAmount, extraId: p.extraId || null, status: 'waiting' };
     } catch (e) {
-      db.prepare("UPDATE deposits SET status = 'failed' WHERE id = ?").run(id);
+      tx(db, () => {
+        db.prepare("UPDATE deposits SET status = 'failed' WHERE id = ?").run(id);
+        events.record(db, { kind: 'deposit', refId: id, userId, from: 'waiting', to: 'failed', source: 'system', note: 'Provider could not create the payment' });
+      });
       console.error('createDeposit failed', e.message);
       throw new AppError('Could not create a deposit address right now. Try another coin or try again.', 502);
     }
@@ -62,29 +73,30 @@ function createWallet(db, payments) {
   function applyDepositEvent(ev) {
     return tx(db, () => {
       const d = db.prepare('SELECT * FROM deposits WHERE id = ?').get(Number(ev.orderId));
-      if (!d || (d.provider_id && d.provider_id !== ev.providerId)) throw new AppError('Unknown deposit', 404);
-      if (d.status === 'credited') return { duplicate: true };
+      // Invoices only: payments to permanent addresses come through applyAddressEvent, keyed by the provider's payment id.
+      if (!d || d.kind !== 'invoice' || !d.provider_id || d.provider_id !== String(ev.providerId)) throw new AppError('Unknown deposit', 404);
+      if (FINAL_DEPOSIT.includes(d.status)) return { duplicate: true };
       // The signed event must be about the payment we created: same price and same coin.
       if (ev.priceCoins !== undefined && ev.priceCoins !== d.coins_requested) throw new AppError('Deposit amount mismatch', 409);
       if (ev.currency && ev.currency !== d.currency) throw new AppError('Deposit currency mismatch', 409);
       if (ev.status === 'finished') {
         const coins = Math.min(money.usdToCoins(ev.usdPaid), d.coins_requested);
         if (!(coins > 0)) throw new AppError('Nothing to credit');
-        db.prepare("UPDATE deposits SET status = 'credited', coins_credited = ?, credited_at = datetime('now') WHERE id = ?").run(coins, d.id);
-        const after = ledger.post(db, d.user_id, 'deposit', coins, `deposit:${d.id}`);
-        turnover.onDeposit(db, d.user_id, coins, after - coins);
-        const granted = bonus.onDeposit(db, d.user_id, coins);
-        return { credited: coins, bonus: granted };
+        return creditDeposit(d.id, coins, { source: 'webhook' });
       }
       const map = { waiting: 'waiting', confirming: 'confirming', confirmed: 'confirming', sending: 'confirming', partially_paid: 'partially_paid', failed: 'failed', expired: 'expired' };
-      db.prepare('UPDATE deposits SET status = ? WHERE id = ?').run(map[ev.status] || d.status, d.id);
-      return { status: map[ev.status] || d.status };
+      const to = map[ev.status] || d.status;
+      if (to !== d.status) {
+        db.prepare("UPDATE deposits SET status = ?, updated_at = datetime('now') WHERE id = ?").run(to, d.id);
+        events.record(db, { kind: 'deposit', refId: d.id, userId: d.user_id, from: d.status, to, source: 'webhook', crypto: ev.cryptoPaid ?? null });
+      }
+      return { status: to };
     });
   }
   async function handleDepositWebhook(raw, headers) {
     const ev = payments.parseDepositWebhook(raw, headers);
     const addr = ev.parentId && db.prepare('SELECT * FROM deposit_addresses WHERE provider_ref = ?').get(String(ev.parentId));
-    return addr ? applyAddressEvent(addr, ev) : applyDepositEvent(ev);
+    return addr ? applyAddressEvent(addr, { ...ev, source: 'webhook' }) : applyDepositEvent(ev);
   }
 
   // ------------------------------------------------------------ Rates (USD per unit of each crypto, cached)
@@ -160,7 +172,7 @@ function createWallet(db, payments) {
     }
     const out = await applyAddressEvent(addr, {
       providerId: ev.providerId, status: ev.confirmations >= ev.need ? 'finished' : 'confirming', currency: ev.currency,
-      cryptoPaid: ev.cryptoPaid, txHash: ev.txHash, confirmations: ev.confirmations, blockHeight: ev.blockHeight,
+      cryptoPaid: ev.cryptoPaid, txHash: ev.txHash, confirmations: ev.confirmations, blockHeight: ev.blockHeight, source: 'chain',
     });
     return out;
   }
@@ -181,15 +193,18 @@ function createWallet(db, payments) {
       }
     }
     return tx(db, () => {
+      const source = ev.source || 'webhook';
       let d = db.prepare('SELECT * FROM deposits WHERE provider_id = ?').get(String(ev.providerId));
-      if (d && d.user_id !== addr.user_id) throw new AppError('Unknown deposit', 404);
-      if (d && ['credited', 'held', 'returned'].includes(d.status)) return { duplicate: true };
+      if (d && (d.user_id !== addr.user_id || d.kind !== 'address')) throw new AppError('Unknown deposit', 404);
+      if (d && FINAL_DEPOSIT.includes(d.status)) return { duplicate: true };
       // Nothing has arrived yet (e.g. the placeholder payment that created the address expiring): nothing to show.
       if (!d && !(paid > 0) && !['confirming', 'confirmed', 'sending'].includes(ev.status)) return { ignored: true };
       if (!d) {
         const id = Number(db.prepare(`INSERT INTO deposits (user_id, provider_id, currency, address, kind, address_id, coins_requested, status)
           VALUES (?, ?, ?, ?, 'address', ?, 0, 'confirming')`).run(addr.user_id, String(ev.providerId), addr.currency, addr.address, addr.id).lastInsertRowid);
         d = db.prepare('SELECT * FROM deposits WHERE id = ?').get(id);
+        events.record(db, { kind: 'deposit', refId: id, userId: d.user_id, to: 'confirming', source, confirmations: ev.confirmations ?? 0, crypto: paid > 0 ? ev.cryptoPaid : null, note: ev.txHash ? `tx ${ev.txHash}` : null });
+        d.confirmations = ev.confirmations ?? null; // already on the timeline
       }
       // Only touch updated_at when something changed: the player's page uses it to spot new activity.
       const changed = d.confirmations !== (ev.confirmations ?? d.confirmations) || (paid > 0 && d.crypto_paid !== String(ev.cryptoPaid)) || (ev.txHash && d.tx_hash !== ev.txHash) || final;
@@ -198,9 +213,13 @@ function createWallet(db, payments) {
         updated_at = CASE WHEN ? THEN datetime('now') ELSE COALESCE(updated_at, datetime('now')) END WHERE id = ?`)
         .run(paid > 0 ? String(ev.cryptoPaid) : null, paid > 0 ? String(ev.cryptoPaid) : null, ev.txHash || null, ev.confirmations ?? null,
           'blockHeight' in ev ? 1 : 0, ev.blockHeight ?? null, changed ? 1 : 0, d.id);
+      const confChanged = ev.confirmations != null && ev.confirmations !== d.confirmations;
       if (!final) {
         const status = ['failed', 'expired'].includes(ev.status) ? ev.status : 'confirming';
         db.prepare('UPDATE deposits SET status = ? WHERE id = ?').run(status, d.id);
+        if (status !== d.status || confChanged) {
+          events.record(db, { kind: 'deposit', refId: d.id, userId: d.user_id, from: d.status, to: status, source, confirmations: ev.confirmations ?? null, crypto: paid > 0 ? ev.cryptoPaid : null });
+        }
         return { status };
       }
       const coins = money.usdToCoins(paid * rate);
@@ -214,16 +233,23 @@ function createWallet(db, payments) {
       db.prepare('UPDATE deposits SET coins_requested = ?, rate_usd = ? WHERE id = ?').run(coins, rate, d.id);
       if (hold) {
         db.prepare("UPDATE deposits SET status = 'held', note = ? WHERE id = ?").run(hold.slice(0, 300), d.id);
+        events.record(db, { kind: 'deposit', refId: d.id, userId: d.user_id, from: d.status, to: 'held', source, confirmations: ev.confirmations ?? null, crypto: ev.cryptoPaid, coins, note: hold });
         return { held: coins, reason: hold };
       }
-      return creditDeposit(d.id, coins);
+      return creditDeposit(d.id, coins, { source, confirmations: ev.confirmations ?? null });
     });
   }
 
-  // Inside a transaction.
-  function creditDeposit(id, coins) {
+  // Inside a transaction. The status check and the update are one statement, and the database refuses to change a
+  // credited deposit (deposits_final trigger) or to post a second ledger row for it (tx_once_deposit index).
+  function creditDeposit(id, coins, { source, actorId = null, confirmations = null } = {}) {
+    if (!db.isTransaction) throw new Error('creditDeposit must run inside a transaction');
+    if (!Number.isSafeInteger(coins) || coins <= 0) throw new AppError('Nothing to credit');
     const d = db.prepare('SELECT * FROM deposits WHERE id = ?').get(id);
-    db.prepare("UPDATE deposits SET status = 'credited', coins_credited = ?, credited_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(coins, id);
+    const r = db.prepare(`UPDATE deposits SET status = 'credited', coins_credited = ?, credited_at = datetime('now'), updated_at = datetime('now')
+      WHERE id = ? AND status NOT IN ('credited', 'returned')`).run(coins, id);
+    if (!r.changes) throw new AppError('This deposit has already been settled', 409);
+    events.record(db, { kind: 'deposit', refId: id, userId: d.user_id, from: d.status, to: 'credited', source, actorId, confirmations, crypto: d.crypto_paid, coins });
     const after = ledger.post(db, d.user_id, 'deposit', coins, `deposit:${id}`);
     turnover.onDeposit(db, d.user_id, coins, after - coins);
     const granted = bonus.onDeposit(db, d.user_id, coins);
@@ -237,15 +263,31 @@ function createWallet(db, payments) {
       if (!d || d.status !== 'held') throw new AppError('Only held deposits can be resolved', 409);
       if (decision === 'credit') {
         db.prepare('UPDATE deposits SET reviewed_by = ? WHERE id = ?').run(adminId, id);
-        return creditDeposit(id, d.coins_requested);
+        return creditDeposit(id, d.coins_requested, { source: 'admin', actorId: adminId });
       }
       if (decision === 'returned') {
         const n = String(note || '').trim().slice(0, 300);
         if (!n) throw new AppError('Add the refund transaction hash or a note');
-        db.prepare("UPDATE deposits SET status = 'returned', reviewed_by = ?, note = ?, updated_at = datetime('now') WHERE id = ?").run(adminId, n, id);
+        db.prepare("UPDATE deposits SET status = 'returned', reviewed_by = ?, note = ?, updated_at = datetime('now') WHERE id = ? AND status = 'held'").run(adminId, n, id);
+        events.record(db, { kind: 'deposit', refId: id, userId: d.user_id, from: 'held', to: 'returned', source: 'admin', actorId: adminId, crypto: d.crypto_paid, note: n });
         return { returned: true };
       }
       throw new AppError('Decision must be credit or returned');
+    });
+  }
+
+  // Payments seen on chain that never confirmed and haven't been seen again for dropAfterHours (replaced by fee,
+  // double-spent, or reorged out before confirming). Marked dropped so they stop being watched and the player sees
+  // why; if the same payment turns up again it goes straight back to confirming.
+  function dropStaleDeposits(hours = config.deposits.dropAfterHours) {
+    return tx(db, () => {
+      const stale = db.prepare(`SELECT id, user_id, status, confirmations, crypto_paid FROM deposits WHERE kind = 'address' AND status = 'confirming'
+        AND COALESCE(updated_at, created_at) < datetime('now', ?)`).all(`-${Number(hours)} hours`);
+      for (const d of stale) {
+        db.prepare("UPDATE deposits SET status = 'dropped', updated_at = datetime('now') WHERE id = ? AND status = 'confirming'").run(d.id);
+        events.record(db, { kind: 'deposit', refId: d.id, userId: d.user_id, from: 'confirming', to: 'dropped', source: 'system', confirmations: d.confirmations, crypto: d.crypto_paid, note: `Not confirmed within ${hours} hours` });
+      }
+      return stale.length;
     });
   }
 
@@ -276,6 +318,7 @@ function createWallet(db, payments) {
       turnover.onWithdrawal(db, userId, coins);
       ledger.post(db, userId, 'withdrawal', -(coins - q.fee), `withdrawal:${wid}`); // rolls the insert back too if the balance is short
       if (q.fee > 0) ledger.post(db, userId, 'withdrawal_fee', -q.fee, `withdrawal:${wid}`);
+      events.record(db, { kind: 'withdrawal', refId: wid, userId, to: 'pending_review', source: 'player', coins: -coins, note: q.fee > 0 ? `Fee ${(q.fee / 100).toFixed(2)} Coins` : null });
       return { id: wid, auto: canAutoApprove(userId, coins, wid) };
     });
     if (auto) return processWithdrawal(id);
@@ -299,9 +342,13 @@ function createWallet(db, payments) {
   async function processWithdrawal(id, adminId = null) {
     if (config.withdrawals.payouts !== 'provider') throw new AppError('Payouts are manual: send the crypto yourself, then mark the withdrawal as paid', 409);
     // Claim it atomically: a double click or two admins at once can only send it once.
-    const claimed = db.prepare("UPDATE withdrawals SET status = 'processing', reviewed_by = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending_review'").run(adminId, id);
-    if (!claimed.changes) throw new AppError('Withdrawal is not pending', 409);
-    const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(id);
+    const w = tx(db, () => {
+      const claimed = db.prepare("UPDATE withdrawals SET status = 'processing', reviewed_by = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending_review'").run(adminId, id);
+      if (!claimed.changes) throw new AppError('Withdrawal is not pending', 409);
+      const row = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(id);
+      events.record(db, { kind: 'withdrawal', refId: id, userId: row.user_id, from: 'pending_review', to: 'processing', source: adminId ? 'admin' : 'system', actorId: adminId });
+      return row;
+    });
     let amount;
     try {
       amount = await payments.estimateCrypto(w.currency, money.coinsToUsd(w.coins - w.fee)); // the fee stays with the house
@@ -310,32 +357,45 @@ function createWallet(db, payments) {
     } catch (e) {
       // Nothing was sent yet, so refunding is safe.
       console.error('payout estimate failed', id, e.message);
-      failAndRefund(id, 'Could not price the payout');
+      failAndRefund(id, 'Could not price the payout', 'failed', null, ['processing']);
       return publicWithdrawal(id);
     }
     try {
       const r = await payments.sendPayout({ withdrawalId: id, code: w.currency, address: w.address, amount, callbackUrl: `${config.PUBLIC_URL}/api/webhooks/payments/payout` });
       const status = r.status === 'sent' ? 'sent' : 'processing';
-      db.prepare("UPDATE withdrawals SET provider_ref = ?, status = ?, updated_at = datetime('now') WHERE id = ? AND status = 'processing'").run(r.ref, status, id);
+      tx(db, () => {
+        const u = db.prepare("UPDATE withdrawals SET provider_ref = ?, status = ?, updated_at = datetime('now') WHERE id = ? AND status = 'processing'").run(r.ref, status, id);
+        if (u.changes) events.record(db, { kind: 'withdrawal', refId: id, userId: w.user_id, from: 'processing', to: status, source: 'system', crypto: amount, note: `Provider payout ${r.ref}` });
+      });
     } catch (e) {
       console.error('payout failed', id, e.message);
-      if (e.notSent) failAndRefund(id, 'Payout failed');
+      if (e.notSent) failAndRefund(id, 'Payout failed', 'failed', null, ['processing']);
       else {
         // Timeout, network error or failure after the provider accepted the request: the money may have left.
         // Never auto-refund here (that would pay twice). An admin checks the provider dashboard and resolves it.
-        db.prepare("UPDATE withdrawals SET status = 'review', note = ?, updated_at = datetime('now') WHERE id = ? AND status = 'processing'")
-          .run(`Payout result unknown (${String(e.message).slice(0, 200)}). Check NOWPayments before refunding.`, id);
+        const note = `Payout result unknown (${String(e.message).slice(0, 200)}). Check NOWPayments before refunding.`;
+        tx(db, () => {
+          const u = db.prepare("UPDATE withdrawals SET status = 'review', note = ?, updated_at = datetime('now') WHERE id = ? AND status = 'processing'").run(note, id);
+          if (u.changes) events.record(db, { kind: 'withdrawal', refId: id, userId: w.user_id, from: 'processing', to: 'review', source: 'system', note });
+        });
       }
     }
     return publicWithdrawal(id);
   }
 
-  function failAndRefund(id, note, status = 'failed', adminId = null) {
+  // Refunds a withdrawal, but only from one of the `from` statuses, checked inside the transaction. The callers'
+  // own checks happen before it, so without this a player's cancel could refund a withdrawal an admin had just
+  // started paying out (pending_review -> processing) and the Coins would leave twice.
+  function failAndRefund(id, note, status, adminId, from) {
+    if (!Array.isArray(from) || !from.length) throw new Error('failAndRefund needs the statuses it may refund from');
     return tx(db, () => {
       const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(id);
       if (!w) throw new AppError('Withdrawal not found', 404);
-      if (['failed', 'rejected', 'sent', 'cancelled'].includes(w.status)) return false;
-      db.prepare("UPDATE withdrawals SET status = ?, note = ?, reviewed_by = COALESCE(?, reviewed_by), updated_at = datetime('now') WHERE id = ?").run(status, note, adminId, id);
+      if (!from.includes(w.status)) return false;
+      const u = db.prepare(`UPDATE withdrawals SET status = ?, note = ?, reviewed_by = COALESCE(?, reviewed_by), updated_at = datetime('now')
+        WHERE id = ? AND status = ?`).run(status, note, adminId, id, w.status);
+      if (!u.changes) return false;
+      events.record(db, { kind: 'withdrawal', refId: id, userId: w.user_id, from: w.status, to: status, source: adminId ? 'admin' : status === 'cancelled' ? 'player' : 'system', actorId: adminId, coins: w.coins, note });
       ledger.post(db, w.user_id, 'withdrawal_refund', w.coins, `withdrawal:${id}`); // includes the fee
       turnover.onWithdrawalRefund(db, w.user_id, w.wager_cleared);
       return true;
@@ -347,10 +407,14 @@ function createWallet(db, payments) {
   function markSent(id, adminId, txHash) {
     const hash = String(txHash || '').trim();
     if (hash && !/^[A-Za-z0-9:_-]{8,128}$/.test(hash)) throw new AppError('That does not look like a transaction hash');
-    const from = config.withdrawals.payouts === 'manual' ? "('pending_review', 'review')" : "('review')";
-    const r = db.prepare(`UPDATE withdrawals SET status = 'sent', reviewed_by = ?, tx_hash = COALESCE(?, tx_hash), updated_at = datetime('now') WHERE id = ? AND status IN ${from}`)
-      .run(adminId, hash || null, id);
-    if (!r.changes) throw new AppError('This withdrawal is not waiting to be paid', 409);
+    const from = config.withdrawals.payouts === 'manual' ? ['pending_review', 'review'] : ['review'];
+    tx(db, () => {
+      const w = db.prepare('SELECT user_id, status FROM withdrawals WHERE id = ?').get(id);
+      if (!w || !from.includes(w.status)) throw new AppError('This withdrawal is not waiting to be paid', 409);
+      db.prepare("UPDATE withdrawals SET status = 'sent', reviewed_by = ?, tx_hash = COALESCE(?, tx_hash), updated_at = datetime('now') WHERE id = ? AND status = ?")
+        .run(adminId, hash || null, id, w.status);
+      events.record(db, { kind: 'withdrawal', refId: id, userId: w.user_id, from: w.status, to: 'sent', source: 'admin', actorId: adminId, note: hash ? `tx ${hash}` : 'Marked paid without a hash' });
+    });
   }
 
   // Player: take back a withdrawal nobody has acted on yet.
@@ -358,7 +422,7 @@ function createWallet(db, payments) {
     const w = db.prepare('SELECT user_id, status FROM withdrawals WHERE id = ?').get(id);
     if (!w || w.user_id !== userId) throw new AppError('Withdrawal not found', 404);
     if (w.status !== 'pending_review') throw new AppError('This withdrawal can no longer be cancelled', 409);
-    failAndRefund(id, 'Cancelled by you', 'cancelled');
+    if (!failAndRefund(id, 'Cancelled by you', 'cancelled', null, ['pending_review'])) throw new AppError('This withdrawal can no longer be cancelled', 409);
   }
 
   function handlePayoutWebhook(raw, headers) {
@@ -367,8 +431,15 @@ function createWallet(db, payments) {
       ? db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(ev.withdrawalId)
       : db.prepare('SELECT * FROM withdrawals WHERE provider_ref = ?').get(ev.ref);
     if (!w) throw new AppError('Unknown withdrawal', 404);
-    if (ev.status === 'failed' && ['processing', 'review'].includes(w.status)) failAndRefund(w.id, 'Provider reported failure');
-    else if (ev.status === 'sent' && ['processing', 'review'].includes(w.status)) db.prepare("UPDATE withdrawals SET status = 'sent', updated_at = datetime('now') WHERE id = ?").run(w.id);
+    if (ev.status === 'failed') failAndRefund(w.id, 'Provider reported failure', 'failed', null, ['processing', 'review']);
+    else if (ev.status === 'sent') {
+      tx(db, () => {
+        const cur = db.prepare('SELECT status FROM withdrawals WHERE id = ?').get(w.id).status;
+        if (!['processing', 'review'].includes(cur)) return;
+        db.prepare("UPDATE withdrawals SET status = 'sent', updated_at = datetime('now') WHERE id = ? AND status = ?").run(w.id, cur);
+        events.record(db, { kind: 'withdrawal', refId: w.id, userId: w.user_id, from: cur, to: 'sent', source: 'webhook' });
+      });
+    }
     return { ok: true };
   }
 
@@ -380,7 +451,9 @@ function createWallet(db, payments) {
   const reject = (id, note, adminId = null) => {
     const w = db.prepare('SELECT status FROM withdrawals WHERE id = ?').get(id);
     if (!w || !['pending_review', 'review'].includes(w.status)) throw new AppError('Only withdrawals waiting for review can be rejected', 409);
-    failAndRefund(id, String(note || 'Rejected by review').slice(0, 500), 'rejected', adminId);
+    if (!failAndRefund(id, String(note || 'Rejected by review').slice(0, 500), 'rejected', adminId, ['pending_review', 'review'])) {
+      throw new AppError('Only withdrawals waiting for review can be rejected', 409);
+    }
   };
   // Balance changes, with the blockchain transaction for deposits and paid withdrawals.
   function transactions(userId) {
@@ -432,13 +505,22 @@ function createWallet(db, payments) {
       d.confirmations, d.note, d.created_at, d.credited_at, u.email, u.first_name, u.last_name
       FROM deposits d JOIN users u ON u.id = d.user_id WHERE ${where} ORDER BY d.id DESC LIMIT 100`).all();
   }
+  // One deposit or withdrawal with its full timeline, for the admin page.
+  function adminPayment(kind, id) {
+    const table = kind === 'withdrawal' ? 'withdrawals' : 'deposits';
+    const row = db.prepare(`SELECT p.*, u.email, u.first_name, u.last_name FROM ${table} p JOIN users u ON u.id = p.user_id WHERE p.id = ?`).get(Number(id));
+    if (!row) throw new AppError('Not found', 404);
+    const ledgerRows = db.prepare('SELECT id, type, amount, balance_after, created_at FROM transactions WHERE user_id = ? AND ref = ? ORDER BY id')
+      .all(row.user_id, `${kind}:${row.id}`);
+    return { kind, ...row, timeline: events.list(db, kind, row.id), ledger: ledgerRows };
+  }
   const queueCounts = () => db.prepare(`SELECT (SELECT COUNT(*) FROM withdrawals WHERE status IN ('pending_review', 'review')) AS withdrawals,
     (SELECT COUNT(*) FROM deposits WHERE status = 'held') AS heldDeposits`).get();
 
   return {
     requestDeposit, applyDepositEvent, handleDepositWebhook, depositAddress, applyChainEvent, transactions, depositUpdates, rates, resolveHeldDeposit,
     withdraw, processWithdrawal, handlePayoutWebhook, reject, markSent, cancelWithdrawal, listDeposits, listWithdrawals,
-    adminWithdrawals, adminDeposits, queueCounts,
+    adminWithdrawals, adminDeposits, adminPayment, queueCounts, dropStaleDeposits,
   };
 }
 

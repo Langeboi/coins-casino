@@ -10,6 +10,8 @@
 //   - deletes all finished game history: bets, roulette / mega / crash / jackpot rounds, finished coinflips
 //     (so My bets, the admin stats, house result, biggest wins, live bets and race leaderboards start from zero)
 //   - deletes chat messages, rains and race results
+//   - resets the roulette green jackpot to its starting pool (config.roulette.jackpot.seed) and clears the streak,
+//     so whatever the bots built up isn't handed to the first real player
 //   Kept: real accounts, logins, 2FA, KYC, balances and the ledger, deposits, withdrawals, bonuses, levels,
 //   referrals, support tickets, the audit log, settings, and anything still in play (an open blackjack hand,
 //   a mines round, a coinflip waiting for a joiner, the current shared rounds), so no player loses a stake.
@@ -67,6 +69,8 @@ function serverRunning() {
   console.log(`Bets: ${n('SELECT COUNT(*) AS n FROM bets')} (${n('SELECT COUNT(*) AS n FROM bets b JOIN users u ON u.id = b.user_id WHERE u.is_bot = 1')} by bots).`);
   console.log(`Chat messages: ${has('chat_messages') ? n('SELECT COUNT(*) AS n FROM chat_messages') : 0}.`);
   if (money) console.log(`--money: ${n('SELECT COUNT(*) AS n FROM users WHERE is_bot = 0 AND balance != 0')} real balances go to 0 (total ${(db.prepare('SELECT COALESCE(SUM(balance), 0) AS s FROM users WHERE is_bot = 0').get().s / 100).toFixed(2)} Coins).`);
+  const jpNow = has('roulette_jackpot') && db.prepare('SELECT amount FROM roulette_jackpot WHERE id = 1').get();
+  if (jpNow) console.log(`Roulette jackpot pool: ${(jpNow.amount / 100).toFixed(2)} Coins (goes back to ${(config.roulette.jackpot.seed / 100).toFixed(2)}).`);
   if (!apply) { console.log('\nDry run, nothing changed. Add --yes to reset (a backup is made first).'); return; }
 
   const backup = `${dbPath}.before-reset-${new Date().toISOString().replace(/[:.]/g, '-')}`;
@@ -86,7 +90,7 @@ function serverRunning() {
   db.exec('BEGIN IMMEDIATE');
   // The ledger and bets are append-only by trigger. This offline reset is the one deliberate exception: the
   // guards are lifted inside the transaction and put back, unchanged, before it commits.
-  const guards = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ('transactions', 'bets')").all();
+  const guards = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ('transactions', 'bets', 'payment_events')").all();
   try {
     for (const g of guards) db.exec(`DROP TRIGGER ${g.name}`);
     // 1. Bots and everything that belongs to them.
@@ -116,15 +120,19 @@ function serverRunning() {
       count('rains', del(`DELETE FROM rains WHERE ${money ? 'TRUE' : "status != 'open'"}`));
     }
     if (has('race_results')) count('race_results', del('DELETE FROM race_results'));
+    if (has('roulette_jackpot')) {
+      const jp = db.prepare('SELECT amount, green_streak FROM roulette_jackpot WHERE id = 1').get();
+      if (jp) console.log(`Roulette jackpot: ${(jp.amount / 100).toFixed(2)} Coins (streak ${jp.green_streak}) -> ${(config.roulette.jackpot.seed / 100).toFixed(2)} Coins.`);
+      db.prepare('UPDATE roulette_jackpot SET amount = ?, green_streak = 0, bonus_pending = 0 WHERE id = 1').run(config.roulette.jackpot.seed);
+    }
 
     // 3. --money: a clean slate for every balance.
     if (money) {
-      for (const t of ['transactions', 'deposits', 'withdrawals', 'bonuses', 'deposit_wagering', 'user_vip', 'vip_rewards', 'vip_weekly', 'affiliate_earnings', 'tips', 'reward_claims', 'casino_tx', 'casino_sessions']) {
+      for (const t of ['payment_events', 'transactions', 'deposits', 'withdrawals', 'bonuses', 'deposit_wagering', 'user_vip', 'vip_rewards', 'vip_weekly', 'affiliate_earnings', 'tips', 'reward_claims', 'casino_tx', 'casino_sessions']) {
         if (has(t)) count(t, del(`DELETE FROM ${t}`));
       }
       if (has('referrals')) db.exec('UPDATE referrals SET wagered = 0, commission_milli = 0');
       db.exec('UPDATE users SET balance = 0');
-      if (has('roulette_jackpot')) db.prepare('UPDATE roulette_jackpot SET amount = ?, green_streak = 0, bonus_pending = 0 WHERE id = 1').run(config.roulette.jackpot.seed);
     }
 
     for (const g of guards) db.exec(g.sql);

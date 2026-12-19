@@ -168,6 +168,7 @@ function createChainWatcher({ db, wallet, provider, log = console }) {
         for (const ev of pending) await report(ev);
         s.lastRun = new Date().toISOString();
       }
+      try { wallet.dropStaleDeposits(); } catch (e) { log.warn(`drop stale deposits: ${e.message}`); }
     } finally { running = false; }
     return status;
   }

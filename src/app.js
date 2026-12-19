@@ -8,6 +8,9 @@ const auth = require('./auth');
 const audit = require('./audit');
 const security = require('./security');
 const ledger = require('./ledger');
+const { reconcile } = require('./reconcile');
+const { createPasswordReset } = require('./password-reset');
+const mailer = require('./mailer');
 const fair = require('./fair');
 const bonus = require('./bonus');
 const turnover = require('./turnover');
@@ -112,6 +115,15 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   const ipOf = (req) => req.ip;
   const logAudit = (req, action, target = null, details = null) => audit.log(db, { actorId: req.user?.id ?? null, action, target, ip: ipOf(req), details });
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((out) => res.json(out ?? { ok: true })).catch(next);
+  // Blocked countries (config.blockedCountries), by the visitor's IP country when the proxy / CDN sends it
+  // (GEO_COUNTRY_HEADER). Signing up, logging in and depositing are refused; withdrawing never is, so a player
+  // who travels can always take their money out.
+  const geoBlock = (req, res, next) => {
+    const h = config.geoCountryHeader && String(req.headers[config.geoCountryHeader] || '').toUpperCase();
+    if (h && config.blockedCountries.includes(h)) return next(new AppError("Sorry, we can't accept players from your country.", 451));
+    next();
+  };
+  const passwordReset = createPasswordReset(db, { auth, mailer: opts.mailer || mailer });
 
   // Payment webhooks: signature checked by the provider adapter. Errors return 4xx so the provider retries.
   const rawJson = express.raw({ type: '*/*', limit: '100kb' });
@@ -155,6 +167,7 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   app.get('/api/config', (req, res) => res.json({
     ...build.status(),
     mode: config.MODE, kycRequired: config.kyc.required, deposits: config.deposits, withdrawals: { minCoins: config.withdrawals.minCoins, maxCoins: config.withdrawals.maxCoins, payouts: config.withdrawals.payouts }, roulette: config.roulette, baccarat: config.baccarat, surge: surge.rules(), crash: config.crash, dice: config.dice, plinko: plinko.boards(), mines: config.mines, limbo: config.limbo, towers: config.towers, pvp: config.pvp, coinflip: config.coinflip, jackpot: config.jackpot,
+    operator: config.operator, minAge: config.MIN_AGE, blockedCountries: config.blockedCountries,
     coinsPerUsd: config.COINS_PER_USD, minBet: config.MIN_BET, welcomeBonus: config.welcomeBonus, depositWagering: config.depositWagering, currencies: payments.currencies(),
     avatars: profile.AVATAR_PRESETS, responsibleGambling: config.responsibleGambling,
     chat: { enabled: config.chat.enabled, maxLength: config.chat.maxLength }, referrals: { commission: config.referrals.commission, lateLinkDays: config.referrals.lateLinkDays }, tips: { enabled: config.tips.enabled, minCoins: config.tips.minCoins, minLevel: config.tips.minLevel }, vip: vip.publicConfig(), megaWheel: mega.WHEEL, casinoConnected: casino.status().connected,
@@ -163,7 +176,7 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   app.get('/api/games/blackjack/rules', (req, res) => res.json(blackjack.rules()));
   app.get('/api/games/surge/rules', (req, res) => res.json(surge.rules()));
 
-  app.post('/api/signup', limit('signup', 10, HOUR), wrap((req, res) => {
+  app.post('/api/signup', geoBlock, limit('signup', 10, HOUR), wrap((req, res) => {
     const id = auth.signup(db, req.body || {});
     res.cookie('sid', auth.createSession(db, id, meta(req)), cookieOpts);
     audit.log(db, { actorId: id, action: 'signup', ip: ipOf(req) });
@@ -174,7 +187,7 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     }
     return { ...auth.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)), referral };
   }));
-  app.post('/api/login', limit('login-ip', 30, 15 * MIN),
+  app.post('/api/login', geoBlock, limit('login-ip', 30, 15 * MIN),
     limit('login-email', 10, 15 * MIN, (req) => String(req.body?.email || '').toLowerCase().slice(0, 200)),
     wrap((req, res) => {
       const { userId, token } = auth.login(db, req.body?.email, req.body?.password, req.body?.code, meta(req));
@@ -185,6 +198,16 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   app.post('/api/logout', wrap((req, res) => {
     auth.destroySession(db, req.cookies.sid);
     res.clearCookie('sid', { path: '/' });
+  }));
+  // Forgot password. Always the same answer, sent before the email goes out, so it can't tell whether an account exists.
+  app.post('/api/password/forgot', limit('pw-forgot', 10, HOUR), wrap((req) => {
+    passwordReset.request(req.body?.email, ipOf(req)).catch((e) => console.error('password reset', e.message));
+    return { ok: true, message: 'If that email has an account, a reset link is on its way. It works for 30 minutes.' };
+  }));
+  app.post('/api/password/reset', limit('pw-reset', 20, HOUR), wrap((req) => {
+    const userId = passwordReset.reset(req.body?.token, req.body?.password);
+    audit.log(db, { actorId: userId, action: 'password_reset', ip: ipOf(req) });
+    return { ok: true };
   }));
 
   // Public: the shared roulette table (names shown as "Ann T."). Marks your own bets when logged in.
@@ -398,13 +421,13 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
     if (!Number.isSafeInteger(n) || n <= 0) throw new AppError('Enter an amount');
     return { ...turnover.quote(db, req.user.id, n), bonusActive: !!bonus.active(db, req.user.id) };
   }));
-  app.get('/api/wallet/address/:currency', limit('deposit-address', 60, HOUR, byUser), wrap((req) => wallet.depositAddress(req.user.id, req.params.currency)));
+  app.get('/api/wallet/address/:currency', geoBlock, limit('deposit-address', 60, HOUR, byUser), wrap((req) => wallet.depositAddress(req.user.id, req.params.currency)));
   app.post('/api/wallet/withdrawals/:id/cancel', wrap((req) => {
     const id = Number(req.params.id);
     wallet.cancelWithdrawal(req.user.id, id);
     logAudit(req, 'withdrawal_cancelled', `withdrawal:${id}`);
   }));
-  app.post('/api/wallet/deposit', limit('deposit', 20, HOUR, byUser), wrap((req) => wallet.requestDeposit(req.user.id, req.body || {})));
+  app.post('/api/wallet/deposit', geoBlock, limit('deposit', 20, HOUR, byUser), wrap((req) => wallet.requestDeposit(req.user.id, req.body || {})));
   app.post('/api/wallet/withdraw', limit('withdraw', 10, HOUR, byUser), wrap(async (req) => {
     const w = await wallet.withdraw(req.user.id, req.body || {});
     logAudit(req, 'withdrawal_requested', `withdrawal:${w.id}`, { coins: w.coins, currency: w.currency, status: w.status });
@@ -539,6 +562,8 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   // Self-hosted: each chain's data source, last scan and first address (check it matches your own wallet).
   app.get('/api/admin/chains', wrap(() => ({ provider: app.locals.chainWatcher ? 'selfhosted' : config.MODE === 'play' ? 'mock' : 'nowpayments', chains: app.locals.chainWatcher ? app.locals.chainWatcher.status() : [] })));
   app.get('/api/admin/deposits', wrap((req) => wallet.adminDeposits(req.query.view === 'recent' ? 'recent' : 'held')));
+  // One deposit / withdrawal with its whole timeline and ledger rows.
+  app.get('/api/admin/payments/:kind/:id', wrap((req) => wallet.adminPayment(req.params.kind === 'withdrawal' ? 'withdrawal' : 'deposit', req.params.id)));
   app.post('/api/admin/deposits/:id/resolve', wrap((req) => {
     const id = Number(req.params.id);
     const out = wallet.resolveHeldDeposit(id, req.body?.decision, req.user.id, req.body?.note);
@@ -621,7 +646,7 @@ function buildApp({ db, payments, fx = fxLib.createFx(), ...opts }) {
   }));
   app.get('/api/admin/audit', wrap(() => audit.recent(db, 200)));
   // Tamper check: every balance equals its ledger, and the audit chain is unbroken.
-  app.get('/api/admin/integrity', wrap(() => ({ ledger: ledger.audit(db), auditLog: audit.verify(db) })));
+  app.get('/api/admin/integrity', wrap(() => ({ ledger: ledger.audit(db), auditLog: audit.verify(db), payments: reconcile(db) })));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   // eslint-disable-next-line no-unused-vars

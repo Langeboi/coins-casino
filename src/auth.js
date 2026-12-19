@@ -38,12 +38,19 @@ const str = (v, name, max = 200) => {
   return v.trim();
 };
 
+// One password rule everywhere: signup, password change and reset.
+function checkPassword(password, email = '') {
+  if (typeof password !== 'string' || !password) throw new AppError('Password is required');
+  if (password.length > 128) throw new AppError('Password is too long');
+  if (password.length < 10) throw new AppError('Password must be at least 10 characters');
+  if (password.toLowerCase() === String(email).toLowerCase() || /^(.)\1+$/.test(password)) throw new AppError('Pick a less guessable password');
+  return password;
+}
+
 function signup(db, body) {
   const email = str(body.email, 'Email').toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new AppError('Email is invalid');
-  const password = str(body.password, 'Password', 128);
-  if (password.length < 10) throw new AppError('Password must be at least 10 characters');
-  if (password.toLowerCase() === email || /^(.)\1+$/.test(password)) throw new AppError('Pick a less guessable password');
+  const password = checkPassword(typeof body.password === 'string' ? body.password : '', email);
   const dob = str(body.dateOfBirth, 'Date of birth');
   if (ageOn(dob) < config.MIN_AGE) throw new AppError(`You must be at least ${config.MIN_AGE} years old`);
   if (!body.acceptTerms) throw new AppError('You must accept the terms');
@@ -52,6 +59,8 @@ function signup(db, body) {
     line1: str(body.addressLine1, 'Address'), city: str(body.city, 'City'),
     postal: str(body.postalCode, 'Postal code', 20), country: str(body.country, 'Country', 2).toUpperCase(),
   };
+  if (!/^[A-Z]{2}$/.test(u.country)) throw new AppError('Country must be a 2-letter code');
+  if (config.blockedCountries.includes(u.country)) throw new AppError("Sorry, we can't accept players from your country.", 451);
   if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) throw new AppError('Email is already registered', 409);
   const r = db.prepare(`INSERT INTO users (email, password_hash, first_name, last_name, date_of_birth, address_line1, city, postal_code, country, phone, wants_welcome_bonus)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -164,6 +173,6 @@ function publicUser(u) {
 }
 
 module.exports = {
-  hashPassword, verifyPassword, signup, login, createSession, fromToken, userFromToken, destroySession, destroyOtherSessions, publicUser, ageOn,
+  hashPassword, verifyPassword, checkPassword, signup, login, createSession, fromToken, userFromToken, destroySession, destroyOtherSessions, publicUser, ageOn,
   startTotp, enableTotp, disableTotp, checkTotp, sha256, SESSION_MS, ADMIN_SESSION_MS,
 };

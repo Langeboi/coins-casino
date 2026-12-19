@@ -5,6 +5,7 @@ const { openDb } = require('./db');
 const { createApp } = require('./app');
 const ledger = require('./ledger');
 const audit = require('./audit');
+const { reconcile } = require('./reconcile');
 const { MockPaymentProvider, NowPaymentsProvider } = require('./providers/payments');
 const { SelfHostedProvider } = require('./providers/selfhosted');
 const bots = require('./bots');
@@ -23,6 +24,9 @@ if (config.MODE === 'live') {
   if (process.env.NODE_ENV !== 'production') fail('Live mode needs NODE_ENV=production (secure cookies).');
   if (process.getuid && process.getuid() === 0) fail('Live mode refuses to run as root. Run it as its own user (see SECURITY.md).');
   if (config.HOST !== '127.0.0.1' || !config.TRUST_PROXY) fail('Live mode needs HOST=127.0.0.1 and TRUST_PROXY=1 behind nginx/Caddy (see SECURITY.md).');
+  if (!config.mail.smtpUrl) fail('Live mode needs SMTP_URL (and MAIL_FROM) so players can reset a forgotten password.');
+  if (!config.operator.name || !config.operator.address) fail('Live mode needs OPERATOR_NAME and OPERATOR_ADDRESS (shown on the Terms and Privacy pages, required by every licence).');
+  if (!config.geoCountryHeader) console.warn('WARNING: GEO_COUNTRY_HEADER is not set, so blocked countries are only checked against the country players type at signup.');
 }
 if (process.getuid && process.getuid() === 0) console.warn('WARNING: running as root. Create a separate user for the app (see SECURITY.md).');
 
@@ -52,6 +56,8 @@ console.log(db.dialect === 'pg' ? `Database: Postgres (schema ${db.schema})` : `
 const led = ledger.audit(db), chain = audit.verify(db);
 if (!led.ok) console.error('INTEGRITY ALERT: balances that do not match the ledger:', led.mismatches);
 if (!chain.ok) console.error('INTEGRITY ALERT: audit log chain broken at row', chain.brokenAt);
+const rec = reconcile(db);
+if (!rec.ok) console.error('INTEGRITY ALERT: deposits / withdrawals that do not match the ledger:', rec.problems);
 
 // Shared rounds, rain, races, the blockchain watcher and bots run on one server only (src/engine.js).
 const engine = createEngine(db);

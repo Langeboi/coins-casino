@@ -228,6 +228,25 @@ CREATE TABLE IF NOT EXISTS deposit_wagering (
   remaining INTEGER NOT NULL DEFAULT 0,
   required INTEGER NOT NULL DEFAULT 0
 );
+-- Payment timeline (src/payment-events.js): one row for every step of every deposit and withdrawal (created, seen
+-- on chain, each new confirmation, held, credited, dropped, sent, refunded ...), with where it came from (chain
+-- watcher, provider webhook, admin, player, system). Append-only, like the ledger.
+CREATE TABLE IF NOT EXISTS payment_events (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL, -- deposit | withdrawal
+  ref_id INTEGER NOT NULL, -- deposits.id or withdrawals.id
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  from_status TEXT,
+  to_status TEXT NOT NULL,
+  confirmations INTEGER,
+  crypto TEXT, -- crypto amount seen / sent at this step
+  coins INTEGER, -- Coin cents credited / debited / refunded at this step
+  source TEXT NOT NULL, -- chain | webhook | player | admin | system
+  actor_id INTEGER,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS payment_events_ref ON payment_events(kind, ref_id, id);
 -- Indexes for the admin stats queries
 CREATE INDEX IF NOT EXISTS bets_created ON bets(created_at);
 CREATE INDEX IF NOT EXISTS bets_game_created ON bets(game, created_at);
@@ -275,6 +294,14 @@ CREATE TABLE IF NOT EXISTS casino_games (
   thumbnail TEXT,
   position INTEGER NOT NULL DEFAULT 0
 );
+CREATE TRIGGER IF NOT EXISTS payment_events_no_update BEFORE UPDATE ON payment_events BEGIN SELECT RAISE(ABORT, 'payment events are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS payment_events_no_delete BEFORE DELETE ON payment_events BEGIN SELECT RAISE(ABORT, 'payment events are append-only'); END;
+-- A credited (or sent back) deposit and a finished withdrawal can never change state or amount again, whatever the
+-- app code does: this is what makes crediting or refunding twice impossible at the database level.
+CREATE TRIGGER IF NOT EXISTS deposits_final BEFORE UPDATE ON deposits WHEN OLD.status IN ('credited', 'returned')
+  AND (NEW.status != OLD.status OR NEW.coins_credited != OLD.coins_credited OR NEW.user_id != OLD.user_id) BEGIN SELECT RAISE(ABORT, 'finished deposits are final'); END;
+CREATE TRIGGER IF NOT EXISTS withdrawals_final BEFORE UPDATE ON withdrawals WHEN OLD.status IN ('sent', 'rejected', 'failed', 'cancelled')
+  AND (NEW.status != OLD.status OR NEW.coins != OLD.coins OR NEW.fee != OLD.fee OR NEW.user_id != OLD.user_id) BEGIN SELECT RAISE(ABORT, 'finished withdrawals are final'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS bets_no_delete BEFORE DELETE ON bets BEGIN SELECT RAISE(ABORT, 'bets cannot be deleted'); END;
@@ -389,6 +416,16 @@ CREATE OR REPLACE TRIGGER audit_no_update BEFORE UPDATE ON audit_log FOR EACH RO
 CREATE OR REPLACE TRIGGER audit_no_delete BEFORE DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION guard_raise('audit log is append-only');
 CREATE OR REPLACE TRIGGER bets_no_delete BEFORE DELETE ON bets FOR EACH ROW EXECUTE FUNCTION guard_raise('bets cannot be deleted');
 CREATE OR REPLACE TRIGGER bets_settled_final BEFORE UPDATE ON bets FOR EACH ROW EXECUTE FUNCTION guard_settled_final();
+CREATE OR REPLACE TRIGGER payment_events_no_update BEFORE UPDATE ON payment_events FOR EACH ROW EXECUTE FUNCTION guard_raise('payment events are append-only');
+CREATE OR REPLACE TRIGGER payment_events_no_delete BEFORE DELETE ON payment_events FOR EACH ROW EXECUTE FUNCTION guard_raise('payment events are append-only');
+CREATE OR REPLACE FUNCTION guard_deposit_final() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF OLD.status IN ('credited', 'returned') AND (NEW.status IS DISTINCT FROM OLD.status OR NEW.coins_credited IS DISTINCT FROM OLD.coins_credited OR NEW.user_id IS DISTINCT FROM OLD.user_id)
+  THEN RAISE EXCEPTION 'finished deposits are final'; END IF; RETURN NEW; END $$;
+CREATE OR REPLACE FUNCTION guard_withdrawal_final() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF OLD.status IN ('sent', 'rejected', 'failed', 'cancelled') AND (NEW.status IS DISTINCT FROM OLD.status OR NEW.coins IS DISTINCT FROM OLD.coins OR NEW.fee IS DISTINCT FROM OLD.fee OR NEW.user_id IS DISTINCT FROM OLD.user_id)
+  THEN RAISE EXCEPTION 'finished withdrawals are final'; END IF; RETURN NEW; END $$;
+CREATE OR REPLACE TRIGGER deposits_final BEFORE UPDATE ON deposits FOR EACH ROW EXECUTE FUNCTION guard_deposit_final();
+CREATE OR REPLACE TRIGGER withdrawals_final BEFORE UPDATE ON withdrawals FOR EACH ROW EXECUTE FUNCTION guard_withdrawal_final();
 CREATE OR REPLACE VIEW sqlite_master AS SELECT 'table'::text AS type, table_name::text AS name, table_name::text AS tbl_name
   FROM information_schema.tables WHERE table_schema = current_schema();
 `;
@@ -407,7 +444,42 @@ function openSqlite(file) {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
   init(db);
   db.exec(GUARDS);
+  ensureMoneyIndexes(db);
   return db;
+}
+
+// One ledger row per deposit credit, withdrawal debit, fee, refund and tip side, enforced by the database itself
+// (partial unique indexes on transactions.ref). Even a bug that called the credit code twice would be refused.
+// A database that already holds a duplicate can't get the index: that is reported as an integrity alert instead of
+// stopping the server, and moneyIndexProblems lists it on the Admin page.
+const MONEY_ONCE = [
+  ['tx_once_deposit', "type = 'deposit'", 'ref'],
+  ['tx_once_withdrawal', "type = 'withdrawal'", 'ref'],
+  ['tx_once_withdrawal_fee', "type = 'withdrawal_fee'", 'ref'],
+  ['tx_once_withdrawal_refund', "type = 'withdrawal_refund'", 'ref'],
+  ['tx_once_tip_sent', "type = 'tip_sent'", 'ref'],
+  ['tx_once_tip_received', "type = 'tip_received'", 'ref'],
+  ['tx_once_jackpot', "type = 'jackpot'", 'user_id, ref'],
+];
+const moneyIndexProblems = [];
+function ensureMoneyIndexes(db) {
+  moneyIndexProblems.length = 0;
+  for (const [name, where, cols] of MONEY_ONCE) {
+    const sql = `CREATE UNIQUE INDEX IF NOT EXISTS ${name} ON transactions(${cols}) WHERE ${where}`;
+    try {
+      if (db.dialect === 'pg') {
+        try {
+          db.pgExec(`BEGIN; SELECT pg_advisory_xact_lock(72011002); ${sql}; COMMIT;`);
+        } catch (e) {
+          try { db.pgExec('ROLLBACK'); } catch { /* not in a transaction */ }
+          throw e;
+        }
+      } else db.exec(sql);
+    } catch (e) {
+      moneyIndexProblems.push({ index: name, error: e.message });
+      console.error(`INTEGRITY ALERT: the ledger already holds two rows where only one is allowed (${where}), so ${name} could not be created: ${e.message}`);
+    }
+  }
 }
 
 function pgSchemaFor(file) {
@@ -434,6 +506,7 @@ function openPg(url, file) {
     if (db.isTransaction) db.rollback();
     throw e;
   }
+  ensureMoneyIndexes(db);
   return db;
 }
 
@@ -479,4 +552,4 @@ function tx(db, fn) {
   }
 }
 
-module.exports = { openDb, tx, rescaleForCoinRate };
+module.exports = { openDb, tx, rescaleForCoinRate, moneyIndexProblems };
